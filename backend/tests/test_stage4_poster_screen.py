@@ -320,10 +320,11 @@ def test_poster_page_uses_poster_api():
     assert need <= used, need - used
 
 
-def test_fact_leak_and_mask_check_are_handled():
+def test_fact_leak_is_handled_without_name_check():
     src = _src("PosterPage.tsx")
     assert "isPromoFactLeak(e)" in src and "leakFields(" in src
-    assert "isMaskCheckError(e)" in src and "names_confirmed: nc" in src
+    # D4(2026-11-20): 이름 후보 확인(mask_check)을 없앴다 — 확인 판·names_confirmed를 보내지 않는다
+    assert "isMaskCheckError" not in src and "names_confirmed" not in src and "MaskConfirm" not in src
     assert "isJobBusy(e)" in src and "isPromoNoVariant(e)" in src
     # 시안을 만드는 동안 다시 읽어 하나씩 띄운다
     assert "LIVE_RELOAD_MS" in src

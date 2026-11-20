@@ -1,30 +1,24 @@
-"""질문 6 — 시나리오 내빈 소속을 외부 공급자에 보내지 않는다(docs/stage3-design.md 2-7·10장, decisions.md 5장).
+"""질문 6 — 시나리오 내빈 소속(docs/stage3-design.md 2-7·10장).
 
-- 외부 공급자: 내빈 표·역할 목록에는 직위만, 소속 자리는 〔소속:n〕 표식으로 받고 코드가 끼운다.
-  '소속도 보냄'(Guest.send_affiliation, 명단 연결 내빈은 Attendee.send_affiliation)을 켠 내빈만 소속을 보낸다.
-  사회자 줄도 직위만(〔사회자〕 표식이 소속·직위·이름을 채운다).
-- 내부 공급자: 지금처럼 소속·직위 모두(골든 원고 그대로 — test_pipeline_golden).
+2026-11-20 대표 결정 D3·D4: 학내/학외 구분과 가림이 없어 '외부 공급자에 소속을 보내지 않는' 변형(〔소속:n〕 표식으로
+알리기, '소속도 보냄' 선택)을 없앴다. 지침은 어느 공급자에도 소속·직위를 모두 싣는다.
+코드가 끼우는 〔소속:n〕 표식(옛 원고·AI가 쓴 경우)은 그대로 받으므로 끼움·줄이기·검사 시험은 남긴다.
 값은 모두 지어낸 것이다(이름 '가상0n', 기관 '가상기관…').
 """
 from __future__ import annotations
-
-from types import SimpleNamespace
 
 import pytest
 
 from app.blocks import check_blocks, insert_blocks
 from app.blocks.generators import BlockContext, build_blocks
 from app.checks.guests import check_affiliation_before_marker, marker_findings
-from app.contracts import Attendee, GenerateRequest, Guest, McInfo, PrivateNames, RosterFile, ScenarioInputs
-from app.events.store import EventStore
+from app.contracts import Guest, McInfo, ScenarioInputs
 from app.pipeline import generate as gen
-from app.pipeline.context import load_context
 from app.prompting import STAGES, PromptError, assemble, build_values, select_sections
-from app.prompting.values import AFFILIATION_SECTION, guest_role_lines, withheld_affiliations
-from app.roster.scenario import link
+from app.prompting.values import guest_role_lines
 
 from pipeline_fixtures import env, mem_keyring  # noqa: F401 — 픽스처
-from pipeline_support import SHARING, TODAY, auto_draft
+from pipeline_support import SHARING, auto_draft
 from tests.test_prompting import make_event
 
 ALPHA, BETA, GAMMA_MC, OMEGA = "가상기관알파", "가상기관베타", "가상기관감마팀", "가상오메가재단"
@@ -36,19 +30,17 @@ def _inputs() -> ScenarioInputs:
         mc=McInfo(affiliation=GAMMA_MC, position="팀원"),
         guests=[
             Guest(no=1, affiliation=ALPHA, position="원장", group="외부", rank=2, role="축사"),
-            Guest(no=2, affiliation=BETA, position="처장", group="외부", rank=1, role="인사말씀", send_affiliation=True),
+            Guest(no=2, affiliation=BETA, position="처장", group="외부", rank=1, role="인사말씀"),
             Guest(no=3, affiliation="", position="교수", group="발표자", rank=1),
         ],
     )
 
 
-def _prompt(external: bool, inp: ScenarioInputs | None = None):
+def _prompt(inp: ScenarioInputs | None = None):
     ev = make_event()
     inp = inp or _inputs()
     sections = select_sections("scenario", ev, inp)
-    if withheld_affiliations(inp, external=external):
-        sections = sections | {AFFILIATION_SECTION}
-    values = build_values("scenario", ev, inp, external=external)
+    values = build_values("scenario", ev, inp)
     return assemble("scenario", "draft", values, sections=sections), values
 
 
@@ -58,74 +50,25 @@ def _all_text(p) -> str:
 
 # ---- 지침 본문 ----------------------------------------------------------------------
 
-def test_external_prompt_has_positions_but_not_withheld_affiliations():
-    p, v = _prompt(external=True)
-    text = _all_text(p)
-    assert ALPHA not in text                     # '소속도 보냄'을 안 켠 내빈의 소속
-    assert GAMMA_MC not in text                  # 사회자 소속
-    assert BETA in text                          # '소속도 보냄'을 켠 내빈만 소속이 나간다
-    assert "| 내빈:1 | 소속:1 표식 | 원장 | 외부 |" in p.user
-    assert "| 내빈:2 | 가상기관베타 | 처장 | 외부 |" in p.user
-    assert "| 내빈:3 |  | 교수 | 발표자 |" in p.user   # 소속이 빈 내빈은 표식 안내도 없다
-    assert "| 사회자 | 팀원 (소속·이름 자리는 표식) |" in p.user
-    assert "- 내빈:1(원장) — 축사" in p.system and "- 내빈:2(가상기관베타 처장) — 인사말씀" in p.system
-    # 표식 안내 구획(지침 본문 — 값이 아니라 괄호가 그대로 남는다)
-    assert "## 내빈 소속 표식" in p.system and "〔소속:번호〕" in p.system
-    assert "〔소속:2〕의 협조에 감사드립니다" in p.system
-
-
-def test_internal_prompt_is_unchanged_and_sends_everything():
-    p, v = _prompt(external=False)
+def test_prompt_sends_affiliations_and_positions():
+    p, v = _prompt()
     text = _all_text(p)
     for s in (ALPHA, BETA, GAMMA_MC):
         assert s in text
     assert "| 내빈:1 | 가상기관알파 | 원장 | 외부 |" in p.user
     assert f"| 사회자 | {GAMMA_MC} 팀원 (이름 자리는 표식) |" in p.user
-    assert "〔소속:" not in p.system and "소속:1 표식" not in text
-    # '소속도 보냄' 값은 내부 공급자 지침을 바꾸지 않는다
-    flipped = _inputs()
-    for g in flipped.guests:
-        g.send_affiliation = not g.send_affiliation
-    assert build_values("scenario", make_event(), flipped, external=False) == v
-
-
-def test_only_guests_with_send_affiliation_go_out():
-    inp = _inputs()
-    assert withheld_affiliations(inp, external=True) == [1]          # 2는 보냄, 3은 소속이 비었다
-    assert withheld_affiliations(inp, external=False) == []
-    inp.guests[1].send_affiliation = False
-    assert withheld_affiliations(inp, external=True) == [1, 2]
-    p, _ = _prompt(external=True, inp=inp)
-    assert ALPHA not in _all_text(p) and BETA not in _all_text(p)
-    assert guest_role_lines(inp.guests, {1, 2}) == "- 내빈:1(원장) — 축사\n- 내빈:2(처장) — 인사말씀"
-
-
-def test_default_is_external_safe_side():
-    """external을 넘기지 않으면 외부로 본다(소속을 보내지 않는 쪽)."""
-    v = build_values("scenario", make_event(), _inputs())
-    assert ALPHA not in v["facts"] and GAMMA_MC not in v["facts"]
-
-
-def test_no_affiliation_section_when_nothing_withheld():
-    inp = _inputs()
-    for g in inp.guests:
-        g.send_affiliation = True
-    p, _ = _prompt(external=True, inp=inp)
-    assert "## 내빈 소속 표식" not in p.system
-    assert ALPHA in p.user and GAMMA_MC not in p.user     # 사회자 소속은 그래도 보내지 않는다
-
-
-def test_mc_without_position_is_not_leaked():
-    inp = _inputs()
-    inp.mc = McInfo(affiliation=GAMMA_MC, position="")
-    p, _ = _prompt(external=True, inp=inp)
-    assert GAMMA_MC not in _all_text(p) and "| 사회자 | 직위 미입력 (소속·이름 자리는 표식) |" in p.user
+    assert "〔소속:" not in p.system and "소속:1 표식" not in text and "## 내빈 소속 표식" not in p.system
+    assert "- 내빈:1(가상기관알파 원장) — 축사" in p.system
+    assert guest_role_lines(_inputs().guests) == "- 내빈:1(가상기관알파 원장) — 축사\n- 내빈:2(가상기관베타 처장) — 인사말씀"
+    # 표식 뒤 직위 금지 규칙은 내빈 구획에 남는다
+    assert '"〔내빈:1〕님"(O)' in p.system
+    assert "send_affiliation" not in Guest.model_fields
 
 
 def test_review_and_rewrite_stages():
     """시나리오는 초안만 있다(검토·재작성 단계 없음). 생기더라도 같은 values(prep.values)를 쓴다 — 아래 파이프라인 시험."""
     assert STAGES["scenario"] == frozenset({"draft"})
-    _, v = _prompt(external=True)
+    _, v = _prompt()
     for stage in ("review", "rewrite"):
         with pytest.raises(PromptError):
             assemble("scenario", stage, {**v, "draft": "x", "feedback": "y"})
@@ -187,35 +130,7 @@ def test_invented_affiliation_before_guest_marker_is_flagged():
     assert marker_findings("plan", raw, None) == []
 
 
-# ---- 명단 연결 ------------------------------------------------------------------------
-
-def _att(**kw) -> Attendee:
-    base = dict(id="a_000000000001", category="내빈", name="가상05", affiliation=ALPHA, position="원장")
-    base.update(kw)
-    return Attendee(**base)
-
-
-def test_link_copies_send_affiliation_from_roster():
-    roster = RosterFile(attendees=[_att(send_affiliation=True), _att(id="a_000000000002", name="가상06",
-                                                                     affiliation=BETA, position="처장")])
-    res = link(roster, ScenarioInputs(), PrivateNames())
-    flags = {g.affiliation: g.send_affiliation for g in res.inputs.guests}
-    assert flags == {ALPHA: True, BETA: False}
-
-
-def test_prompt_inputs_follow_roster_for_linked_guests():
-    inp = _inputs()                                       # 내빈 2는 시나리오에서 '보냄'을 켰다
-    roster = RosterFile(attendees=[_att(guest_no=2, affiliation=BETA, send_affiliation=False),   # 명단은 끔 → 명단이 이긴다
-                                   _att(id="a_000000000002", guest_no=1, send_affiliation=True)])
-    ctx = SimpleNamespace(module_id="scenario", roster=roster, inputs=inp)
-    eff = gen.prompt_inputs(ctx)
-    assert {g.no: g.send_affiliation for g in eff.guests} == {1: True, 2: False, 3: False}
-    assert withheld_affiliations(eff, external=True) == [2]
-    assert inp.guests[1].send_affiliation is True          # 원본은 그대로
-    assert gen.prompt_inputs(SimpleNamespace(module_id="scenario", roster=None, inputs=inp)) is inp
-
-
-# ---- 파이프라인: 가짜 외부 공급자로 router까지 ------------------------------------------------
+# ---- 파이프라인: 가짜 공급자로 router까지 ------------------------------------------------
 
 NAMES = {"guests": {"1": "가상01", "2": "가상02", "3": "가상03"}, "mc": "가상04", "mask": []}
 
@@ -239,99 +154,27 @@ def _sent(c) -> str:
     return req.system + "\n".join(m.content for m in req.messages)
 
 
-async def test_external_request_body_has_no_withheld_affiliation(env):
-    env.settings(default_provider="claude")
+@pytest.mark.parametrize("provider", ["dgx", "claude"])
+async def test_request_body_has_affiliations_for_any_provider(env, provider):
+    env.settings(default_provider=provider)
     eid = await _event(env)
-    r = await env.client.post(f"/api/events/{eid}/docs/scenario/mask-check", json={})
-    assert r.status_code == 200 and r.json()["external"] and r.json()["affiliation_markers"] == 1
     env.script[("scenario", "draft")] = _draft_with_markers
-    await env.run(eid, "scenario", {"names_confirmed": True})
-    calls = env.calls("scenario")
-    assert calls and all(c[3] == "claude" for c in calls)
-    for c in calls:                                       # 실제로 공급자에 건넨 요청(가림 뒤)
-        text = _sent(c)
-        assert ALPHA not in text and GAMMA_MC not in text, c[1]
-        assert "가상01" not in text and "가상04" not in text
-        assert BETA in text and "〔소속:번호〕" in text
-    doc = await env.doc(eid, "scenario")
-    md = doc["markdown"]
-    assert "〔소속:" not in md and "[확인 필요: 내빈 3 소속]" in md
-    assert f"{ALPHA} 관계자 여러분과 " not in md          # 경계 주석 안에 들어갔다
-    assert md.count(f"<!-- block:소속:1 sha=") == 2       # '〔소속:1〕 〔내빈:1〕'은 내빈 표식 하나로 줄었다
-    assert f"{ALPHA} {ALPHA}" not in md and f"{ALPHA}<!-- /block --> <!-- block:내빈:1" not in md
-    assert not [f for f in doc["findings"] if f["level"] == "오류"], doc["findings"]
-    rec = doc["generations"][-1]
-    assert rec["masked_counts"].get("소속") == 1          # 값 없이 건수만
-
-
-async def test_onprem_request_body_is_unchanged(env):
-    eid = await _event(env)
-    r = await env.client.post(f"/api/events/{eid}/docs/scenario/mask-check", json={})
-    assert r.json()["external"] is False and r.json()["affiliation_markers"] == 0
     await env.run(eid, "scenario")
-    for c in env.calls("scenario"):
+    calls = env.calls("scenario")
+    assert calls and all(c[3] == provider for c in calls)
+    for c in calls:
         text = _sent(c)
         assert ALPHA in text and BETA in text and GAMMA_MC in text and "〔소속:번호〕" not in text
-    rec = (await env.doc(eid, "scenario"))["generations"][-1]
-    assert "소속" not in rec["masked_counts"]
-
-
-async def test_review_and_rewrite_requests_reuse_prompt_values(env, monkeypatch):
-    """검토·재작성 지침은 prep.values(초안과 같은 사실 묶음)로 조립한다 — 외부면 소속이 빠진 값."""
-    s = env.settings(default_provider="claude")
-    eid = await _event(env)
-    ctx = load_context(EventStore(env.root), s, env.cfg, eid, "scenario", today=TODAY)
-    prep = gen.prepare(ctx, GenerateRequest())
-    assert prep.withheld_affiliations == [1] and AFFILIATION_SECTION in prep.sections
-    seen: list[tuple[str, dict, set]] = []
-
-    def spy(module_id, stage, values, *, sections=(), **kw):
-        seen.append((stage, dict(values), set(sections)))
-        return SimpleNamespace(system="", messages=lambda: [{"role": "user", "content": "x"}])
-
-    monkeypatch.setattr(gen, "assemble", spy)
-    monkeypatch.setattr(gen, "GenRequest", lambda **kw: kw)
-    gen.review_request(prep, "〔소속:1〕 원고")
-    gen.rewrite_request(prep, "〔소속:1〕 원고", "고칠 점")
-    assert [x[0] for x in seen] == ["review", "rewrite"]
-    for _, values, sections in seen:
-        assert ALPHA not in "".join(str(x) for x in values.values()) and GAMMA_MC not in values["facts"]
-        assert AFFILIATION_SECTION in sections
+        assert "가상01" not in text and "가상04" not in text      # 이름은 표식 설계로 나가지 않는다
+    doc = await env.doc(eid, "scenario")
+    md = doc["markdown"]
+    # AI가 쓴 〔소속:n〕은 그대로 끼운다(옛 원고·AI 표식)
+    assert "〔소속:" not in md and "[확인 필요: 내빈 3 소속]" in md
+    assert md.count("<!-- block:소속:1 sha=") == 2
+    assert "masked_counts" not in doc["generations"][-1]
 
 
 # ---- 적대적 검토 회귀(2026-11-17) --------------------------------------------------------
-
-def test_stale_roster_link_does_not_flip_send_affiliation():
-    """명단 연결이 낡았으면(같은 번호를 받은 수동 내빈, 구분이 내빈·발표자가 아님, 불참) 명단 값을 쓰지 않는다."""
-    inp = ScenarioInputs(guests=[Guest(no=1, affiliation=OMEGA, position="이사장"),
-                                 Guest(no=2, affiliation=BETA, position="처장"),
-                                 Guest(no=3, affiliation=ALPHA, position="원장")])
-    roster = RosterFile(attendees=[
-        _att(guest_no=1, send_affiliation=True),                                          # 소속이 다름 = 다른 사람
-        _att(id="a_000000000002", guest_no=2, affiliation=BETA, category="참석자", send_affiliation=True),
-        _att(id="a_000000000003", guest_no=3, attendance="불참", send_affiliation=True),
-    ])
-    eff = gen.prompt_inputs(SimpleNamespace(module_id="scenario", roster=roster, inputs=inp))
-    assert {g.no: g.send_affiliation for g in eff.guests} == {1: False, 2: False, 3: False}
-    assert withheld_affiliations(eff, external=True) == [1, 2, 3]
-
-
-def test_program_affiliation_is_masked_for_withheld_guest():
-    """진행표 '발표 소속'이 소속을 뺀 내빈의 소속과 같으면 외부 지침의 진행 순서 표에서도 표식 안내로 바꾼다."""
-    from app.events.schema import ProgramItem
-    ev = make_event(program=[
-        ProgramItem(start="14:00", end="14:10", title="개회"),
-        ProgramItem(start="14:10", end="15:00", title="발표 1", affiliation=ALPHA, topic="가상 주제"),
-        ProgramItem(start="15:00", end="15:30", title="발표 2", affiliation=f"{BETA} 연구팀", topic="가상 주제2"),
-    ])
-    inp = _inputs()
-    inp.guests[1].send_affiliation = False
-    v = build_values("scenario", ev, inp, external=True)
-    assert ALPHA not in v["facts"] and BETA not in v["facts"]
-    assert "| 발표 1 | 소속:1 표식 |" in v["facts"] and "| 발표 2 | 소속:2 표식 연구팀 |" in v["facts"]
-    vi = build_values("scenario", ev, inp, external=False)
-    assert f"| 발표 1 | {ALPHA} |" in vi["facts"]          # 내부 공급자는 그대로
-
 
 def _fold_fill(body: str) -> str:
     return insert_blocks(gen.fold_affiliation_markers("scenario", body), _blocks(), wrap_boundaries=False).markdown
@@ -410,7 +253,3 @@ def test_remaining_affiliation_then_guest_marker_is_flagged():
     assert not [f for f in marker_findings("scenario", ok, _inputs()) if "두 번" in f.message]
 
 
-def test_affiliation_section_allows_repeats_and_forbids_position_after_marker():
-    p, _ = _prompt(external=True)
-    sec = p.system.split("## 내빈 소속 표식", 1)[1]
-    assert "여러 번 써도 된다" in sec and '"〔내빈:1〕님"(O)' in sec

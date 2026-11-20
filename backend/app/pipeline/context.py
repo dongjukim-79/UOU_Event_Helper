@@ -56,7 +56,7 @@ class DocContext:
     today: date | None = None
     # 검사만 읽는 다른 문서 inputs(ds.CHECK_READS_INPUTS, 보도자료 ← 계획서 시상 내역). 지침·이름 후보에는 안 쓴다
     check_related: dict[str, dict] = field(default_factory=dict)
-    # 3단계 참석자 명단(private/roster/roster.json). 가림 사전(names.mask_names)에 이름을 넣는다. 없으면 None
+    # 3단계 참석자 명단(private/roster/roster.json). 이름 사전(names.mask_names)에 이름을 넣는다. 없으면 None
     roster: RosterFile | None = None
     # 7단계(P-10, 질문 16): 결과보고 사실 묶음(contracts.ReportFacts — app.report가 pipeline.ext.FACTS에 등록한
     # 함수가 앞 단계 산출물 메타만 읽어 만든다). 지침 값(build_values)과 블록(BlockContext)이 같은 값을 쓴다
@@ -154,7 +154,7 @@ def build_context(event: Event, folder: Path, settings: Settings, config_dir: Pa
     inputs = ds.read_inputs(folder, module_id, strict=strict_inputs)
     related = {mid: ds.inputs_dict(folder, mid) for mid in module.reads_inputs if registry.get(mid)}
     names = ds.read_names(folder)
-    roster = read_roster(folder)   # 깨졌으면 ValueError — 명단 이름을 못 가린 채 외부로 보내지 않는다
+    roster = read_roster(folder)   # 깨졌으면 ValueError — 명단을 고친 뒤 만든다(명단 연결 값·검사 문구 지우기에 쓴다)
     hs = holidays(settings.holidays_extra)
     sf = sf if sf is not None else read_schedule_file(folder)
     view = plan_schedule(event, sf, today or event.start_date, hs)

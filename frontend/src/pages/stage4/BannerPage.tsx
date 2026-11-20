@@ -28,7 +28,6 @@ import {
   type BannerReview,
   type BannerStand,
   type BannerStatus,
-  type NameCandidate,
   type OrderSheet,
   type OrderView,
   type PromoView,
@@ -54,8 +53,7 @@ import {
   useWideScreen,
   type PromoJobState,
 } from './common'
-import { intIn, maskCandidates, moveTo, startErrorText, useDraft } from './commonB'
-import MaskConfirm from '../doc/MaskConfirm'
+import { intIn, moveTo, startErrorText, useDraft } from './commonB'
 
 type Tab = 'items' | 'order' | 'vendor'
 const TABS = [
@@ -205,7 +203,6 @@ function ItemsTab({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [startErr, setStartErr] = useState<string | null>(null)
-  const [names, setNames] = useState<{ item: string; list: NameCandidate[] } | null>(null)
   const [aiBusy, setAiBusy] = useState<string | null>(null)
   const items = draft?.items ?? []
   const editable = wide
@@ -237,16 +234,13 @@ function ItemsTab({
     }
   }
 
-  const ai = async (itemId: string, confirmed = false) => {
+  const ai = async (itemId: string) => {
     setStartErr(null)
     setAiBusy(itemId)
     try {
-      job.start(await api.bannerItemAi(eventId, itemId, { count: 1, names_confirmed: confirmed }))
-      setNames(null)
+      job.start(await api.bannerItemAi(eventId, itemId, { count: 1 }))
     } catch (e) {
-      const cands = maskCandidates(e)
-      if (cands) setNames({ item: itemId, list: cands })
-      else setStartErr(startErrorText(e))
+      setStartErr(startErrorText(e))
     } finally {
       setAiBusy(null)
     }
@@ -310,19 +304,6 @@ function ItemsTab({
               />
             ) : (
               <p className="small muted">이 품목({it.kind})은 시안을 만들지 않고 발주 지시서의 품목 행에만 들어갑니다.</p>
-            )}
-            {names && names.item === it.id && (
-              // 포스터와 같은 확인 판: 고른 이름은 가림 사전에 넣어 표식으로 바꿔 보낸다
-              <MaskConfirm
-                eventId={eventId}
-                view={{ external: true, provider_id: null, provider_name: '학외 공급자', candidates: names.list, masked: [] }}
-                what="현수막 품목 AI 시안"
-                onCancel={() => setNames(null)}
-                onProceed={() => {
-                  setNames(null)
-                  void ai(it.id, true)
-                }}
-              />
             )}
           </li>
         ))}

@@ -165,7 +165,6 @@ ROUTES_6_2 = [
     ("POST", f"/api/events/{E}/docs/report/generate"),
     ("POST", f"/api/events/{E}/docs/report/refill"),
     ("POST", f"/api/events/{E}/docs/report/export"),
-    ("POST", f"/api/events/{E}/docs/report/mask-check"),
 ]
 
 
@@ -205,7 +204,7 @@ def test_stage7_router_modules_match_registry():
     for mid in (fr_api.MODULE, admin_api.MODULE, report_api.MODULE, RETRO):
         m = registry.get(mid)
         assert m.stage == 7
-    assert registry.get("feature_inbox").onprem_only and not registry.get("feature_inbox").external_model_allowed
+    assert registry.get("feature_inbox").uses_llm   # 학내/학외 제한 없음(D3)
     assert registry.get("retro").screen == "retro" and registry.get("report").doc_kind == "report"
     keys = {t.key for m in registry.all_modules() for t in m.schedule}
     assert {"retro", "retro_finalize", "result_report", "result_report_submit"} <= keys

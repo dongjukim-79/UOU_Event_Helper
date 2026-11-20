@@ -13,7 +13,7 @@
 | POST | /api/events/{id}/pages/survey/summary | {score100_formula?} → 다시 집계해 outputs/survey/summary.json에 저장 |
 | GET | /api/events/{id}/pages/survey/free-text | 주관식 원문 목록 + 요약 초안 + 확정본(로컬 화면 전용, no-store) |
 | PUT | /api/events/{id}/pages/survey/free-text | {text} → 사람이 확정한 요약. 이름·연락처 형태면 422 invalid(저장 안 함) |
-| POST | /api/events/{id}/pages/survey/summarize | 주관식 요약 → 202 JobView(kind attendee_page). 외부 공급자면 시작 전 409 provider |
+| POST | /api/events/{id}/pages/survey/summarize | 주관식 요약 → 202 JobView(kind attendee_page). 공급자가 정해지지 않았으면 시작 전 409 provider |
 | POST | /api/events/{id}/pages/survey/import | multipart(file) → SurveyImportPreview(열 대응 추정). 원본은 행사 폴더 밖 staging |
 | POST | /api/events/{id}/pages/survey/import/{import_id}/preview | SurveyImportMapping → SurveyImportPreview |
 | POST | /api/events/{id}/pages/survey/import/{import_id}/commit | SurveyImportMapping → SurveySummary(원본에 더하고 다시 집계·저장, staging 삭제) |
@@ -42,7 +42,6 @@ from app.contracts import Finding, JobView, SurveyInputs, SurveyQuestion, Survey
 from app.docs.store import artifact_lock
 from app.jobs.api import conflict_error, get_manager
 from app.jobs.manager import JobConflict
-from app.llm.masking import MaskLeak
 from app.modules import registry
 from app.roster import importer
 from app.roster import reader as roster_reader
@@ -161,8 +160,6 @@ async def post_summarize(request: Request, event_id: str) -> JobView:
         prep = await asyncio.to_thread(ss.prepare, settings, event, folder)
     except ss.SummarizeError as e:
         raise ApiError(e.status, e.code, str(e)) from e
-    except MaskLeak as e:
-        raise ApiError(422, "provider", str(e)) from e
     except sv.SurveyError as e:
         raise _err(e) from e
     manager = get_manager(request)

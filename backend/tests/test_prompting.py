@@ -64,9 +64,7 @@ def draft_for(module_id: str, event: Event | None = None, **kw):
     inp = sample_inputs(module_id)
     extra = VENUE_EXTRA if module_id == "venue" else None
     stage = "suggest" if module_id == "budget_table" else "draft"
-    # 내부 공급자 기준(external=False) — 외부 공급자의 시나리오 소속 표식은 test_scenario_affiliation.py(질문 6)
-    values = build_values(module_id, ev, inp, extra=extra, milestones=[(date(2026, 2, 6), "내부결재 상신")],
-                          external=False)
+    values = build_values(module_id, ev, inp, extra=extra, milestones=[(date(2026, 2, 6), "내부결재 상신")])
     sections = select_sections(module_id, ev, inp)
     return assemble(module_id, stage, values, sections=sections, **kw), values, sections
 
@@ -213,7 +211,7 @@ def test_value_filter_applies_to_values_not_instructions():
         calls.append(s)
         return s.replace("김가상", "[이름1]")
 
-    values = build_values("scenario", ev, sample_inputs("scenario"), external=False)   # 내부 공급자(질문 6)
+    values = build_values("scenario", ev, sample_inputs("scenario"))
     p = assemble("scenario", "draft", values, sections=select_sections("scenario", ev, sample_inputs("scenario")),
                  value_filter=mask, extra_instruction="김가상 교수님 소개를 길게")
     assert "김가상" not in p.system and "김가상" not in p.user

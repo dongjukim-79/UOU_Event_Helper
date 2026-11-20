@@ -3,15 +3,15 @@
 - 값은 모두 코드가 계산한 사실(요일·합계·시간대 등)이다. AI에게는 사용자 메시지의 '행사 사실' 표(`facts`)와
   골격의 고정 줄(수신·제목·사실 줄·붙임 줄 등)로 나간다.
 - **이름은 넣지 않는다**: 내빈·사회자는 소속·직위·순서만, 연락처는 〔연락처〕 표식 자리로(2-3).
-  예외로 시나리오의 진행 순서 '담당'(program.owner)은 넣는다 — 외부 공급자로 갈 때는 router가 가린다
-  (H 단위가 program.owner를 router.generate의 names로 넘긴다).
+  예외로 시나리오의 진행 순서 '담당'(program.owner)은 넣는다. 2026-11-20 대표 결정 D3·D4로 학내/학외 구분과
+  가림이 없어, 내빈 소속도 '소속도 보냄' 선택 없이 늘 그대로 싣는다.
 - 날짜는 평문('2026. 3. 19.(목)')으로만 쓴다. 이스케이프는 내보내기 단계가 한다(2-2).
 - 다른 단위가 계산하는 값은 인자로 받는다: D-day 마일스톤(`milestones`, 일정 planner), 장소 규칙의
   제출처·기한·경유(`extra`의 venue_* 키, I 단위 venue_rules).
 """
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 
 from pydantic import BaseModel
@@ -204,15 +204,12 @@ def event_fact_rows(event: Event) -> list[tuple[str, object]]:
     return rows
 
 
-def program_table(event: Event, *, include_owner: bool, spoken: bool = False,
-                  masked_affiliations: Mapping[str, str] | None = None) -> str:
+def program_table(event: Event, *, include_owner: bool, spoken: bool = False) -> str:
     """지침에 싣는 진행 순서 표. spoken이면 '말로 쓴 시각'(오후 1시 10분~오후 3시 40분) 열을 더한다.
 
     보도자료·대본 멘트는 시각을 말로 쓰는데, 24시각제 값만 주면 AI가 바꾸다 틀렸다
     (종단 확인 2026-11-16 2차: 13:10~15:40 → '오후 1시 10분부터 2시 40분까지', 6회 중 3회).
-    masked_affiliations: 발표 소속 칸에서 가릴 소속 → 대신 쓸 글(시나리오 외부 공급자, 질문 6). 긴 것부터 바꾼다.
     """
-    masks = sorted((masked_affiliations or {}).items(), key=lambda kv: -len(kv[0]))
     header = (["시각"] + (["말로 쓴 시각"] if spoken else []) + ["구획", "순서", "발표 소속", "발표 주제"]
               + (["담당"] if include_owner else []))
     rows = []
@@ -221,10 +218,7 @@ def program_table(event: Event, *, include_owner: bool, spoken: bool = False,
         row = [t]
         if spoken:
             row.append(clock_ko(p.start) + (f"~{clock_ko(p.end)}" if p.end else ""))
-        aff = p.affiliation
-        for raw, label in masks:
-            aff = aff.replace(raw, label)
-        row += [p.section, p.title, aff, p.topic]
+        row += [p.section, p.title, p.affiliation, p.topic]
         if include_owner:
             row.append(p.owner)
         rows.append(row)
@@ -254,34 +248,14 @@ def plan_milestones(milestones: Sequence[MilestoneValue], today: date | None = N
     return out
 
 
-# 외부 공급자에 소속을 보내지 않을 때 켜는 지침 구획 키(prompts/scenario/writer.md, 질문 6)
-AFFILIATION_SECTION = "affiliation_markers"
-
-
-def withheld_affiliations(inputs: BaseModel | Mapping | None, *, external: bool) -> list[int]:
-    """외부 공급자 지침에서 소속을 빼는 내빈 번호(질문 6, docs/stage3-design.md 2-7).
-
-    외부 공급자면 '소속도 보냄'(Guest.send_affiliation)을 켜지 않은, 소속이 있는 내빈. 내부 공급자면 빈 목록.
-    """
-    if not external:
-        return []
-    inp = _inputs("scenario", inputs)
-    assert isinstance(inp, ScenarioInputs)
-    return [g.no for g in inp.guests if g.affiliation.strip() and not g.send_affiliation]
-
-
-def guest_role_lines(guests: Sequence, withheld: Collection[int] = ()) -> str:
+def guest_role_lines(guests: Sequence) -> str:
     """역할(인사말씀·축사)이 있는 내빈 목록 — 대본에 그 순서 행을 빠뜨리지 않게 지침에 따로 적는다.
-    이름은 넣지 않는다(번호·소속·직위만). 표식 괄호(〔 〕)는 값에 쓰지 않는다.
-    withheld: 소속을 보내지 않는 내빈 번호(외부 공급자, 질문 6) — 직위만 적는다."""
+    이름은 넣지 않는다(번호·소속·직위만). 표식 괄호(〔 〕)는 값에 쓰지 않는다."""
     lines = []
     for g in guests:
         if g.role == "없음":
             continue
-        if g.no in withheld:
-            who = g.position or "직위 미입력"
-        else:
-            who = " ".join(x for x in (g.affiliation, g.position) if x) or "소속·직위 미입력"
+        who = " ".join(x for x in (g.affiliation, g.position) if x) or "소속·직위 미입력"
         lines.append(f"- 내빈:{g.no}({who}) — {g.role}")
     return "\n".join(lines) or "- 없음(역할이 있는 내빈이 없다)"
 
@@ -360,7 +334,6 @@ def build_values(module_id: str, event: Event, inputs: BaseModel | Mapping | Non
                  milestones: Sequence[MilestoneValue] = (),
                  extra: Mapping[str, object] | None = None,
                  today: date | None = None,
-                 external: bool = True,
                  part: str = "main",
                  facts: object | None = None) -> dict[str, str]:
     """모듈의 초안(또는 예산 항목 제안) 지침에 필요한 자리표시자 값.
@@ -375,10 +348,6 @@ def build_values(module_id: str, event: Event, inputs: BaseModel | Mapping | Non
     - `today`: 주면 지난 날짜의 미완료 일정을 행정사항에서 뺀다(plan_milestones).
     - `extra`: 다른 단위가 계산한 값. 장소 확보는 venue_submit_to·venue_deadline·venue_via가 꼭 있어야 한다.
       같은 이름이면 extra가 이긴다.
-    - `external`: 이 지침을 외부 공급자(ProviderConfig.locality == 'external')로 보내는가. 시나리오만 쓴다 —
-      참이면 내빈 소속은 '소속도 보냄'을 켠 내빈만 싣고 나머지는 〔소속:n〕 표식 자리로 알린다(질문 6).
-      사회자 줄도 직위만 싣는다(〔사회자〕 표식이 소속·직위·이름을 채운다). 모르면 참(안전한 쪽) —
-      생성 파이프라인(pipeline.generate.prepare)은 공급자로 판정한 값을 늘 넘긴다.
     검토·재작성 단계의 draft·feedback 값은 호출자가 더한다(review.format_feedback).
     """
     inp = _inputs(module_id, inputs)
@@ -493,29 +462,16 @@ def build_values(module_id: str, event: Event, inputs: BaseModel | Mapping | Non
 
     elif module_id == "scenario":
         assert isinstance(inp, ScenarioInputs)
-        withheld = set(withheld_affiliations(inp, external=external))
-        if external and (inp.mc.affiliation or inp.mc.position):
-            # 사회자 소속은 AI가 쓸 일이 없다(〔사회자〕 표식이 소속·직위·이름을 채움) — 외부에는 직위만
-            mc_row = f"{inp.mc.position or '직위 미입력'} (소속·이름 자리는 표식)"
-        else:
-            mc = " ".join(x for x in (inp.mc.affiliation, inp.mc.position) if x) or "[확인 필요: 사회자 소속·직위]"
-            mc_row = f"{mc} (이름 자리는 표식)"
+        mc = " ".join(x for x in (inp.mc.affiliation, inp.mc.position) if x) or "[확인 필요: 사회자 소속·직위]"
+        mc_row = f"{mc} (이름 자리는 표식)"
         intro = guest_intro_order(inp.guests)
         guests = (md_table(("번호(표식)", "소속", "직위", "그룹", "그룹 안 소개 순서", "역할"),
-                           [(f"내빈:{g.no}", f"소속:{g.no} 표식" if g.no in withheld else g.affiliation,
-                             g.position, g.group, intro[g.no], g.role)
+                           [(f"내빈:{g.no}", g.affiliation, g.position, g.group, intro[g.no], g.role)
                             for g in inp.guests])
                   if inp.guests else "없음")
-        v["guest_roles"] = guest_role_lines(inp.guests, withheld)
+        v["guest_roles"] = guest_role_lines(inp.guests)
         rows = base_rows + [("사회자", mc_row), ("국민의례", inp.national_ceremony)]
-        # 진행표 '발표 소속'이 소속을 뺀 내빈의 소속과 같으면 같은 요청의 진행 순서 표에서 원문이 나간다
-        # (적대적 검토 2026-11-17). 시나리오 지침에서만 그 칸도 표식 안내로 바꾼다 — 다른 문서는 그대로
-        masks: dict[str, str] = {}
-        for g in inp.guests:
-            if g.no in withheld:
-                masks.setdefault(g.affiliation.strip(), f"소속:{g.no} 표식")
-        program = (program_table(event, include_owner=True, spoken=True, masked_affiliations=masks)
-                   if event.program else "없음")
+        program = program_table(event, include_owner=True, spoken=True) if event.program else "없음"
         blocks = [("행사 기본 사실", fact_table(rows)),
                   ("진행 순서", program),
                   ("내빈", guests)]
@@ -538,7 +494,7 @@ def build_values(module_id: str, event: Event, inputs: BaseModel | Mapping | Non
     elif (ext_values := _ext.lookup(_ext.VALUES, module_id)) is not None:
         # 7단계 결과보고(P-10): 지침 값·사실 표는 모듈 전용 패키지(app.report)가 만든다. 숫자는 고정 블록이 끼운다
         extra_v, blocks = ext_values(event, inp, base_rows, part=part, facts=facts, options=options,
-                                     today=today, external=external)
+                                     today=today)
         v.update(extra_v)
     elif module_id == "notice":
         # 3단계 안내 문안(stage3-design 3-5). 골격(대상군별 구획)과 사실 묶음은 안내 갈래가 만든다.

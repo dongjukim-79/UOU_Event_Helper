@@ -13,7 +13,7 @@ const item = (id, over = {}) => ({
   fr_id: id, at: `2026-11-${id}T01:00:00+00:00`, label: 'c01', source: 'webapp', file_label: null, kind_user: 'feature',
   ai_kind: 'feature', kind_mismatch: false, module_hint: null, ai_module: 'roster', summary: '요약', summary_state: 'ok',
   difficulty: 'S', injection: false, personal_info: false, needs_clarification: false, clarification_question: '', scope_note: '',
-  masked_counts: {}, status: '접수', reply: '', reply_pushed: false, issue_no: null, blocks_release: false, text: '원문',
+  status: '접수', reply: '', reply_pushed: false, issue_no: null, blocks_release: false, text: '원문',
   text_expired: false, app_version: null, route: null, last_error_code: null, ...over,
 })
 
@@ -98,9 +98,4 @@ test('요청 저장 본문: 바뀐 칸만, 상태·답은 함께, 이슈 번호 
   const ed = item('02', { summary_state: 'edited', summary: '고친 요약' })
   assert.equal(L.itemEditOf(ed).summary, '고친 요약')
   assert.deepEqual(L.itemPatchOf(ed, { ...L.itemEditOf(ed), summary: '' }), { summary_edit: '' })
-})
-
-test('가림 횟수 한 줄', () => {
-  assert.equal(L.maskedText({ 전화: 1, 이름: 0, 메일: 2 }), '전화 1 · 메일 2')
-  assert.equal(L.maskedText({}), '')
 })

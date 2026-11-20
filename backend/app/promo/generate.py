@@ -5,14 +5,14 @@
     drafting(i/N) → 응답 받기 → 잘림 확인 → 정제 → 정적 계약 검사 → 렌더(대표 판형) → 렌더 검사 → 맞춤 고리
     → [재작성 사유가 남으면] rewriting → 같은 검사 → 시안·썸네일·검사 결과 저장(대표는 바꾸지 않는다)
 
-- 요청은 모두 `thinking=False`, `max_tokens=PromoSettings.max_tokens`(9,000), 온도 0.8(모듈 선언)이다(2-7).
+- 요청은 모두 `max_tokens=PromoSettings.max_tokens`(9,000), 온도 0.8(모듈 선언)이다(2-7).
 - 잘림(`finish_reason=length` 또는 닫히지 않은 블록·`</main>`·`</style>`)은 1회 다시 쓰고, 그래도 잘리면 그 시안만 실패.
 - 재작성 사유는 코드가 센 계약 위반뿐이다(2-5 표, `contract_check.needs_rewrite`·`render_violations`). 상한 1회.
   재작성 요청에는 위반 종류·위치·수치만 들어간다(행사 사실 없음).
 - 말로 고치기(revise)는 사용자 요청 1회 재작성이 그 시안의 재작성이다(질문 14). 결과는 새 생성본(origin=revise).
 - '이 판형만 AI 시안'(format_ai)은 그 판형 비율로 1개를 쓰고 끝나면 그 판형에 고정한다(질문 4).
-- 외부로 나가는 값은 2-6 표뿐이다(values.prompt_values). 보내기 전 자유 글 사실 원문 검사(422 promo_fact_leak)와
-  이름 후보 확인(외부 공급자, 422 mask_check)은 준비(prepare) 단계에서 한다.
+- AI에 보내는 값은 2-6 표뿐이다(values.prompt_values). 보내기 전 자유 글 사실 원문 검사(422 promo_fact_leak —
+  '사실은 코드가 끼운다'는 품질 규칙)는 준비(prepare) 단계에서 한다. 이름 후보 확인(422 mask_check)은 2026-11-20 D4로 없앴다.
 - 렌더는 스레드에서 돈다(R.run_cancellable). 취소하면 이미 끝난 시안은 남는다.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ PROMO_TEMPERATURE = 0.8
 
 
 class PromoError(Exception):
-    """작업을 받기 전에 막는 입력 오류. code는 ErrorBody.code(invalid·promo_fact_leak·mask_check·provider·…)."""
+    """작업을 받기 전에 막는 입력 오류. code는 ErrorBody.code(invalid·promo_fact_leak·provider·…)."""
 
     def __init__(self, message: str, code: str = "invalid", status: int = 422, detail: Any = None) -> None:
         super().__init__(message)
@@ -111,7 +111,6 @@ class PromoPrep:
     count: int
     concepts: list[tuple[str, str]]
     snapshot: ds.Snapshot
-    names: list[str] = field(default_factory=list)
     request: str = ""                  # 말로 고치기 요청
     base_html: str = ""                # 말로 고치기 원고(표식 그대로)
     base_vid: str | None = None
@@ -132,32 +131,9 @@ def missing_requires(event: Event, module: str) -> list[str]:
     return out
 
 
-def _texts_for_names(inputs: PromoInputs, request: str, extra: str = "") -> list[tuple[str, str]]:
-    return pv.outgoing_texts(inputs, request=request) + pv.html_outgoing_texts(extra)
-
-
-def names_gate(event: Event, folder: Path, provider: ProviderConfig, inputs: PromoInputs, request: str,
-               confirmed: bool, settings: Settings, *, extra: str = "") -> list[str]:
-    """가림 사전을 돌려준다. 외부 공급자인데 확인하지 않은 이름 후보가 있으면 422 mask_check(2단계와 같은 규칙)."""
-    from app.pipeline.names import find_candidates, mask_names
-    from app.roster import store as roster_store
-    try:
-        roster = roster_store.read_optional(folder)
-    except Exception as e:   # noqa: BLE001 — 깨진 명단은 멈춘다(이름을 빼고 보내는 것보다 안전)
-        raise PromoError(f"명단을 읽지 못했습니다: {e}") from e
-    names = mask_names(event, ds.read_names(folder), roster)
-    if provider.locality == "external" and not confirmed:
-        cands = find_candidates(_texts_for_names(inputs, request, extra), names + [settings.profile.name])
-        if cands:
-            listed = ", ".join(f"{c.name}({c.title})" for c in cands[:10])
-            raise PromoError(f"외부 AI로 보내기 전에 이름으로 보이는 글을 확인하세요: {listed}", code="mask_check",
-                             detail=[c.model_dump() for c in cands])
-    return names
-
-
 def prepare(event: Event, folder: Path, module: str, settings: Settings, *, mode: Mode = "draft",
             request: str = "", format_id: str | None = None, count: int | None = None,
-            names_confirmed: bool = False, inputs: PromoInputs | None = None,
+            inputs: PromoInputs | None = None,
             draft_format: PromoFormat | None = None, pin_item: str | None = None) -> PromoPrep:
     """작업을 받기 전 검사(동기). 실패는 PromoError(422·409) 또는 values.FactLeakError(422 promo_fact_leak).
 
@@ -180,7 +156,7 @@ def prepare(event: Event, folder: Path, module: str, settings: Settings, *, mode
     if missing:
         raise PromoError("행사 기본정보를 먼저 채우세요: " + ", ".join(missing))
     if not inputs.brief_confirmed or not inputs.brief.strip():
-        raise PromoError("행사 성격 한 줄을 확인해 주세요. 외부로 나가는 유일한 행사 설명이라 사용자가 확인한 것만 "
+        raise PromoError("행사 성격 한 줄을 확인해 주세요. AI에 보내는 유일한 행사 설명이라 사용자가 확인한 것만 "
                          "보냅니다.")
     if mode == "revise" and not request.strip():
         raise PromoError("고칠 내용을 적으세요.")
@@ -202,8 +178,8 @@ def prepare(event: Event, folder: Path, module: str, settings: Settings, *, mode
         if meta is None or meta.chosen_variant is None or cur is None:
             raise PromoError("대표 시안을 먼저 고르세요.", code="promo_no_variant", status=409)
         base_html, base_vid = pv.to_markers(cur), meta.chosen_variant
-    # 말로 고치기는 현재본 전체(표식 그대로)를 보낸다 — 사용자가 문구 표·HTML 고치기로 직접 쓴 사실·이름도
-    # 같은 사실 원문 검사·이름 후보 확인을 거친다(검토 2026-11-17: 자유 글 칸만 보면 우회됐다)
+    # 말로 고치기는 현재본 전체(표식 그대로)를 보낸다 — 사용자가 문구 표·HTML 고치기로 직접 쓴 사실도
+    # 같은 사실 원문 검사를 거친다(검토 2026-11-17: 자유 글 칸만 보면 우회됐다)
     sent_html = base_html if mode == "revise" else ""
     known = ""
     if sent_html and base_vid:
@@ -216,7 +192,6 @@ def prepare(event: Event, folder: Path, module: str, settings: Settings, *, mode
         config = llm_router.resolve(settings, module)
     except ProviderError as e:
         raise PromoError(str(e), code="provider") from e
-    names = names_gate(event, folder, config, inputs, request, names_confirmed, settings, extra=sent_html)
     inputs = cv.ensure_signature(event, inputs)
     if mode == "draft":
         n = count or inputs.variants
@@ -230,7 +205,7 @@ def prepare(event: Event, folder: Path, module: str, settings: Settings, *, mode
                                                "이 판형 비율에 맞게 배치만 새로 짠다.")]
     snap = ps.take_snapshot(event, folder, module)
     return PromoPrep(event=event, folder=folder, module=module, settings=settings, provider=config, inputs=inputs,
-                     mode=mode, fmt=fmt, count=n, concepts=concepts, snapshot=snap, names=names,
+                     mode=mode, fmt=fmt, count=n, concepts=concepts, snapshot=snap,
                      request=request.strip(), base_html=base_html, base_vid=base_vid, pin_item=pin_item)
 
 
@@ -241,8 +216,7 @@ def _gen_request(prep: PromoPrep, system: str, user: str) -> GenRequest:
     m = registry.get(prep.module)
     temp = (m.temperature if m and m.temperature is not None else PROMO_TEMPERATURE)
     return GenRequest(system=system, messages=[Message(role="user", content=user)], temperature=temp,
-                      max_tokens=prep.settings.promo.max_tokens, module_id=prep.module, timeout_s=REQUEST_TIMEOUT_S,
-                      thinking=False)
+                      max_tokens=prep.settings.promo.max_tokens, module_id=prep.module, timeout_s=REQUEST_TIMEOUT_S)
 
 
 def draft_request(prep: PromoPrep, concept: tuple[str, str], *, note: str = "") -> GenRequest:
@@ -390,12 +364,9 @@ class PromoOutcome:
 Caller = Callable[[GenRequest], Awaitable[GenResult]]
 
 
-def make_caller(prep: PromoPrep, queue: ProviderQueue | None, counts: dict[str, int]) -> Caller:
+def make_caller(prep: PromoPrep, queue: ProviderQueue | None) -> Caller:
     async def call(req: GenRequest) -> GenResult:
-        res = await llm_router.generate(prep.settings, prep.module, req, names=prep.names, queue=queue)
-        for k, n in res.masked_counts.items():
-            counts[k] = counts.get(k, 0) + n
-        return res
+        return await llm_router.generate(prep.settings, prep.module, req, queue=queue)
     return call
 
 
@@ -411,12 +382,11 @@ def _stats(c: Candidate) -> dict:
             "finding_kinds": sorted({f"{f.level}:{f.kind}" for f in c.findings}), "removed": c.removed}
 
 
-async def one_variant(prep: PromoPrep, i: int, concept: tuple[str, str], call: Caller, job, cancel: threading.Event,
-                      counts: dict[str, int]) -> tuple[PromoVariant | None, dict]:
+async def one_variant(prep: PromoPrep, i: int, concept: tuple[str, str], call: Caller, job,
+                      cancel: threading.Event) -> tuple[PromoVariant | None, dict]:
     n = prep.count
     trace: dict = {"concept": concept[0], "calls": []}
     t0 = time.perf_counter()
-    before = dict(counts)
     if prep.mode == "revise":
         job.set_state("rewriting", f"말로 고치기 반영하는 중 {i}/{n}")
         req = rewrite_req(prep, prep.base_html, "사용자 수정 요청: " + prep.request)
@@ -459,13 +429,12 @@ async def one_variant(prep: PromoPrep, i: int, concept: tuple[str, str], call: C
         trace["failed"] = cand.reasons
         return None, trace
     job.set_step(f"시안 저장하는 중 {i}/{n}")
-    masked = {k: counts.get(k, 0) - before.get(k, 0) for k in counts if counts.get(k, 0) - before.get(k, 0)}
     rec = PromoVariant(
         id=ds.new_generation_id("v"), created_at=ps.now(), file="", sha256="", concept=concept[0],
         origin=("revise" if prep.mode == "revise" else "format_ai" if prep.mode == "format_ai" else "draft"),
         for_format=prep.fmt.id if (prep.mode == "format_ai" or prep.fmt.id != cv.BASE_FORMAT) else None,
         provider_id=prep.provider.id,
-        model=res.model, temperature=req.temperature, masked_counts=masked, rewrites=rewrites,
+        model=res.model, temperature=req.temperature, rewrites=rewrites,
         rewrite_reasons=reasons, finish_reason=finish, summary=cp.counts(cand.findings))
     side = ps.VariantSide(findings=cand.findings, field_hashes=prep.snapshot.field_hashes,
                           artifact_hashes=prep.snapshot.artifact_hashes, format_id=prep.fmt.id,
@@ -488,13 +457,12 @@ def _pin_item(prep: PromoPrep, vid: str) -> None:
 async def run(prep: PromoPrep, job, queue: ProviderQueue | None) -> PromoOutcome:
     """JobManager에 넘기는 작업 본문. 번호표 하나로 N개를 순차로 부른다(질문 7)."""
     cancel = threading.Event()
-    counts: dict[str, int] = {}
-    call = make_caller(prep, queue, counts)
+    call = make_caller(prep, queue)
     out = PromoOutcome()
     try:
         for i, concept in enumerate(prep.concepts, 1):
             try:
-                v, trace = await one_variant(prep, i, concept, call, job, cancel, counts)
+                v, trace = await one_variant(prep, i, concept, call, job, cancel)
             except ProviderError as e:
                 out.failed.append(f"{concept[0]}: {e}")
                 out.trace.append({"concept": concept[0], "provider_error": str(e)})

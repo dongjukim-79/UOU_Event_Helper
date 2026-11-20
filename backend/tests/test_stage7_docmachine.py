@@ -63,7 +63,7 @@ def fake_facts(event, folder, inputs):
                                                                          "plan_note": ""}
 
 
-def fake_values(event, inp, base_rows, *, part, facts, options, today, external):
+def fake_values(event, inp, base_rows, *, part, facts, options, today):
     # AI에는 서술 재료(note·plan_note)만 간다. 출석 수는 표(블록)에만 쓴다
     return {"part_name": part}, [("결과 사실", f"- 서술 재료: {facts['note']}\n- 계획 요지: {facts['plan_note']}")]
 

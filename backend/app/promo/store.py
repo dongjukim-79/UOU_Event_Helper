@@ -452,7 +452,6 @@ def choose(event: Event, folder: Path, module_id: str, vid: str, *, values: dict
         meta.chosen_variant = rec.id
         meta.generated_sha256 = ds.sha256_text(text)
         meta.provider_id, meta.model = rec.provider_id, rec.model
-        meta.masked_counts = dict(rec.masked_counts)
         meta.findings = list(side.findings)
         meta.checked_sha256 = meta.generated_sha256
         meta.finding_counts = _counts(meta.findings)

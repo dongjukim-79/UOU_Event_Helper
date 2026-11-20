@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.events.schema import BudgetItem, Event
-from app.llm.base import ProviderConfig
+from app.llm.base import ProviderConfig, default_provider_config
 
 # ---- 설정 (settings.json, 비밀값 없음) --------------------------------------
 
@@ -80,19 +80,26 @@ class PromoSettings(BaseModel):
     post_approval: str = ""                     # 교내 게시 승인처(부서 설정, 질문 22). 비면 지시서에 [확인 필요]
 
 
+# 설정 파일 판 번호. 2 = 2026-11-20 LLM 설정 개편(D9) — 이보다 낮은(또는 칸이 없는) 파일을 읽으면
+# LLM 설정(providers·default_provider·module_providers·precise_provider)을 버리고 기본(클로드 CLI)으로 바꿔
+# 저장한다(app.settings.load). 프로필·연동 등 LLM 밖 설정은 그대로 둔다.
+SETTINGS_SCHEMA_VERSION = 2
+
+
 class Settings(BaseModel):
+    schema_version: int = SETTINGS_SCHEMA_VERSION
     events_root: str | None = None              # None이면 처음 실행 화면
     profile: Profile = Field(default_factory=Profile)
-    providers: list[ProviderConfig] = Field(default_factory=list)
-    default_provider: str | None = None
-    module_providers: dict[str, str] = Field(default_factory=dict)  # 모듈 id → 공급자 id
+    # 기본은 구독 CLI '클로드' 하나(D1·D9). 코덱스·제미나이 CLI는 대등한 선택지, API 형태는 고급·옵션(D2)
+    providers: list[ProviderConfig] = Field(default_factory=lambda: [default_provider_config()])
+    default_provider: str | None = "claude"
+    module_providers: dict[str, str] = Field(default_factory=dict)  # 모듈 id → 공급자 id(자동 넘김 없음)
     engines: EngineSettings = Field(default_factory=EngineSettings)
     holidays_extra: list[date] = Field(default_factory=list)
     brand_font_dir: str | None = None           # 학교 서체(윤고딕) 폴더. None이면 저장소의 Claude_Design_MD_UOU/UOU_CI_font
     # ---- 2단계 (모두 기본값 — 1단계 settings.json도 그대로 읽힌다) ----
     default_bundle: str = "example-default"     # 새 행사의 template_bundle 기본값
     exporter: ExporterSettings = Field(default_factory=ExporterSettings)
-    precise_provider: str | None = None         # 정밀 모드(thinking 켬)를 다른 공급자로 보낼 때. None이면 같은 공급자
     # ---- 4단계 (기본값 — 옛 settings.json도 그대로 읽힌다) ----
     promo: PromoSettings = Field(default_factory=PromoSettings)
     # ---- 5단계 (docs/stage5-design.md 7-1, 기본값 — 옛 settings.json도 그대로 읽힌다) ----
@@ -221,7 +228,6 @@ class ArtifactMeta(BaseModel):
     field_hashes: dict[str, str]          # 필드 경로 → 값 해시 (만들 때)
     provider_id: str | None = None
     model: str | None = None
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     # ---- 2단계 (모두 기본값 — 옛 meta.json도 읽힌다) ----
     current_file: str = "document.md"
     generated_sha256: str | None = None   # 현재 채택된 생성본 해시. 현재본 해시는 저장하지 않고 읽을 때 디스크에서 계산
@@ -270,10 +276,12 @@ class ArtifactPartState(BaseModel):
 
 
 class PrivateNames(BaseModel):
-    """<행사 폴더>/private/names.json — 고정 블록 칸에 끼울 이름과 행사별 가림 사전. AI 요청에는 쓰지 않는다."""
+    """<행사 폴더>/private/names.json — 고정 블록 칸에 끼울 이름과 행사별 이름 사전. AI 요청에는 쓰지 않는다."""
     guests: dict[int, str] = Field(default_factory=dict)   # 〔내빈:no〕 → 이름
     mc: str = ""                                           # 〔사회자〕 이름
-    mask: list[str] = Field(default_factory=list)          # 행사별 가림 사전(사용자가 더하는 이름)
+    # 행사별 이름 사전(사용자가 더하는 이름). 2026-11-20 D4로 AI 가림은 없앴고, 기능 요청 내보내기 전 검사·
+    # 결과보고 사실 검사처럼 AI와 무관한 개인정보 검사가 쓴다. 칸 이름은 옛 파일과 맞추려고 그대로 둔다
+    mask: list[str] = Field(default_factory=list)
 
 
 # ---- 바뀜 항목(docs/changes-design.md 2장, decisions.md 5장 '바뀜 표시') ----------------------
@@ -484,7 +492,6 @@ class ModuleView(BaseModel):
     stage: int
     description: str
     implemented: bool
-    external_model_allowed: bool
     handles_personal_data: bool
     uses_llm: bool
     provider_id: str | None        # 실제로 쓰일 공급자 (모듈별 지정 또는 전역 기본)
@@ -659,9 +666,6 @@ class Guest(BaseModel):
     group: str = ""                     # 외부 내빈/본교/발표자 등
     rank: int = 0                       # 그룹 안 소개 순위(높을수록 먼저)
     role: Literal["없음", "인사말씀", "축사"] = "없음"
-    # 외부 공급자에도 소속을 보냄(질문 6). 기본은 직위만 보내고 소속은 〔소속:n〕 표식으로 받아 코드가 끼운다.
-    # 명단에 연결된 내빈(Attendee.guest_no)은 생성 때 명단의 Attendee.send_affiliation을 따른다
-    send_affiliation: bool = False
 
 
 class McInfo(BaseModel):
@@ -722,7 +726,6 @@ class GenerateRequest(BaseModel):
     extra_instruction: str = ""         # 이번 요청에만 덧붙임(결정 19)
     rewrite_rounds: int | None = None   # None이면 모듈·공급자 설정(기본 1)
     replace_current: bool = False
-    precise: bool = False               # thinking 켬 '정밀 모드'(시나리오 불가)
     # ---- 7단계 (docs/stage7-design.md 3-1-5·6-1, 기본값 None = 지금 동작) ----
     # AI가 쓰는 part가 둘인 모듈(결과보고)에서 그 part만 다시 만든다. None = 켜진 AI part를 한 작업 안에서 차례로.
     # 다른 모듈에서 None이 아니면 422(pipeline/api)
@@ -736,7 +739,7 @@ class JobView(BaseModel):
     state: JobState                     # blocked = 선행 작업 대기. 선행 실패는 failed + error "선행 실패"
     step: str = ""                      # "검토 후 다시 쓰는 중 1/1"
     queue_position: int | None = None   # 앱 안 대기 순번(작업이 슬롯을 받기 전까지만)
-    server_waiting: int | None = None   # DGX /health live.waiting(서버 대기 n건), 지원 공급자만
+    server_waiting: int | None = None   # OpenAI 호환 서버 /health live.waiting(서버 대기 n건), 지원 공급자만
     depends_on: list[str] = Field(default_factory=list)   # 선행 작업 id
     provider_id: str | None = None
     started_at: datetime | None = None
@@ -769,11 +772,9 @@ class GenerationRecord(BaseModel):
     provider_id: str | None = None
     model: str | None = None
     temperature: float | None = None
-    thinking: bool = False
     rewrite_rounds: int = 0
     rejected_rewrite: bool = False      # 재작성본이 더 나빠 버렸는지(채택된 초안 기록과 버린 재작성본 기록 모두 참)
     discarded_rewrite: bool = False     # 이 기록 자체가 버린 재작성본(보관만, 채택 대상 아님) — 7단계 화면이 구분한다
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     review: list[ReviewNote] = Field(default_factory=list)
     review_failed: bool = False
     bundle_id: str | None = None
@@ -875,7 +876,6 @@ class Attendee(BaseModel):
     plate_text: PlateText | None = None       # None = 묶음 기본값
     consent: dict[ConsentPurpose, Consent] = Field(default_factory=dict)   # 없는 목적 = '모름'
     guest_no: int | None = None               # 시나리오 〔내빈:n〕 연결. 다시 보내도 유지
-    send_affiliation: bool = False            # 외부 공급자에 소속도 보냄(질문 6). 기본은 직위만
     sources: list[str] = Field(default_factory=list)     # RosterSource.id
     source_keys: dict[str, str] = Field(default_factory=dict)  # 출처 id → 출처 행 키(재가져오기 병합 ①)
     # 출처 id → {필드: 마지막으로 가져온 파일 값의 HMAC 앞 16자}. edited 필드의 충돌 판정(2-4 규칙 2)
@@ -1465,7 +1465,6 @@ class PromoVariant(BaseModel):
     provider_id: str | None = None
     model: str | None = None
     temperature: float | None = None
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     rewrites: int = 0                         # 2-5 재작성 횟수(0·1)
     rewrite_reasons: list[str] = Field(default_factory=list)   # 2-5 표의 위반 종류(문구 없음)
     finish_reason: str | None = None          # 'length'면 잘림
@@ -2202,7 +2201,7 @@ class ReceiptRecord(BaseModel):
     provider: str | None = None
     model: str | None = None
     elapsed_s: float | None = None
-    extracted: ReceiptExtract | None = None      # 인식 원값(가림·형태 검사 뒤)
+    extracted: ReceiptExtract | None = None      # 인식 원값(저장 전 형태 검사 뒤)
     confirmed: ReceiptExtract | None = None      # 사람이 확정한 값
     # 칸 이름 → 상태. 재실측 R1: 오류에 걸린 기록은 doc_type 말고 모든 칸이 ai_rejected(값은 extracted에만 남음)
     field_state: dict[str, FieldState] = Field(default_factory=dict)
@@ -2638,7 +2637,6 @@ class FRInboxRecord(BaseModel):
     module_hint: str | None = None       # 등록부 id(가져오기에서 대조, 아니면 거부 — S19)
     text: str
     context: FRContext | None = None
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     status: FRStatus = "접수"
     reply: str = ""
     final_at: datetime | None = None     # 최종 상태가 된 때 — + 1년 뒤 text·context 비움(3-3-7)

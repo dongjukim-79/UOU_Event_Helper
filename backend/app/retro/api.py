@@ -6,7 +6,7 @@ SPA 경로보다 앞). 모든 경로는 require_enabled("retro") — 열리지 �
 | GET | /api/events/{id}/retro | RetroView(기록 + 지금 사실 카드(확정이면 확정 때 스냅샷) + 붙여 넣은 의견 + 제안 주의). no-store |
 | PUT | /api/events/{id}/retro | RetroSave(base_revision CAS → 409 conflict). S6·S7 오류 → 422 invalid(쓰지 않음) |
 | PUT | /api/events/{id}/retro/pasted | {texts:[…]} 붙여 넣은 의견(private/retro/pasted.json) — 같은 검사, AI로 보내지 않음 |
-| POST | /api/events/{id}/retro/suggest | AI 제안 → 202 JobView(kind retro). 공급자 없음 409 provider, 가림 남음 422 provider |
+| POST | /api/events/{id}/retro/suggest | AI 제안 → 202 JobView(kind retro). 공급자 없음 409 provider |
 | GET | /api/events/{id}/retro/suggest/{job_id} | {job: JobView, outcome: 마지막 제안 결과(이 작업 것일 때)} |
 | POST | /api/events/{id}/retro/finalize | {base_revision?, clear_pasted=true} 확정(확정본만 결과보고·다음 행사가 읽음) |
 | GET | /api/events/{id}/retro/previous | 지난 회고 후보(같은 PC 확정 회고 + retro_library/ + 공유 폴더) |
@@ -34,7 +34,6 @@ from app.contracts import CarryFile, Finding, JobView, RetroFactLine, RetroRecor
 from app.docs.store import mark_tasks_in_progress
 from app.jobs.api import conflict_error, get_manager
 from app.jobs.manager import JobConflict, JobNotFound
-from app.llm.masking import MaskLeak
 from app.modules import registry
 from app.retro import MODULE
 from app.retro import carry as cy
@@ -214,10 +213,7 @@ async def post_suggest(request: Request, event_id: str) -> JobView:
     holder: dict[str, str] = {}
 
     async def body(job):
-        try:
-            return await sg.run(prep, job, queue, now=now, job_id=holder.get("id", ""))
-        except MaskLeak as e:
-            raise RuntimeError("가린 뒤에도 이름·연락처가 남아 제안을 보내지 않았습니다") from e
+        return await sg.run(prep, job, queue, now=now, job_id=holder.get("id", ""))
 
     try:
         view = manager.submit(event_id, MODULE, body, provider=prep.provider, kind="retro",

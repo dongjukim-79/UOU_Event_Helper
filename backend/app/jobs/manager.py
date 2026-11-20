@@ -399,7 +399,7 @@ class JobManager:
             return self._view(self._get_locked(job_id))
 
     async def get_live(self, job_id: str) -> JobView:
-        """get + DGX 서버 대기 수 갱신(화면 폴링용)."""
+        """get + OpenAI 호환 서버 대기 수 갱신(화면 폴링용)."""
         with self._lock:
             self._reap_locked()
             job = self._get_locked(job_id)

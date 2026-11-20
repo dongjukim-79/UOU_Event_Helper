@@ -6,7 +6,7 @@ import {
   isAttendeePageModule,
   isPromoModule,
   isAccountingModule,
-  localityOf,
+  isCliKind,
   PROMO_VENDOR_FONT_LABELS,
   PROMO_VENDOR_FONTS,
   PROVIDER_KIND_LABELS,
@@ -24,11 +24,10 @@ import {
   type SettingsView,
   type ToolStatus,
 } from '../api'
-import { Badge, ErrorBox, InfoBox, LocalityBadge, newId } from '../components'
+import { Badge, ErrorBox, newId } from '../components'
 import { formatDateKo } from '../format'
 import {
   blankProvider,
-  EXTERNAL_NAME_NOTICE,
   normalizeProvider,
   ProviderCheckButton,
   ProviderFields,
@@ -127,7 +126,6 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   const setExporter = (patch: Partial<ExporterSettings>) => set({ exporter: { ...exporter, ...patch } })
   const exporterDirty = JSON.stringify(draft.exporter ?? null) !== JSON.stringify(view.settings.exporter ?? null)
   const defaultBundle = draft.default_bundle ?? 'example-default'
-  const preciseProvider = draft.precise_provider ? providerById.get(draft.precise_provider) : undefined
   // 4단계 홍보물 설정 — 홍보물 모듈이 하나라도 열렸을 때만 보인다. 옛 서버(promo 없음)는 고칠 때만 기본값으로 채운다
   const promoOpen = modules.some((m) => isPromoModule(m.id) && m.implemented)
   // 5단계 참석자 페이지(웹 앱) 칸은 모듈 하나라도 열렸을 때만(설정 API도 그때만 열린다)
@@ -173,7 +171,6 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     set({
       providers: draft.providers.filter((p) => p.id !== id),
       default_provider: draft.default_provider === id ? null : draft.default_provider,
-      precise_provider: draft.precise_provider === id ? null : draft.precise_provider,
       module_providers: mp,
     })
   }
@@ -204,8 +201,6 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           font_dirs: Array.from(new Set(draft.exporter.font_dirs.map((d) => d.trim()).filter(Boolean))),
         }
       }
-      // 지운 공급자를 정밀 모드 공급자로 가리키고 있으면 '같은 공급자'로 되돌린다
-      if (next.precise_provider && !next.providers.some((p) => p.id === next.precise_provider)) next.precise_provider = null
       const removed = view.settings.providers.filter((p) => !next.providers.some((q) => q.id === p.id))
       const res = await api.putSettings(next)
       // 지운 공급자의 키는 보안 저장소에서도 지운다.
@@ -234,6 +229,42 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   const effectiveProvider = (moduleId: string): ProviderConfig | undefined => {
     const pid = draft.module_providers[moduleId] ?? draft.default_provider
     return pid ? providerById.get(pid) : undefined
+  }
+
+  const providerCard = (p: ProviderConfig, i: number) => {
+    const isSaved = savedIds.has(p.id)
+    const unchanged = isSaved && JSON.stringify(p) === JSON.stringify(view.settings.providers.find((q) => q.id === p.id))
+    return (
+      <div key={p.id} className="provider-card">
+        <div className="module-head">
+          <strong>{p.name || '(이름 없음)'}</strong>
+          <span className="row-gap">
+            <Badge tone="plain">{PROVIDER_KIND_LABELS[p.kind]}</Badge>
+            {draft.default_provider === p.id && <Badge tone="info">전역 기본</Badge>}
+            {!isSaved && <Badge tone="warn">저장 전</Badge>}
+          </span>
+        </div>
+        <ProviderFields value={p} onChange={(np) => setProvider(i, np)} />
+        <ProviderKeyField providerId={p.id} kind={p.kind} present={Boolean(view.secrets_present[p.id])} onChanged={() => void refreshSecrets()} />
+        <div className="row-gap wrap">
+          <ProviderCheckButton provider={p} useSaved={unchanged} />
+          {draft.default_provider !== p.id && (
+            <button type="button" className="secondary" onClick={() => set({ default_provider: p.id })}>
+              전역 기본으로
+            </button>
+          )}
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (window.confirm(`'${p.name || p.id}' 공급자를 지울까요? 설정을 저장하면 저장된 키도 함께 지워집니다.`)) removeProvider(p.id)
+            }}
+          >
+            공급자 삭제
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -291,44 +322,29 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             className="secondary"
             onClick={() => set({ providers: [...draft.providers, blankProvider(newId('p'))] })}
           >
-            공급자 추가
+            구독 CLI 추가
           </button>
         </div>
+        <p className="small muted">
+          기본은 구독 CLI 클로드입니다. 코덱스·제미나이도 같은 자리의 선택지이고, 한 공급자가 실패해도 다른 공급자로 저절로 넘기지 않습니다.
+          모듈마다 다른 공급자를 지정할 수 있습니다.
+        </p>
         {draft.providers.length === 0 && <p className="muted">등록된 공급자가 없습니다.</p>}
-        {draft.providers.some((p) => localityOf(p) === 'external') && <InfoBox>외부 공급자: {EXTERNAL_NAME_NOTICE}</InfoBox>}
-        {draft.providers.map((p, i) => {
-          const isSaved = savedIds.has(p.id)
-          return (
-            <div key={p.id} className="provider-card">
-              <div className="module-head">
-                <strong>{p.name || '(이름 없음)'}</strong>
-                <span className="row-gap">
-                  <LocalityBadge locality={localityOf(p)} />
-                  {draft.default_provider === p.id && <Badge tone="info">전역 기본</Badge>}
-                  {!isSaved && <Badge tone="warn">저장 전</Badge>}
-                </span>
-              </div>
-              <ProviderFields value={p} onChange={(np) => setProvider(i, np)} />
-              <ProviderKeyField providerId={p.id} kind={p.kind} present={Boolean(view.secrets_present[p.id])} onChanged={() => void refreshSecrets()} />
-              <div className="row-gap wrap">
-                <ProviderCheckButton
-                  providerId={p.id}
-                  disabled={!isSaved || dirty}
-                  disabledReason={!isSaved || dirty ? '설정을 저장한 뒤 시험할 수 있습니다.' : undefined}
-                />
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => {
-                    if (window.confirm(`'${p.name || p.id}' 공급자를 지울까요? 설정을 저장하면 저장된 키도 함께 지워집니다.`)) removeProvider(p.id)
-                  }}
-                >
-                  공급자 삭제
-                </button>
-              </div>
-            </div>
-          )
-        })}
+        {draft.providers.map((p, i) => (isCliKind(p.kind) ? providerCard(p, i) : null))}
+        <details className="advanced-providers" open={draft.providers.some((p) => !isCliKind(p.kind))}>
+          <summary>고급·옵션 — API 공급자 ({draft.providers.filter((p) => !isCliKind(p.kind)).length})</summary>
+          <p className="small muted">
+            개인 API 키(Anthropic·OpenAI·Gemini) 또는 OpenAI 호환 API 주소로 부릅니다. 사용량만큼 요금이 들 수 있고, 키는 이 PC의 보안 저장소에만 둡니다.
+          </p>
+          {draft.providers.map((p, i) => (isCliKind(p.kind) ? null : providerCard(p, i)))}
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => set({ providers: [...draft.providers, blankProvider(newId('p'), 'api_anthropic')] })}
+          >
+            API 공급자 추가
+          </button>
+        </details>
       </section>
 
       <section className="card">
@@ -340,7 +356,6 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             {draft.providers.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name || p.id} — {PROVIDER_KIND_LABELS[p.kind]}
-                {localityOf(p) === 'external' ? ' [외부]' : ''}
               </option>
             ))}
           </select>
@@ -353,23 +368,19 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                 <tr>
                   <th scope="col">모듈</th>
                   <th scope="col">단계</th>
-                  <th scope="col">외부 모델</th>
                   <th scope="col">공급자</th>
                 </tr>
               </thead>
               <tbody>
                 {modules.map((m) => {
                   const eff = effectiveProvider(m.id)
-                  const blocked = eff && !m.external_model_allowed && localityOf(eff) === 'external'
                   return (
                     <tr key={m.id}>
                       <td className="stack-title" data-label="모듈">
                         <strong>{m.name}</strong>
                         {!m.uses_llm && <div className="small muted">AI를 쓰지 않음</div>}
-                        {m.handles_personal_data && <div className="small muted">개인정보 다룸 — 외부 전송 시 가림</div>}
                       </td>
                       <td className="nowrap" data-label="단계">{m.implemented ? '사용 가능' : `${m.stage}단계 예정`}</td>
-                      <td className="nowrap" data-label="외부 모델">{m.external_model_allowed ? '허용' : <Badge tone="warn">금지</Badge>}</td>
                       <td data-label="공급자">
                         <label className="sr-only" htmlFor={`s-mod-${m.id}`}>
                           {m.name} 공급자
@@ -389,12 +400,11 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                           {draft.providers.map((p) => (
                             <option key={p.id} value={p.id}>
                               {p.name || p.id}
-                              {localityOf(p) === 'external' ? ' [외부]' : ''}
                             </option>
                           ))}
                         </select>
-                        {blocked && (
-                          <p className="small error-text">이 모듈은 외부 모델을 쓸 수 없어 호출이 막힙니다. 온프레미스 공급자를 고르세요.</p>
+                        {m.uses_llm && !draft.module_providers[m.id] && eff && (
+                          <span className="small muted"> 지금: {eff.name || eff.id}</span>
                         )}
                       </td>
                     </tr>
@@ -461,30 +471,6 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           <p className="small warn-text">지정한 기본 묶음 '{defaultBundle}'이 이 PC에 없습니다. 목록에서 다시 고르세요.</p>
         )}
 
-        <label htmlFor="s-precise">
-          정밀 모드 공급자
-          <select id="s-precise" value={draft.precise_provider ?? ''} onChange={(e) => set({ precise_provider: e.target.value || null })}>
-            <option value="">(문서에 지정한 공급자 그대로)</option>
-            {draft.providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name || p.id} — {PROVIDER_KIND_LABELS[p.kind]}
-                {localityOf(p) === 'external' ? ' [외부]' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="small muted">
-          정밀 모드는 짧은 문서(공문·계획서·보도자료)를 생각(thinking)을 켜고 더 오래 기다려 만드는 선택지입니다. 시나리오에는 쓸 수 없습니다. 다른 공급자로 보내려면
-          여기서 고르세요.
-        </p>
-        {preciseProvider && preciseProvider.kind !== 'openai_compat' && (
-          <p className="small error-text">
-            '{preciseProvider.name || preciseProvider.id}'는 정밀 모드(thinking)를 반영하지 않는 공급자라 정밀 모드 요청이 막힙니다. OpenAI 호환 공급자를 고르세요.
-          </p>
-        )}
-        {preciseProvider && localityOf(preciseProvider) === 'external' && (
-          <p className="small warn-text">외부 공급자입니다. 정밀 모드로 보낼 때도 이름 확인과 가림을 거칩니다.</p>
-        )}
       </section>
 
       <section className="card">

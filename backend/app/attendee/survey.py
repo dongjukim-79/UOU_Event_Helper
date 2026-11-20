@@ -4,7 +4,7 @@ AI는 주관식 요약 하나뿐이고(app/attendee/survey_summarize.py), 나머
 
 자리(질문 25):
 - 응답 원본(주관식 포함)  private/survey/responses.json      SurveyResponsesFile — 개인정보로 다룬다(삭제 범위 private/survey)
-- 요약 초안(사람 확정 전) private/survey/summary_draft.json   AI가 쓴 글(가림 뒤 결과지만 확정 전이라 private)
+- 요약 초안(사람 확정 전) private/survey/summary_draft.json   AI가 쓴 글(확정 전이라 private)
 - 집계                    outputs/survey/summary.json         contracts.SurveySummary — **주관식 원문 없음**. 7단계 report·retro가 읽는다
 - 표·그래프               outputs/survey/exports/             XLSX(문항별 표·빈도표·소속 구분별), Markdown 표, 막대 그래프 SVG·PNG
 - 주관식 원문 표          private/outputs/survey/             XLSX('개인정보 포함 가능' 표시)
@@ -699,7 +699,7 @@ def current_summary(folder: Path) -> SurveySummary | None:
 
 
 def report_summary(folder: Path) -> SurveySummary | None:
-    """7단계(report·retro, 외부 모델 허용 기본값)가 읽는 통계 계약. summary.json + 지금 출석 수로 맞춘 응답률
+    """7단계(report·retro)가 읽는 통계 계약. summary.json + 지금 출석 수로 맞춘 응답률
     (주관식 원문 없음, 2-11).
 
     3명 미만 구분 평균은 by_group에 없다. free_text_summary는 확정 때 이름·연락처 검사를 지난 글뿐이다.
@@ -794,7 +794,7 @@ def artifact_summary(folder: Path) -> SurveyArtifactSummary:
 
 def summary_leak_findings(text: str, names: Iterable[str]) -> list[Finding]:
     """확정하려는 요약에 명단 이름·전화·이메일 형태가 있으면 오류(값은 메시지에 넣지 않는다)."""
-    from app.llm.masking import name_pattern
+    from app.privacy.name_match import name_pattern
     out: list[Finding] = []
     pat = name_pattern(n for n in names if n and len(n.strip()) >= 2)
     if pat is not None and pat.search(text or ""):
@@ -824,7 +824,7 @@ def confirm_free_text(folder: Path, event: Event, text: str, names: Iterable[str
 
 
 def summary_names(event: Event, folder: Path) -> list[str]:
-    """확정 검사·요약 가림에 쓰는 이름 사전(2단계 가림 사전 + 명단 이름, pipeline.names.mask_names)."""
+    """요약 확정 검사에 쓰는 이름 사전(행사 이름 사전 + 명단 이름, pipeline.names.mask_names)."""
     from app.docs.store import read_names
     from app.pipeline.names import mask_names
     from app.roster import store as roster_store
@@ -1464,7 +1464,6 @@ class FreeTextView(BaseModel):
     blocks: list[FreeTextBlock] = Field(default_factory=list)
     draft: str = ""
     draft_at: datetime | None = None
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     confirmed: str = ""
 
 
@@ -1484,14 +1483,13 @@ def free_text_view(folder: Path) -> FreeTextView:
     draft = read_draft(folder)
     s = read_summary(folder)
     return FreeTextView(blocks=out, draft=draft.text if draft else "", draft_at=draft.at if draft else None,
-                        masked_counts=draft.masked_counts if draft else {}, confirmed=s.free_text_summary if s else "")
+                        confirmed=s.free_text_summary if s else "")
 
 
 class SummaryDraft(BaseModel):
     at: datetime
     text: str
     provider_id: str = ""
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     responses: int = 0
 
 

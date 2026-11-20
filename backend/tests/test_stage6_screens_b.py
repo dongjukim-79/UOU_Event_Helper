@@ -296,9 +296,11 @@ def test_derivative_made_in_browser_and_sent_as_pair():
     assert "createObjectURL" not in code_only(up)
 
 
-def test_recognition_only_onprem_with_guidance():
+def test_recognition_any_provider_with_guidance():
+    # D3(2026-11-20): 영수증 인식은 모든 공급자에서 쓴다 — 409 provider는 '공급자가 정해지지 않음'일 때만
     up = src("ReceiptUpload.tsx")
-    assert "isProviderBlocked(error)" in up and "온프레미스" in up
+    assert "isProviderBlocked(error)" in up and "모델 공급자" in up
+    assert "온프레미스" not in up and "학내" not in up and "학외" not in up
 
 
 def test_review_shows_field_marks_and_emptied_fields():

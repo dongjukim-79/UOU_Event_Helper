@@ -3,7 +3,7 @@
 출처 표기: ReportAI(https://github.com/DaeUng79/ReportAI, Copyright (c) 2026 DAX Lab, MIT License)의 기법
 (역할·단계별 지침 파일 분리, 자리표시자 치환, 출력 골격 강제, 결과를 JSON 한 줄로 받기)을 참고했다.
 문장은 옮기지 않고 새로 썼다. 이 머리 주석은 AI에게 보내지 않는다(app/prompting/template.py가 벗긴다).
-기능 요청 묶기 1회(선택 기능, docs/stage7-design.md 3-3-4 5항, 질문 40) — 온프레미스 공급자로만 보낸다.
+기능 요청 묶기 1회(선택 기능, docs/stage7-design.md 3-3-4 5항, 질문 40)
 입력은 요청별 AI 중립 요약·모듈·종류뿐이다(원문·요청자 구분 번호·난이도 없음).
 -->
 # 역할: 행사도우미 기능 요청 묶기

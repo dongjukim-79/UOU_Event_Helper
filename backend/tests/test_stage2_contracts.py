@@ -1,4 +1,4 @@
-"""2단계 A0·A(계약) 시험 — 목록 skipped, 스키마 2, 계약 모델 기본값, 모듈 선언·공개 플래그, 요청 단위 timeout·thinking.
+"""2단계 A0·A(계약) 시험 — 목록 skipped, 스키마 2, 계약 모델 기본값, 모듈 선언·공개 플래그, 요청 단위 timeout(정밀 모드 thinking은 2026-11-20 D6로 없앰).
 
 값은 모두 지어낸 것이다.
 """
@@ -200,7 +200,7 @@ def test_old_meta_and_settings_read_with_defaults():
                         files=[])
     assert view.user_edited is False and view.finding_counts == {}
     s = Settings.model_validate({"events_root": None})
-    assert s.default_bundle == "example-default" and s.precise_provider is None
+    assert s.default_bundle == "example-default" and "precise_provider" not in Settings.model_fields   # D6
     assert s.exporter.node_path is None and s.exporter.font_dirs == []
 
 
@@ -299,7 +299,7 @@ def test_module_flag_env(monkeypatch, client):
     assert mods["plan"]["implemented"] and not mods["coop_letter"]["implemented"]
 
 
-# ---- 요청 단위 timeout·thinking ------------------------------------------------------
+# ---- 요청 단위 timeout ------------------------------------------------------
 
 def make_req(**kw) -> GenRequest:
     return GenRequest(messages=[Message(role="user", content="안녕")], **kw)
@@ -329,34 +329,32 @@ class Recorder:
 CHAT = {"model": "m", "choices": [{"message": {"content": "답"}}]}
 
 
-def test_supports_thinking_only_openai_compat():
-    assert ProviderConfig(id="d", kind="openai_compat", base_url="http://onprem.test/v1").supports_thinking
-    for kind in ("cli_claude", "api_anthropic", "api_openai", "api_gemini"):
-        assert not ProviderConfig(id="x", kind=kind).supports_thinking
+def test_no_precise_mode_fields():
+    """2026-11-20 D6: 정밀 모드(supports_thinking·GenRequest.thinking)는 없다."""
+    assert not hasattr(ProviderConfig(id="d", kind="openai_compat", base_url="http://x.test/v1"), "supports_thinking")
+    assert "thinking" not in GenRequest.model_fields
 
 
 def test_genrequest_defaults():
     r = make_req()
-    assert r.timeout_s is None and r.thinking is None
+    assert r.timeout_s is None
     assert r.effective_timeout(ProviderConfig(id="x", kind="cli_claude", timeout_s=42)) == 42
     with pytest.raises(ValueError):
         make_req(timeout_s=0)
 
 
-async def test_openai_compat_thinking_and_timeout():
-    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://onprem.test/v1",
+async def test_openai_compat_disable_thinking_option_and_timeout():
+    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://compat.test/v1",
                          options={"disable_thinking": True}, timeout_s=300)
     rec = Recorder(CHAT)
     p = OpenAICompatProvider(cfg, None, transport=rec.transport)
     await p.generate(make_req())
     assert rec.body["chat_template_kwargs"] == {"enable_thinking": False} and rec.timeout == 300
-    await p.generate(make_req(thinking=True, timeout_s=600))
-    assert rec.body["chat_template_kwargs"] == {"enable_thinking": True} and rec.timeout == 600
+    await p.generate(make_req(timeout_s=600))
+    assert rec.body["chat_template_kwargs"] == {"enable_thinking": False} and rec.timeout == 600
     plain = OpenAICompatProvider(cfg.model_copy(update={"options": {}}), None, transport=rec.transport)
     await plain.generate(make_req())
     assert "chat_template_kwargs" not in rec.body
-    await plain.generate(make_req(thinking=False))
-    assert rec.body["chat_template_kwargs"] == {"enable_thinking": False}
 
 
 @pytest.mark.parametrize("cls,kind,payload", [

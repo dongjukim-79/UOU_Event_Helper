@@ -142,21 +142,6 @@
 .doc-excerpt {
   overflow-wrap: anywhere;
 }
-/* 학외 전송 확인 — 카드 안에 놓이므로 카드를 겹치지 않고 알림 모양으로 */
-.doc-mask {
-  border: 1px solid var(--color-status-caution-line);
-  border-left: 4px solid var(--color-status-caution);
-  border-radius: var(--rounded-md);
-  background: var(--color-status-caution-bg);
-  padding: var(--space-sm) var(--space-md);
-  margin-bottom: var(--space-sm);
-}
-.doc-mask h3 {
-  font-size: var(--font-body-size);
-  font-weight: 600;
-  margin: 0 0 var(--space-xs);
-}
-
 /* 긴 버튼 이름(예: '내부결재 기안 본문 HWPX 내려받기')이 375px 폭에서 넘치지 않게 줄을 바꾼다 */
 .doc-page button {
   white-space: normal;
@@ -165,12 +150,6 @@
 /* 다만 표 칸의 짧은 버튼('빼기')은 글자 단위로 쪼개지지 않게 둔다 */
 .doc-page button.small-btn {
   white-space: nowrap;
-}
-.doc-mask-list label.check {
-  align-items: flex-start;
-}
-.doc-mask-list input[type='checkbox'] {
-  margin-top: 4px;
 }
 
 .doc-copy {

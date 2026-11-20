@@ -9,7 +9,7 @@
 | GET | /api/events/{id}/promo/poster | PromoView |
 | GET / PUT | …/poster/inputs | PromoInputs(시그니처가 비면 주관 부서로 자동 고름) |
 | GET | …/poster/brief-suggestion | 행사 성격 한 줄 제안값(종류 + summary 첫 문장에서 날짜·시각·장소를 지움) |
-| POST | …/poster/variants | 시안 N개 → 202 JobView(kind promo). 422 promo_fact_leak·mask_check·invalid |
+| POST | …/poster/variants | 시안 N개 → 202 JobView(kind promo). 422 promo_fact_leak·invalid |
 | POST | …/poster/revise | 말로 고치기 {request} → 202 JobView(새 생성본 origin=revise, 대표는 그대로) |
 | POST | …/poster/choose/{vid} | 대표로 고르기 {base_sha256?, replace_current} → PromoView. 409 conflict |
 | GET | …/poster/current | HTML 원문 {sha256, html}(JSON, HTML 고치기 칸용 — 통합) |
@@ -43,7 +43,7 @@ from app.changes import promo as ch_promo
 from app.api.deps import ApiError, load_settings
 from app.api.events import _store
 from app.checks import promo as cp
-from app.contracts import ErrorBody, Finding, JobView, PromoInputs, PromoSignature, PromoView, Settings
+from app.contracts import Finding, JobView, PromoInputs, PromoSignature, PromoView, Settings
 from app.docs.store import mark_tasks_in_progress
 from app.jobs.api import conflict_error, get_manager
 from app.jobs.manager import JobConflict
@@ -67,12 +67,10 @@ ATTACH_CSP = "sandbox; default-src 'none'"
 
 class VariantsRequest(BaseModel):
     count: int | None = Field(default=None, ge=1, le=4)    # 비면 inputs.variants
-    names_confirmed: bool = False
 
 
 class ReviseRequest(BaseModel):
     request: str = Field(min_length=1, max_length=500)
-    names_confirmed: bool = False
 
 
 class ChooseRequest(BaseModel):
@@ -119,7 +117,7 @@ class RenderRequest(BaseModel):
 
 
 class FormatAiRequest(BaseModel):
-    names_confirmed: bool = False
+    """본문 없음(옛 화면이 보내던 names_confirmed는 무시한다 — 2026-11-20 D4로 이름 후보 확인을 없앴다)."""
 
 
 class FormatVariantRequest(BaseModel):
@@ -177,10 +175,6 @@ def _guard(fn: Callable, *args, **kw):
 
 
 def _promo_error(e: gen.PromoError) -> Response:
-    if e.code == "mask_check":
-        body = ErrorBody(error=e.message, code=e.code).model_dump()
-        body["detail"] = e.detail if isinstance(e.detail, list) else []
-        return JSONResponse(body, status_code=e.status)
     raise ApiError(e.status, e.code, e.message) from e
 
 
@@ -346,7 +340,7 @@ def make_router(module: str, *, inputs_for: Callable[[Path], PromoInputs] | None
         _, settings, event, folder = await asyncio.to_thread(_open, request, event_id, module)
         try:
             prep = await asyncio.to_thread(_guard, gen.prepare, event, folder, module, settings, mode="draft",
-                                           count=body.count, names_confirmed=body.names_confirmed,
+                                           count=body.count,
                                            inputs=get_inputs(folder) if inputs_for else None)
         except gen.PromoError as e:
             return _promo_error(e)
@@ -358,7 +352,7 @@ def make_router(module: str, *, inputs_for: Callable[[Path], PromoInputs] | None
         _, settings, event, folder = await asyncio.to_thread(_open, request, event_id, module)
         try:
             prep = await asyncio.to_thread(_guard, gen.prepare, event, folder, module, settings, mode="revise",
-                                           request=body.request, names_confirmed=body.names_confirmed,
+                                           request=body.request,
                                            inputs=get_inputs(folder) if inputs_for else None)
         except gen.PromoError as e:
             return _promo_error(e)
@@ -371,7 +365,7 @@ def make_router(module: str, *, inputs_for: Callable[[Path], PromoInputs] | None
         _, settings, event, folder = await asyncio.to_thread(_open, request, event_id, module)
         try:
             prep = await asyncio.to_thread(_guard, gen.prepare, event, folder, module, settings, mode="format_ai",
-                                           format_id=format_id, names_confirmed=body.names_confirmed,
+                                           format_id=format_id,
                                            inputs=get_inputs(folder) if inputs_for else None)
         except gen.PromoError as e:
             return _promo_error(e)

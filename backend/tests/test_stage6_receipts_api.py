@@ -1,7 +1,7 @@
 """6단계 영수증 인식 API(/api/events/{id}/accounting/receipts/…) — 가짜 공급자로 흐름 전부(docs/stage6-design.md 7-2·9장).
 
 main.py 연결은 통합 갈래가 한다 — 시험 앱에 라우터를 SPA 경로보다 앞에 끼운다. 값은 모두 지어낸 것이다.
-공급자는 가짜(구조화 출력 고정)이고 키는 메모리 keyring이다(실제 keyring·DGX에 닿지 않는다).
+공급자는 가짜(구조화 출력 고정)이고 키는 메모리 keyring이다(실제 keyring·COMPAT에 닿지 않는다).
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ TOKEN = "test-token-0123456789"
 BASE = "http://127.0.0.1:8765"
 KST = timezone(timedelta(hours=9))
 NOW = datetime(2026, 12, 6, 10, 0, tzinfo=KST)
-ONPREM = ProviderConfig(id="dgx", name="가상 DGX", kind="openai_compat", base_url="http://10.0.0.5:8000/v1", model="m")
-EXTERNAL = ProviderConfig(id="ext", name="가상 외부", kind="api_openai", model="m")
+COMPAT = ProviderConfig(id="dgx", name="가상 COMPAT", kind="openai_compat", base_url="http://10.0.0.5:8000/v1", model="m")
+API_OPENAI = ProviderConfig(id="ext", name="가상 클라우드", kind="api_openai", model="m")
 EVENT = {
     "title": "가상 연구성과 공유회", "kind": "공유회", "purpose": "성과 공유",
     "starts_at": "2026-12-04T14:00:00+09:00", "ends_at": "2026-12-04T17:00:00+09:00",
@@ -101,7 +101,7 @@ async def api(tmp_path, monkeypatch):
     cfg.mkdir()
     root = tmp_path / "events"
     root.mkdir()
-    s = Settings(events_root=str(root), providers=[ONPREM, EXTERNAL], default_provider="dgx")
+    s = Settings(events_root=str(root), providers=[COMPAT, API_OPENAI], default_provider="dgx")
     s.accounting.org_biz_nos = [ORG]
     settings_mod.save(s, cfg)
     app = create_app(config_dir=cfg, token=TOKEN, port=8765, frontend_dist=cfg / "no-dist")
@@ -221,7 +221,7 @@ async def test_heic_windows_guide(api, monkeypatch):
 
 # ---- 인식(S9·S11) ------------------------------------------------------------------------------
 
-async def test_recognize_flow_onprem(api):
+async def test_recognize_flow_compat(api):
     up = await _upload(api, [("a.jpg", jpeg()), ("b.jpg", jpeg(pad=b"1")), ("c.pdf", pdf([])),
                              ("d.pdf", pdf(["TAX INVOICE 508-61-02949", "Total 1320000 claim"]))],
                        recogs={0: jpeg(800, 600), 1: jpeg(800, 601)})
@@ -231,7 +231,7 @@ async def test_recognize_flow_onprem(api):
     assert r.status_code == 202 and r.json()["kind"] == "accounting"
     done = await _wait(api, r.json()["id"])
     assert done["state"] == "done", done
-    # 요청: 사진 2장(이미지 부분) + 텍스트 PDF 1장(글), 스캔 PDF는 보내지 않음. 모두 온프레미스(dgx)
+    # 요청: 사진 2장(이미지 부분) + 텍스트 PDF 1장(글), 스캔 PDF는 보내지 않음. 모두 기본 공급자(dgx, OpenAI 호환)
     assert [pid for pid, _ in api.rec.requests] == ["dgx", "dgx", "dgx"]
     kinds = [any(isinstance(p, ImagePart) for p in req.messages[0].content) for _, req in api.rec.requests]
     assert kinds == [True, True, False]
@@ -245,31 +245,23 @@ async def test_recognize_flow_onprem(api):
     assert d["method"] == "pdf_text" and d["kind"] == "tax_invoice_e"
 
 
-async def test_recognize_refuses_external_before_start(api):
-    """S9: 외부 공급자 + 영수증(이미지·PDF 글 — 지어낸 대표자 이름·주소) → 작업 시작 전 409, 요청 0."""
+async def test_recognize_with_any_provider_and_refuse_without_provider(api):
+    """D3·D5: 영수증 인식은 이미지 입력을 받는 아무 공급자로 돈다(학내/학외 구분 없음). 공급자가 정해지지 않았을 때만
+    작업 시작 전 409, 요청 0."""
     up = await _upload(api, [("a.jpg", jpeg())], recogs={0: jpeg(800, 600)})
     up2 = await _upload(api, [("t.pdf", pdf(["CEO Gasang01", "Address Gasang-ro 1", "Total 1000"]))])
     ids = [up.json()["records"][0]["id"], up2.json()["records"][0]["id"]]
-    for s in ({"default_provider": "ext"}, {"default_provider": "dgx", "module_providers": {"receipts": "ext"}}):
-        _save_settings(api, **s)
-        r = await api.client.post(api.url + "/recognize", json={"ids": ids})
-        assert r.status_code == 409 and r.json()["code"] == "provider", r.text
     _save_settings(api, default_provider=None, module_providers={})
     r = await api.client.post(api.url + "/recognize", json={"ids": ids})
-    assert r.status_code == 409
+    assert r.status_code == 409 and r.json()["code"] == "provider", r.text
     assert api.rec.requests == []
+    _save_settings(api, default_provider="dgx", module_providers={"receipts": "ext"})
+    r = await api.client.post(api.url + "/recognize", json={"ids": ids})
+    assert r.status_code == 202, r.text
+    assert (await _wait(api, r.json()["id"]))["state"] == "done"
+    assert [pid for pid, _ in api.rec.requests] == ["ext", "ext"]
+    assert any(m.has_image for _, req in api.rec.requests for m in req.messages)
     assert (await api.client.post(api.url + "/recognize", json={"ids": ["rc_000000000000"]})).status_code in (404, 409)
-
-
-async def test_router_refuses_external_image_even_if_called(api):
-    """라우터 단(공급자 호출 전): receipts 모듈 + 외부 공급자 → resolve가 거부(onprem_only), 이미지 요청도 check_images가 거부."""
-    from app.llm.base import ProviderError
-    s = Settings(providers=[ONPREM, EXTERNAL], default_provider="ext")
-    with pytest.raises(ProviderError):
-        await llm_router.generate(s, "receipts", rc.build_request(text="가상 대표자 가상01"))
-    with pytest.raises(ProviderError):
-        await llm_router.generate(s, None, rc.build_request(image_jpeg=jpeg()))
-    assert api.rec.requests == []
 
 
 async def test_payment_receipt_removed(api):

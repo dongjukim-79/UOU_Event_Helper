@@ -565,7 +565,7 @@ button:disabled {
   border-color: var(--color-secondary-gray-light);
   background: var(--color-canvas);
 }
-/* 사용 가능·저장됨·온프레미스 — 초록 채움 */
+/* 사용 가능·저장됨·연결됨 — 초록 채움 */
 .badge-ok {
   color: var(--color-on-primary);
   background: var(--color-primary);
@@ -724,6 +724,20 @@ details > summary {
   border-radius: var(--rounded-md);
   padding: var(--space-md);
   margin-bottom: var(--space-sm);
+}
+/* 고급·옵션(API 공급자) 묶음 — 구독 CLI 카드 아래 접힌 채로 */
+.advanced-providers {
+  margin-top: var(--space-md);
+}
+.advanced-providers > summary {
+  font-weight: 600;
+}
+/* 연결 시험 결과 — 설치·판 번호·로그인 배지와 안내 줄 */
+.provider-status ul {
+  margin: var(--space-xs) 0;
+}
+.provider-status li + li {
+  margin-top: var(--space-xs);
 }
 /* 모듈 카드는 아직 누를 수 없으므로 hover 그림자를 두지 않는다(거짓 상호작용 신호) */
 .module-card.pending {
@@ -1221,4 +1235,14 @@ details > summary {
 }
 .gen-all-skipped {
   margin-top: var(--space-sm);
+}
+
+/* 처음 실행 — 공급자 종류 고르기(구독 CLI 셋 + 고급·옵션) */
+.radio-row {
+  border: 0;
+  padding: 0;
+  margin: var(--space-sm) 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
 }

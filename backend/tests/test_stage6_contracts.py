@@ -23,10 +23,9 @@ from app.docs import store as ds
 from app.jobs.manager import view_kind
 from app.llm import router
 from app.llm.api import AnthropicProvider, GeminiProvider, OpenAIProvider
-from app.llm.base import GenRequest, GenResult, ImagePart, Message, ProviderConfig, ProviderError, TextPart
-from app.llm.cli import CLIProvider, render_prompt
-from app.llm.masking import Masker
-from app.llm.openai_compat import OpenAICompatProvider, chat_messages
+from app.llm.base import GenRequest, GenResult, ImagePart, Message, ProviderConfig, TextPart
+from app.llm.cli import render_prompt
+from app.llm.openai_compat import chat_messages
 from app.llm.queue import ProviderQueue
 from app.modules import registry
 from app.modules.manifest import ModuleManifest, ModuleScreen
@@ -57,19 +56,19 @@ def test_accounting_modules_open_only_by_flag(monkeypatch):
 def test_accounting_declarations():
     r = registry.get("receipts")
     assert r.screen == "accounting"
-    # AI: 영수증은 온프레미스만(질문 24)
-    assert r.uses_llm and r.onprem_only and r.external_images_allowed is False and r.handles_personal_data
+    # AI: 영수증 인식 — 모든 공급자(이미지 입력, 2026-11-20 D3·D5)
+    assert r.uses_llm and r.handles_personal_data
     assert registry.ACCOUNTING_MODULES == ("receipts",)
     assert registry.get("pumui") is None and registry.get("gyeolui") is None
 
 
-def test_manifest_defaults_keep_old_modules():
-    for m in registry.all_modules():
-        if m.id not in ("receipts", "feature_inbox"):   # 7단계 요청 분석도 온프레미스만(stage7-design S10)
-            assert m.onprem_only is False
-        assert m.external_images_allowed is False   # 어느 모듈도 외부로 이미지를 보내지 않는다
-    with pytest.raises(ValidationError):
-        ModuleManifest(id="x", name="x", stage=6, onprem_only=True, external_images_allowed=True)
+def test_manifest_has_no_locality_fields():
+    """D3: 학내/학외 공급자 경계 칸(onprem_only·external_images_allowed·external_model_allowed)이 없다.
+    옛 칸을 주어도 무시한다."""
+    for f in ("onprem_only", "external_images_allowed", "external_model_allowed"):
+        assert f not in ModuleManifest.model_fields
+    m = ModuleManifest(id="x", name="x", stage=6, onprem_only=True, external_images_allowed=True)
+    assert not hasattr(m, "onprem_only")
 
 
 def test_meta_only_artifacts_and_read_direction():
@@ -270,16 +269,11 @@ def test_removed_contracts_are_gone():
     assert "check" not in c.AccountingView.model_fields
 
 
-# ---- 카드번호 형태·가림(2-7, S10) ---------------------------------------------------------------
+# ---- 카드번호 형태(2-7, S10). AI 요청 가림은 2026-11-20 D4로 없앴다 — 형태 검사만 남는다 -------------
 
 @pytest.mark.parametrize("text", ["1234-5678-9012-3456", "1234 5678 9012 3456", "1234567890123456",
                                   "1234-56**-****-3456"])
-def test_card_pattern_masks_unrestorable(text):
-    m = Masker()
-    out = m.mask(f"카드 {text} 결제")
-    assert out == "카드 [카드] 결제" and m.counts == {"카드": 1}
-    m.assert_clean(out)
-    assert m.unmask(out) == out   # 복원하지 않는다
+def test_card_pattern_detected(text):
     assert patterns.has_card_number(text)
 
 
@@ -288,12 +282,9 @@ def test_card_pattern_edges_and_last4():
     assert not patterns.has_card_number("1234-5678 9012-3456")      # 구분자가 섞임
     assert not patterns.has_card_number("12345678901234567")        # 17자리의 일부
     assert patterns.card_last4("1234-56**-****-3456") == "3456" and patterns.card_last4("**") is None
-    m = Masker(["가상01"])
-    out = m.mask("가상01 052-000-0000 1234-5678-9012-3456")
-    assert out == "[이름1] [전화1] [카드]"
 
 
-# ---- LLM 메시지 이미지 부분(1-4·S9) ---------------------------------------------------------------
+# ---- LLM 메시지 이미지 부분(1-4, 2026-11-20 D5 — 모든 공급자가 받는다) ---------------------------------------------------------------
 
 IMG = ImagePart(media_type="image/jpeg", data_b64="QUJD")
 
@@ -312,29 +303,22 @@ def test_message_parts_serialize_to_openai_image_url():
                                   {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}}]
     assert msg.has_image and msg.text() == "영수증을 읽어라"
     assert "QUJD" not in repr(IMG)   # 이미지 값은 repr·로그에 내지 않는다
-    masked = msg.map_text(lambda t: t.replace("영수증", "[X]"))
-    assert masked.content[0].text == "[X]을 읽어라" and masked.content[1] == IMG
     with pytest.raises(ValidationError):
         ImagePart(media_type="image/heic", data_b64="QUJD")
 
 
-def test_cli_and_api_providers_refuse_images():
+def test_api_providers_accept_images():
+    """D5: API 3종은 각 API의 이미지 형식으로 싣는다(자세한 모양은 test_llm_images_check)."""
     req = GenRequest(messages=[Message(role="user", content=[TextPart(text="x"), IMG])])
-    for prov in (AnthropicProvider(ProviderConfig(id="a", kind="api_anthropic", model="m"), "k"),
-                 OpenAIProvider(ProviderConfig(id="o", kind="api_openai", model="m"), "k"),
-                 GeminiProvider(ProviderConfig(id="g", kind="api_gemini", model="m"), "k")):
-        with pytest.raises(ProviderError, match="이미지"):
-            prov.build_body(req)
+    a = AnthropicProvider(ProviderConfig(id="a", kind="api_anthropic", model="m"), "k").build_body(req)
+    assert a["messages"][0]["content"][1]["type"] == "image"
+    o = OpenAIProvider(ProviderConfig(id="o", kind="api_openai", model="m"), "k").build_body(req)
+    assert o["messages"][0]["content"][1]["type"] == "image_url"
+    g = GeminiProvider(ProviderConfig(id="g", kind="api_gemini", model="m"), "k").build_body(req)
+    assert "inlineData" in g["contents"][0]["parts"][1]
     # 글 부분만 있는 목록은 글로 펼친다
     txt = GenRequest(messages=[Message(role="user", content=[TextPart(text="가"), TextPart(text="나")])])
     assert render_prompt(txt, include_system=False) == "가\n\n나"
-
-
-async def test_cli_provider_refuses_image_before_running():
-    prov = CLIProvider(ProviderConfig(id="c", kind="cli_claude"))
-    req = GenRequest(messages=[Message(role="user", content=[IMG])])
-    with pytest.raises(ProviderError, match="이미지"):
-        await prov.generate(req)
 
 
 class _Fake:
@@ -349,9 +333,9 @@ class _Fake:
         raise AssertionError
 
 
-ONPREM = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1")
-EXT_COMPAT = ProviderConfig(id="far", kind="openai_compat", base_url="https://llm.example.com/v1")
-EXT_CLI = ProviderConfig(id="claude", kind="cli_claude")
+COMPAT = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1")
+FAR_COMPAT = ProviderConfig(id="far", kind="openai_compat", base_url="https://llm.example.com/v1")
+CLAUDE = ProviderConfig(id="claude", kind="cli_claude")
 
 
 @pytest.fixture
@@ -367,7 +351,7 @@ def fakes(monkeypatch):
 
 
 def _settings(default: str, **kw) -> c.Settings:
-    return c.Settings(providers=[ONPREM, EXT_COMPAT, EXT_CLI], default_provider=default, **kw)
+    return c.Settings(providers=[COMPAT, FAR_COMPAT, CLAUDE], default_provider=default, **kw)
 
 
 def _img_req() -> GenRequest:
@@ -375,52 +359,20 @@ def _img_req() -> GenRequest:
                       module_id="receipts")
 
 
-async def test_router_refuses_external_image_before_any_call(fakes):
-    """S9: 외부 공급자 + 이미지 → 작업 시작 전 거부. 키도 읽지 않고 요청 0."""
-    asked: list[str] = []
-    for pid in ("far", "claude"):
-        with pytest.raises(ProviderError):
-            await router.generate(_settings(pid), "receipts", _img_req(), secret_getter=lambda p: asked.append(p),
-                                  queue=ProviderQueue())
-    assert fakes == [] and asked == []
-    # 모듈을 모르는 이미지 요청도 외부로 보내지 않는다
-    with pytest.raises(ProviderError, match="학외"):
-        router.check_images(EXT_COMPAT, None, _img_req())
-    with pytest.raises(ProviderError, match="OpenAI 호환"):
-        router.check_images(EXT_CLI, "notice", _img_req())
-
-
-async def test_router_sends_image_to_onprem_unmasked(fakes):
-    out = await router.generate(_settings("dgx"), "receipts", _img_req(), secret_getter=lambda p: None,
+@pytest.mark.parametrize("pid", ["dgx", "far", "claude"])
+async def test_router_sends_image_to_any_provider_unchanged(fakes, pid):
+    """D3·D4·D5: 학내/학외 구분·가림 없이 어느 공급자든 이미지 요청을 그대로 보낸다."""
+    out = await router.generate(_settings(pid), "receipts", _img_req(), secret_getter=lambda p: None,
                                 queue=ProviderQueue())
     sent = fakes[0].seen[0]
-    assert out.provider_id == "dgx" and sent.messages[0].content[1] == IMG
+    assert out.provider_id == pid and sent == _img_req()
 
 
-async def test_receipts_text_request_onprem_only(fakes):
-    """S9: receipts는 PDF 글 요청도 외부로 0건 — 지어낸 대표자 이름·주소가 든 글."""
+async def test_receipts_text_request_any_provider(fakes):
     req = GenRequest(messages=[Message(role="user", content="대표 가상02 울산시 가상구 가상로 1")], module_id="receipts")
-    for pid in ("far", "claude"):
-        with pytest.raises(ProviderError, match="온프레미스"):
-            await router.generate(_settings(pid), "receipts", req, secret_getter=lambda p: None, queue=ProviderQueue())
-    assert fakes == []
-    # 모듈별 지정이 외부여도 막는다
-    with pytest.raises(ProviderError):
-        router.resolve(_settings("dgx", module_providers={"receipts": "far"}), "receipts")
-    # 외부 허용 모듈(안내 문안)은 글 요청을 외부로 보낼 수 있다(결정 14)
-    assert router.resolve(_settings("claude"), "notice").id == "claude"
-
-
-async def test_router_masks_only_text_parts_when_images_allowed(fakes, monkeypatch):
-    """Masker는 글 부분만 지난다. 이미지 부분은 그대로(외부 허용 모듈이 생겨도 이미지는 가리지 않음)."""
-    allowed = ModuleManifest(id="imgok", name="시험", stage=6, external_images_allowed=True)
-    monkeypatch.setattr(router, "_manifest", lambda mid: allowed if mid == "imgok" else registry.get(mid))
-    req = GenRequest(messages=[Message(role="user", content=[TextPart(text="가상01 1234-5678-9012-3456"), IMG])])
-    out = await router.generate(_settings("far"), "imgok", req, names=["가상01"], secret_getter=lambda p: None,
-                                queue=ProviderQueue())
-    sent = fakes[0].seen[0].messages[0]
-    assert sent.content[0].text == "[이름1] [카드]" and sent.content[1] == IMG
-    assert out.masked_counts == {"이름": 1, "카드": 1}
+    await router.generate(_settings("claude"), "receipts", req, secret_getter=lambda p: None, queue=ProviderQueue())
+    assert fakes[0].seen[0].messages[0].content == "대표 가상02 울산시 가상구 가상로 1"
+    assert router.resolve(_settings("dgx", module_providers={"receipts": "far"}), "receipts").id == "far"
 
 
 # ---- 메타 요약 디스패처(2-6·7-1) -----------------------------------------------------------------

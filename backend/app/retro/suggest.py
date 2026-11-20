@@ -1,15 +1,15 @@
 """회고 AI 제안함(docs/stage7-design.md 3-2-4·5-2, 질문 27·28).
 
 - 입력: 사실 카드 줄(id 그대로 — `S-<업무>`·`A1`·`Q2`·`B1` …) + 사람이 이미 쓴 항목(`M1…` 별칭).
-  **붙여 넣은 의견 원문·장소/업체 메모는 넣지 않는다.** 외부 공급자 허용(가림 뒤, 질문 27) — router.generate가 이름 사전
-  (명단·names.json·program.owner·프로필)과 연락처 형태를 가리고, 보내기 직전 남은 값이 있으면 보내지 않는다(MaskLeak).
-- 출력: 엄격 JSON `{"items":[{"section","area","text","sources"}]}`. 온도 0.2, 생각 끔, 응답 2,500토큰 이하.
+  **붙여 넣은 의견 원문·장소/업체 메모는 넣지 않는다.** 공급자는 모듈별 지정 또는 전역 기본(2026-11-20 D3·D4 —
+  학내/학외 구분·가림 없음).
+- 출력: 엄격 JSON `{"items":[{"section","area","text","sources"}]}`. 온도 0.2, 응답 2,500토큰 이하.
 - 검사(5-2):
   | 경우 | 처리 |
   |---|---|
   | 응답이 스키마 밖(최상위·항목 칸·enum) | 제안 0건 + '제안을 읽지 못했습니다' |
   | sources가 비었거나 없는 id | 그 항목 버림 |
-  | 글에 이름 사전 일치·연락처 형태(가림 복원으로 되살아난 이름 포함) | 그 항목 버림(회고 파일은 private/ 밖) |
+  | 글에 이름 사전 일치·연락처 형태 | 그 항목 버림(회고 파일은 private/ 밖 — AI와 무관한 저장 검사) |
   | 이미 있는 항목·다른 제안과 같은 글 | 버림 |
   | 문장 숫자 ⊂ 근거 줄 숫자(쉼표·만·천 정규화 — '약 23만 7천 원' ≈ 237,600원), 근거 두 수의 차이·합 | 통과 |
   | `next` 항목의 D-n이 근거 일정 줄 기준 ± 늦은 일수(상한 14) | 통과 |
@@ -296,7 +296,7 @@ def prepare(settings: Settings, event: Event, folder: Path, facts: list[RetroFac
     system = render(read_prompt(PROMPT), {"title": event.title, "kind": event.kind, "stage_note": stage_note(facts)},
                     where=PROMPT)
     req = GenRequest(system=system, messages=[Message(role="user", content=user)], json_schema=SUGGEST_SCHEMA,
-                     temperature=TEMPERATURE, max_tokens=MAX_TOKENS, module_id=MODULE, thinking=False)
+                     temperature=TEMPERATURE, max_tokens=MAX_TOKENS, module_id=MODULE)
     return SuggestPrep(settings=settings, provider=config, request=req, names=names, facts=facts,
                        items=list(rec.items), alias=alias, folder=folder, event=event)
 
@@ -389,7 +389,7 @@ def read_outcome(folder: Path) -> dict | None:
 
 async def run(prep: SuggestPrep, job, queue, *, now: datetime, job_id: str = "") -> dict:
     job.set_state("drafting", "회고 제안 받는 중")
-    res = await llm_router.generate(prep.settings, MODULE, prep.request, names=prep.names, queue=queue)
+    res = await llm_router.generate(prep.settings, MODULE, prep.request, queue=queue)
     job.release_slot()
     job.set_state("checking", "제안 근거 확인 중")
     parsed = res.parsed
@@ -402,7 +402,6 @@ async def run(prep: SuggestPrep, job, queue, *, now: datetime, job_id: str = "")
     rs.store_suggestions(prep.event, prep.folder, p.suggestions, prep.facts, now=now)
     data = {"job_id": job_id, "at": now.isoformat(), "provider_id": res.provider_id or prep.provider.id,
             "kept": len(p.suggestions), "dropped_sources": p.dropped_sources, "dropped_names": p.dropped_names,
-            "dropped_dup": p.dropped_dup, "unreadable": p.unreadable, "message": outcome_message(p),
-            "masked_counts": dict(res.masked_counts)}
+            "dropped_dup": p.dropped_dup, "unreadable": p.unreadable, "message": outcome_message(p)}
     write_outcome(prep.folder, data)
     return data

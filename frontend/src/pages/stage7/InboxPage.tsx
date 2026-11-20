@@ -28,7 +28,7 @@ export default function InboxPage() {
       <div className="page-head">
         <div>
           <h1>요청함</h1>
-          <p className="small muted">동료가 보낸 기능 요청을 가져와 학내 AI로 분류하고, 상태·답을 돌려보냅니다.</p>
+          <p className="small muted">동료가 보낸 기능 요청을 가져와 AI로 분류하고, 상태·답을 돌려보냅니다.</p>
         </div>
         {c && (
           <div className="s7-status">
@@ -56,7 +56,7 @@ export default function InboxPage() {
               {c.version_ok === false && <Badge tone="warn">스크립트 갱신 필요</Badge>}
               {c.trigger === false && <Badge tone="warn">정리 트리거 없음</Badge>}
               {c.rows != null && <span>시트 {c.rows}줄</span>}
-              <span>학내 AI {c.ai_available ? '있음' : '없음(코드 표만)'}</span>
+              <span>AI 공급자 {c.ai_available ? '있음' : '없음(코드 표만)'}</span>
               {c.issue_repo ? <span>이슈 저장소 {c.issue_repo}</span> : <span className="muted">이슈 저장소 없음</span>}
             </div>
             {c.key_error && <p className="small error-text">{c.key_error}</p>}

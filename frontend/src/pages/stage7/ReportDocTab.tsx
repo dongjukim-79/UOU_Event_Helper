@@ -1,6 +1,6 @@
 // 결과보고 [문서] 탭(stage7-design 3-1-4·3-1-5·3-1-8, 화면 갈래 B).
 // part 고르기(상세·1장 요약·기안 본문) · 생성(켜진 AI part 차례로 / 그 part만) · 생성 전 확인 창(출석 미반영·부풀리기 의심·회고 메모) ·
-// 학외 공급자 이름 확인(MaskConfirm) · 원고 보기·편집(part별 저장, 409 doc_conflict) · 검사 결과(줄로 가기) · AI 검토 의견 ·
+// 원고 보기·편집(part별 저장, 409 doc_conflict) · 검사 결과(줄로 가기) · AI 검토 의견 ·
 // [재작성본 보기](재작성본에 오류가 늘어 초안을 남긴 기록 — 나란히 보고 바꿀 수 있음, 질문 10) · 새 생성본 알림·채택 ·
 // [표 다시 채우기](part별) · HWPX·PDF 내보내기(얼굴 식별 사진 확인 창, 1장 요약 쪽수 경고) · 생성 이력.
 // AI 글은 글자로만 그린다(마크다운 렌더러·HTML 해석·자동 링크 없음, S18).
@@ -13,16 +13,13 @@ import {
   downloadFile,
   errorMessage,
   isJobFinished,
-  isMaskCheckError,
   jobStatusText,
-  maskViewFromError,
   REPORT_PART_LABELS,
   type DocView,
   type ExportRecord,
   type Finding,
   type GenerationRecord,
   type JobView,
-  type MaskCheckView,
   type ReportAiPart,
   type ReportFactsView,
   type ReportInputs,
@@ -31,7 +28,6 @@ import {
 import { Badge, ErrorBox, InfoBox } from '../../components'
 import { ChangeBand } from '../../components/ChangeBand'
 import { useJob } from '../../hooks/useJob'
-import MaskConfirm from '../doc/MaskConfirm'
 import { isDiscardedRewrite } from '../doc/generations'
 import { refillKeyLabel, shortStamp } from '../doc/util'
 import { AccountingConfirm } from '../stage6/common'
@@ -106,8 +102,6 @@ export default function ReportDocTab({
   // 생성
   const [extra, setExtra] = useState('')
   const [pendingGen, setPendingGen] = useState<ReportAiPart | null | undefined>(undefined) // undefined = 확인 창 닫힘
-  const [mask, setMask] = useState<{ view: MaskCheckView; aiPart: ReportAiPart | null } | null>(null)
-  const lastMask = useRef<MaskCheckView | null>(null)
 
   // 작업(생성·내보내기 — 같은 행사·모듈은 서버가 409 job)
   const [jobId, setJobId] = useState<string | null>(null)
@@ -198,30 +192,12 @@ export default function ReportDocTab({
   /** 생성 요청 첫 단계: 확인할 것이 있으면 확인 창부터. */
   const askGenerate = (aiPart: ReportAiPart | null) => {
     if ((facts?.needs_confirm.length ?? 0) > 0) setPendingGen(aiPart)
-    else void generate(aiPart, false)
+    else void generate(aiPart)
   }
 
-  const generate = (aiPart: ReportAiPart | null, namesConfirmed: boolean) =>
+  const generate = (aiPart: ReportAiPart | null) =>
     act(async () => {
-      if (!namesConfirmed) {
-        const mc = await api.maskCheck(eventId, MODULE, { extra_instruction: extra })
-        lastMask.current = mc
-        if (mc.external) {
-          setMask({ view: mc, aiPart })
-          return
-        }
-      }
-      try {
-        startJob(await api.generateReport(eventId, aiPart, { extra_instruction: extra, names_confirmed: namesConfirmed }))
-      } catch (e) {
-        if (isMaskCheckError(e)) {
-          const mc = await maskViewFromError(e, lastMask.current, () => api.maskCheck(eventId, MODULE, { extra_instruction: extra }))
-          lastMask.current = mc
-          setMask({ view: mc, aiPart })
-          return
-        }
-        throw e
-      }
+      startJob(await api.generateReport(eventId, aiPart, { extra_instruction: extra }))
     })
 
   // ---- 표 다시 채우기 ----
@@ -344,44 +320,30 @@ export default function ReportDocTab({
 
       <section className="card" aria-labelledby="rd-gen-h">
         <h2 id="rd-gen-h">{hasDoc ? '다시 만들기' : '만들기'}</h2>
-        {mask ? (
-          <MaskConfirm
-            eventId={eventId}
-            view={mask.view}
-            what="결과보고 생성"
-            onCancel={() => setMask(null)}
-            onProceed={() => {
-              const p = mask.aiPart
-              setMask(null)
-              void generate(p, true)
-            }}
-          />
-        ) : (
-          <>
-            <label className="report-grow">
-              추가 지침 한 줄(이번 생성에만)
-              <input value={extra} maxLength={500} placeholder="예: 추진 내용을 두 줄로 줄여 주세요" onChange={(e) => setExtra(e.target.value)} />
-            </label>
-            <div className="row-gap wrap">
-              <button type="button" disabled={allBusy} onClick={() => askGenerate(null)}>
-                켜진 부분 모두 만들기
+        <>
+          <label className="report-grow">
+            추가 지침 한 줄(이번 생성에만)
+            <input value={extra} maxLength={500} placeholder="예: 추진 내용을 두 줄로 줄여 주세요" onChange={(e) => setExtra(e.target.value)} />
+          </label>
+          <div className="row-gap wrap">
+            <button type="button" disabled={allBusy} onClick={() => askGenerate(null)}>
+              켜진 부분 모두 만들기
+            </button>
+            {part !== 'approval_body' && (
+              <button type="button" className="secondary" disabled={allBusy || !isOn} onClick={() => askGenerate(part as ReportAiPart)}>
+                {REPORT_PART_LABELS[part]}만 다시 만들기
               </button>
-              {part !== 'approval_body' && (
-                <button type="button" className="secondary" disabled={allBusy || !isOn} onClick={() => askGenerate(part as ReportAiPart)}>
-                  {REPORT_PART_LABELS[part]}만 다시 만들기
-                </button>
-              )}
-              {hasDoc && (
-                <button type="button" className="secondary" disabled={allBusy || dirty} title={dirty ? '원고를 먼저 저장하세요' : undefined} onClick={() => void refill(false)}>
-                  표 다시 채우기
-                </button>
-              )}
-            </div>
-            <p className="hint">
-              표의 수(출석·만족도·집행)는 코드가 채웁니다. 기안 본문은 AI 없이 코드가 짓습니다 — 바뀐 값은 [표 다시 채우기]로 다시 짓습니다.
-            </p>
-          </>
-        )}
+            )}
+            {hasDoc && (
+              <button type="button" className="secondary" disabled={allBusy || dirty} title={dirty ? '원고를 먼저 저장하세요' : undefined} onClick={() => void refill(false)}>
+                표 다시 채우기
+              </button>
+            )}
+          </div>
+          <p className="hint">
+            표의 수(출석·만족도·집행)는 코드가 채웁니다. 기안 본문은 AI 없이 코드가 짓습니다 — 바뀐 값은 [표 다시 채우기]로 다시 짓습니다.
+          </p>
+        </>
         {job && (running || job.state !== 'done') && (
           <div className="report-progress" role="status" aria-live="polite">
             <span className={job.state === 'failed' ? 'error-text' : undefined}>{jobStatusText(job)}</span>
@@ -615,7 +577,7 @@ export default function ReportDocTab({
         onConfirm={() => {
           const p = pendingGen ?? null
           setPendingGen(undefined)
-          void generate(p, false)
+          void generate(p)
         }}
         onCancel={() => setPendingGen(undefined)}
       >

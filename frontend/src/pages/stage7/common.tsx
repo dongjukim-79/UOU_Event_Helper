@@ -125,7 +125,11 @@ const CODE_HELP: Partial<Record<string, ReactNode>> = {
   ),
   frsubmit_key: <>관리자에게 새 '요청 받는 곳 코드'를 받아 다시 연결하세요.</>,
   frinbox_version: <>요청함 스크립트를 새 원본으로 다시 붙여 넣고 배포하세요.</>,
-  provider: <>학내(온프레미스) AI 공급자가 설정에 있어야 합니다.</>,
+  provider: (
+    <>
+      AI 공급자가 정해져 있어야 합니다. <Link to="/settings">설정</Link> &gt; 모델 공급자에서 전역 기본을 고르세요.
+    </>
+  ),
   conflict: <>다른 창에서 먼저 저장했습니다. 다시 불러온 뒤 고치세요.</>,
 }
 

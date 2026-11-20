@@ -3,7 +3,7 @@
 출처 표기: ReportAI(https://github.com/DaeUng79/ReportAI, Copyright (c) 2026 DAX Lab, MIT License)의 기법
 (역할·단계별 지침 파일 분리, 자리표시자 치환, 출력 골격 강제, 결과를 JSON 한 줄로 받기)을 참고했다.
 문장은 옮기지 않고 새로 썼다. 이 머리 주석은 AI에게 보내지 않는다(app/prompting/template.py가 벗긴다).
-영수증 인식(docs/stage6-design.md 3-2-2·3-2-3, 질문 24·25) — 온프레미스 공급자로만 보낸다.
+영수증 인식(docs/stage6-design.md 3-2-2·3-2-3, 질문 24·25) — 고른 공급자(이미지 입력)로 보낸다.
 지시문은 2026-11-18 재실측(지시문 v2, receipt-schema-probe 2-3)을 따른다. 칸 이름·종류는 contracts.RECEIPT_EXTRACT_SCHEMA와 같다.
 -->
 # 역할: 증빙 값 옮겨 적기

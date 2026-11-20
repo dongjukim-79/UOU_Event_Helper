@@ -53,9 +53,9 @@ def good_inputs(**kw) -> PromoInputs:
     return PromoInputs(**base)
 
 
-def onprem_settings(**kw) -> Settings:
-    return Settings(providers=[ProviderConfig(id="onprem", kind="openai_compat", base_url="http://127.0.0.1:9/v1",
-                                              model="가상모델")], default_provider="onprem", **kw)
+def compat_settings(**kw) -> Settings:
+    return Settings(providers=[ProviderConfig(id="compat", kind="openai_compat", base_url="http://127.0.0.1:9/v1",
+                                              model="가상모델")], default_provider="compat", **kw)
 
 
 def external_settings() -> Settings:

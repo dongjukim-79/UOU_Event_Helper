@@ -68,5 +68,5 @@ testpaths = ["tests"]
 markers = [
     "exporter: 고정 설치 kordoc(Node)이 있어야 도는 내보내기 통합 시험",
     "parking: Node가 있어야 도는 주차 래퍼 통합 시험(가짜 엔진)",
-    "onprem: 실제 온프레미스 AI 서버가 있어야 도는 선택 시험(영수증 인식 — UOU_EVENT_HELPER_ONPREM_RECEIPTS)",
+    "live: 실제 AI 공급자가 있어야 도는 선택 시험(영수증 인식 UOU_EVENT_HELPER_LIVE_RECEIPTS · 요청 분석 UOU_EVENT_HELPER_LIVE_FEEDBACK)",
 ]

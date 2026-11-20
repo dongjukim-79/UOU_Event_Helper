@@ -21,7 +21,7 @@ def test_scenario_lists_role_guests_without_names_or_markers():
         Guest(no=3, affiliation="가상기업", position="대표"),
     ])
     ev = make_event()
-    v = build_values("scenario", ev, inp, external=False)   # 내부 공급자 — 소속·직위 모두(질문 6)
+    v = build_values("scenario", ev, inp)   # 소속·직위 모두(학내/학외 구분 없음, D3·D4)
     assert v["guest_roles"] == "- 내빈:1(가상대학교 총장) — 인사말씀\n- 내빈:2(가상시청 국장) — 축사"
     assert "〔" not in v["guest_roles"]
     p = assemble("scenario", "draft", v, sections=select_sections("scenario", ev, inp))

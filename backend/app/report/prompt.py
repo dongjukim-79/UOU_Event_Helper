@@ -129,20 +129,15 @@ def _bullets(items: list[str], empty: str = "") -> str:
 
 
 def fact_sections(event: Event, inp: ReportInputs, f: ReportFacts, base_rows, *, numbers: bool,
-                  part: str = MAIN, external: bool = True) -> list[tuple[str, str]]:
+                  part: str = MAIN) -> list[tuple[str, str]]:
     """사실 구획 [(제목, 본문)]. numbers=False면 표 숫자 구획을 뺀다(재작성 사용자 메시지, 질문 10).
-    진행 순서는 외부 공급자면 **시각·구획·순서 제목만**(2-5 — 발표 소속·주제·담당은 싣지 않는다, 3단계 질문 6과 같은
-    범위). 온프레미스면 발표 소속·주제까지(담당은 늘 뺀다)."""
-    from app.blocks.generators import md_table
+    진행 순서는 발표 소속·주제까지 싣는다(담당은 늘 뺀다). 2026-11-20 D4로 '외부 공급자면 순서 제목만' 축소는 없앴다."""
     from app.prompting.values import fact_table, program_table
     rows = [(k, v) for k, v in base_rows if k not in ("인원(정원)", "예산 합계", "재원")]
     good, bad, nxt = _retro_lists(f)
     out: list[tuple[str, str]] = [("행사 기본 사실", fact_table(rows))]
     if event.program:
-        table = (md_table(["시각", "구획", "순서"],
-                          [[p.start + (f"~{p.end}" if p.end else ""), p.section, p.title] for p in event.program])
-                 if external else program_table(event, include_owner=False))
-        out.append(("진행 순서(주요 내용의 근거 — 순서 제목만 쓴다)", table))
+        out.append(("진행 순서(주요 내용의 근거 — 순서 제목만 쓴다)", program_table(event, include_owner=False)))
     if numbers:
         out.append(("표에 코드가 넣는 수(본문 문장에 다시 쓰지 않는다)", _numbers_table(f)))
     if f.survey is not None:
@@ -163,11 +158,11 @@ def fact_sections(event: Event, inp: ReportInputs, f: ReportFacts, base_rows, *,
 
 
 def report_values(event: Event, inputs, base_rows, *, part: str = MAIN, facts=None, options=None,
-                  today=None, external: bool = True) -> tuple[dict[str, str], list[tuple[str, str]]]:
+                  today=None) -> tuple[dict[str, str], list[tuple[str, str]]]:
     """(추가 자리표시자 값, 사실 구획). 'facts_prose'는 재작성 사용자 메시지용(표 숫자 없음)."""
     inp = _inp(inputs)
     f = _facts(facts)
-    blocks = fact_sections(event, inp, f, base_rows, numbers=True, part=part, external=external)
-    prose = fact_sections(event, inp, f, base_rows, numbers=False, part=part, external=external)
+    blocks = fact_sections(event, inp, f, base_rows, numbers=True, part=part)
+    prose = fact_sections(event, inp, f, base_rows, numbers=False, part=part)
     from app.prompting.values import _facts_block
     return {"facts_prose": _facts_block(prose), **HEADINGS[inp.profile]}, blocks

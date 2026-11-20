@@ -48,8 +48,8 @@ NOW = datetime(2026, 12, 14, 10, 0, tzinfo=KST)
 TODAY = date(2026, 12, 14)           # 행사(12-04 금) D+10
 TOKEN = "test-token-0123456789"
 BASE = "http://127.0.0.1:8765"
-ONPREM = ProviderConfig(id="dgx", name="가상 DGX", kind="openai_compat", base_url="http://10.0.0.5:8000/v1", model="m")
-EXTERNAL = ProviderConfig(id="claude", name="가상 외부", kind="cli_claude")
+COMPAT = ProviderConfig(id="dgx", name="가상 COMPAT", kind="openai_compat", base_url="http://10.0.0.5:8000/v1", model="m")
+CLAUDE_CLI = ProviderConfig(id="claude", name="가상 클라우드", kind="cli_claude")
 PROFILE = Profile(name="김가상", department="가상연구지원팀", phone="052-000-1234", email="kim@example.com")
 
 EVENT = {
@@ -592,7 +592,7 @@ async def api(tmp_path, monkeypatch):
     cfg.mkdir()
     root = tmp_path / "events"
     root.mkdir()
-    settings_mod.save(Settings(events_root=str(root), providers=[ONPREM, EXTERNAL], default_provider="dgx",
+    settings_mod.save(Settings(events_root=str(root), providers=[COMPAT, CLAUDE_CLI], default_provider="dgx",
                                profile=PROFILE), cfg)
     app = create_app(config_dir=cfg, token=TOKEN, port=8765, frontend_dist=cfg / "no-dist")
     app.state.jobs = JobManager(queue=ProviderQueue(), server_probe=_no_probe)
@@ -688,7 +688,7 @@ async def test_api_suggest_flow_sends_only_facts_and_items(api):
     assert st["job"]["state"] == "done", st
     assert st["outcome"]["kept"] == 2 and st["outcome"]["dropped_sources"] == 1
     pid, req = api.rec.requests[0]
-    assert pid == "dgx" and req.temperature == 0.2 and req.thinking is False and req.max_tokens == 2500
+    assert pid == "dgx" and req.temperature == 0.2 and req.max_tokens == 2500
     assert req.json_schema == sg.SUGGEST_SCHEMA and req.module_id == "retro"
     body = req.system + "\n" + "\n".join(m.content for m in req.messages)
     assert "S-coop_letter: 협조 공문 발송(D-28" in body and "4일 늦음" in body and "M1: [아쉬운 점·기타] 공문 결재가 늦었다" in body
@@ -702,10 +702,10 @@ async def test_api_suggest_flow_sends_only_facts_and_items(api):
     assert v["suggest_outcome"]["message"].startswith("제안 2건")
 
 
-async def test_api_suggest_external_masks_names(api):
-    settings_mod.save(Settings(events_root=str(api.root), providers=[ONPREM, EXTERNAL], default_provider="claude",
+async def test_api_suggest_cli_provider_no_masking(api):
+    settings_mod.save(Settings(events_root=str(api.root), providers=[COMPAT, CLAUDE_CLI], default_provider="claude",
                                profile=PROFILE), api.cfg)
-    # 사용자 업무 제목에 이름이 섞여도 외부로는 가려 보낸다(router.generate 가림 사전)
+    # D3·D4: 학내/학외 구분·가림이 없다 — 업무 제목이 그대로 간다
     sf = ScheduleFile(custom=[CustomTask(key="c1", title="가상일 위원 섭외", offset_days=-20)])
     (api.folder / "schedule.json").write_text(sf.model_dump_json(), encoding="utf-8")
     r = await api.client.post(api.url + "/suggest")
@@ -713,7 +713,7 @@ async def test_api_suggest_external_masks_names(api):
     await api.app.state.jobs.drain(timeout=10)
     pid, req = api.rec.requests[0]
     body = req.system + "\n".join(m.content for m in req.messages)
-    assert pid == "claude" and "가상일" not in body and "[이름1]" in body
+    assert pid == "claude" and "가상일 위원 섭외" in body and "[이름1]" not in body
 
 
 async def test_api_suggest_unreadable_and_no_provider(api):
@@ -829,7 +829,7 @@ async def test_api_carry_flow_and_offsets(api):
 
 def test_registry_declares_retro():
     m = registry.get("retro")
-    assert m.screen == "retro" and m.handles_personal_data and m.uses_llm and m.external_model_allowed
+    assert m.screen == "retro" and m.handles_personal_data and m.uses_llm
     assert [t.key for t in m.schedule] == ["retro", "retro_finalize"]
 
 
@@ -914,7 +914,7 @@ def test_suggest_after_finalize_uses_snapshot_facts(folder, monkeypatch):
     rs.save(e, folder, RetroSave(base_revision=0, items=[item("n1", "next", "D-1에 장비 확인")]), [], now=NOW)
     snap = [RetroFactLine(id="A1", card="attendance", text="출석 32명")]
     rs.finalize(e, folder, [], now=NOW, facts=snap)
-    monkeypatch.setattr(sg.llm_router, "resolve", lambda settings, mid: ONPREM)
+    monkeypatch.setattr(sg.llm_router, "resolve", lambda settings, mid: COMPAT)
     live = [*snap, RetroFactLine(id="S-privacy_purge", card="schedule", task_key="privacy_purge", text="아직 미완료")]
     prep = sg.prepare(Settings(), e, folder, live, [])
     assert [f.id for f in prep.facts] == ["A1"] and "S-privacy_purge" not in prep.request.messages[0].content

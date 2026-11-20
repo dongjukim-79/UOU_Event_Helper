@@ -1,4 +1,4 @@
-"""온프레미스 공급자 — OpenAI 호환 HTTP (DGX 등). 공급자 공통 도우미도 여기 둔다."""
+"""OpenAI 호환 API 주소 공급자(고급·옵션, D2) — `/chat/completions`를 받는 아무 서버. 공급자 공통 도우미도 여기 둔다."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from app.llm import guide
 from app.llm.base import GenRequest, GenResult, ImagePart, ProviderConfig, ProviderError, ProviderStatus, Usage
 
 # ---- 공통 도우미 (cli·api도 쓴다) ---------------------------------------------
@@ -86,7 +87,8 @@ def finish(req: GenRequest, text: str, *, parsed: Any = None, model: str | None,
 
 
 def _content(m) -> str | list[dict[str, Any]]:
-    """str은 그대로(1~5단계 요청 본문 불변). 부분 목록은 OpenAI 형식(text·image_url data URL)으로(6단계)."""
+    """str은 그대로(1~5단계 요청 본문 불변). 부분 목록은 OpenAI 형식(text·image_url data URL)으로.
+    api_openai·openai_compat가 함께 쓴다(D5)."""
     if isinstance(m.content, str):
         return m.content
     out: list[dict[str, Any]] = []
@@ -110,7 +112,7 @@ class OpenAICompatProvider:
     def __init__(self, config: ProviderConfig, secret: str | None = None,
                  transport: httpx.AsyncBaseTransport | None = None):
         if not config.base_url:
-            raise ProviderError("온프레미스 공급자에 서버 주소(base_url)가 없습니다")
+            raise ProviderError("OpenAI 호환 공급자에 API 주소(base_url)가 없습니다")
         self.config = config
         self._secret = secret
         self._transport = transport
@@ -127,10 +129,8 @@ class OpenAICompatProvider:
             body["model"] = self.config.model
         if req.temperature is not None:
             body["temperature"] = req.temperature
-        # 요청 단위 thinking이 공급자 설정(disable_thinking)보다 앞선다.
-        if req.thinking is not None:
-            body["chat_template_kwargs"] = {"enable_thinking": req.thinking}
-        elif self.config.options.get("disable_thinking"):
+        # 공급자 설정 options.disable_thinking(생각 모드를 끄는 서버 옵션). 요청 단위 덮어쓰기는 없다(D6).
+        if self.config.options.get("disable_thinking"):
             body["chat_template_kwargs"] = {"enable_thinking": False}
         if req.json_schema is not None:
             body["response_format"] = {
@@ -159,7 +159,7 @@ class OpenAICompatProvider:
         content = strip_think(msg.get("content") or "").strip()
         if not content:
             if msg.get("reasoning_content") or msg.get("reasoning"):
-                raise ProviderError("응답 본문이 비었습니다 — 생각 모드를 끄거나 max_tokens를 늘리세요")
+                raise ProviderError("응답 본문이 비었습니다 — 생각 모드를 끄거나(options.disable_thinking) max_tokens를 늘리세요")
             raise ProviderError("응답 본문이 비었습니다")
         u = data.get("usage") or {}
         usage = Usage(input_tokens=u.get("prompt_tokens"), output_tokens=u.get("completion_tokens"))
@@ -168,15 +168,21 @@ class OpenAICompatProvider:
                       finish_reason=reason if isinstance(reason, str) else None)
 
     async def check(self) -> ProviderStatus:
+        kind = self.config.kind
+
+        def fail(detail: str, elapsed: float | None = None) -> ProviderStatus:
+            return ProviderStatus(ok=False, detail=detail, kind=kind, elapsed_s=elapsed,
+                                  guide=[guide.API_GUIDE], alternatives=guide.alternatives(kind))
+
         started = time.monotonic()
         try:
             async with self._client() as client:
                 resp = await client.get(join_url(self.config.base_url, "models"))
         except httpx.HTTPError as e:
-            return ProviderStatus(ok=False, detail=str(transport_error(e)))
+            return fail(str(transport_error(e)))
         elapsed = round(time.monotonic() - started, 3)
         if resp.status_code >= 400:
-            return ProviderStatus(ok=False, detail=str(http_error(resp)), elapsed_s=elapsed)
+            return fail(str(http_error(resp)), elapsed)
         ids: list[str] = []
         try:
             ids = [m.get("id") for m in resp.json().get("data", []) if isinstance(m, dict)]
@@ -186,4 +192,4 @@ class OpenAICompatProvider:
         detail = "연결됨"
         if self.config.model and ids and self.config.model not in ids:
             detail = f"연결됨 — 단, 서버 모델 목록에 '{self.config.model}'이(가) 없습니다"
-        return ProviderStatus(ok=True, detail=detail, model=model, elapsed_s=elapsed)
+        return ProviderStatus(ok=True, detail=detail, model=model, elapsed_s=elapsed, kind=kind, logged_in=True)

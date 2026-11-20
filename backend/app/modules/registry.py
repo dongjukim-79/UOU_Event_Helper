@@ -391,8 +391,8 @@ MODULES: list[ModuleManifest] = [
         description="행사 당일 휴대전화 손서명을 받고 명단과 대조해 출석 반영·서명 넣은 서명부를 낸다. "
                     "종이 서명부도 함께 둔다. AI를 쓰지 않는다.",
         requires=["title", "starts_at"], uses=["venue.name", "ends_at", "organizer"],
+        # 서명 이미지는 어떤 공급자에도 보내지 않는다(2-11) — AI를 쓰지 않는 모듈이라 요청 자체가 없다
         reads_artifacts=["roster"], handles_personal_data=True, uses_llm=False,
-        external_model_allowed=False,   # 서명 이미지는 어떤 공급자에도 보내지 않는다(2-11)
         screen="attendee", roster_fields=_ESIGN_FIELDS,
         schedule=[
             # 3단계 print_materials(D-3)와 같은 날
@@ -405,11 +405,11 @@ MODULES: list[ModuleManifest] = [
     ),
     ModuleManifest(
         id="survey", name="만족도조사", stage=5,
-        description="만족도조사 페이지와 문항을 만들고 응답을 집계한다. 주관식 요약만 온프레미스 AI(선택).",
+        description="만족도조사 페이지와 문항을 만들고 응답을 집계한다. 주관식 요약만 AI(선택).",
         requires=["title", "starts_at"], uses=["program", "purpose", "ends_at"],
         reads_artifacts=["roster"], uses_llm=True,
-        # 질문 25·26: 주관식에 이름이 섞일 수 있어 원본은 개인정보(private/survey/), 요약은 온프레미스 공급자만
-        handles_personal_data=True, external_model_allowed=False,
+        # 질문 25·26: 주관식에 이름이 섞일 수 있어 원본은 개인정보(private/survey/)
+        handles_personal_data=True,
         screen="attendee",
         schedule=[
             _T(key="survey", title="만족도조사 열기·안내", offset_days=1, module="survey",
@@ -420,15 +420,13 @@ MODULES: list[ModuleManifest] = [
         ],
     ),
     # ---- 6단계: 영수증 인식 (docs/stage6-design.md 1-4·8장). 2026-11-20 대표 지시로 회계는 영수증 인식만 남겼다 ----
-    # screen="accounting"(영수증 화면). AI는 영수증 인식(온프레미스만, 질문 24)뿐이다
+    # screen="accounting"(영수증 화면). AI는 영수증 인식(이미지 입력 — 모든 공급자, 2026-11-20 D3·D5)뿐이다
     ModuleManifest(
         id="receipts", name="영수증 인식", stage=6,
-        description="영수증·거래명세서·세금계산서 사진이나 PDF에서 증빙 값을 읽고(온프레미스 모델) 코드가 검사한다. "
+        description="영수증·거래명세서·세금계산서 사진이나 PDF에서 증빙 값을 읽고(AI) 코드가 검사한다. "
                     "사람이 원본 옆에서 확인한다.",
         requires=[], uses=["budget", "starts_at", "ends_at"],
         handles_personal_data=True, uses_llm=True,
-        # 이미지·영수증 글 모두 온프레미스 공급자만(질문 24, S9) — 라우터가 작업 시작 전 거부한다
-        external_images_allowed=False, onprem_only=True,
         screen="accounting",
         schedule=[
             _T(key="receipts_collect", title="영수증·증빙 올리기", offset_days=2, module="receipts",
@@ -454,7 +452,7 @@ MODULES: list[ModuleManifest] = [
         sub_checks={"summary": _check(["title", "date", "venue"], _REPORT),
                     "approval_body": _check(["title", "date"], _OFFICIAL)},
         roster_fields=["checked_in", "attendance", "category"],
-        external_images_allowed=False,   # 사진은 어떤 공급자로도 보내지 않는다(S3) — 라우터에서 한 번 더
+        # 사진은 어떤 공급자로도 보내지 않는다(S3) — 결과보고 지침 조립(report.prompt)은 사진을 싣지 않는다
         schedule=[
             # 선행은 알림만(질문 12)
             _T(key="result_report", title="결과보고", offset_days=14, module="report",
@@ -468,7 +466,7 @@ MODULES: list[ModuleManifest] = [
         description="잘된 점·아쉬운 점·다음에 바꿀 점을 항목으로 기록하고 다음 행사로 이어받는다.",
         requires=["title"], uses=["starts_at", "program"],
         reads_artifacts=["survey", "receipts"],   # 메타만(사실 카드)
-        uses_llm=True,                 # AI 제안 1회 — 외부 허용(가림 뒤, 질문 27). 붙여 넣은 의견 원문은 보내지 않음
+        uses_llm=True,                 # AI 제안 1회(질문 27). 붙여 넣은 의견 원문은 보내지 않음
         handles_personal_data=True,    # 붙여 넣은 의견(private/retro/) — 결정 37 삭제 흐름
         screen="retro",
         schedule=[
@@ -487,10 +485,10 @@ MODULES: list[ModuleManifest] = [
     ),
     ModuleManifest(
         id="feature_inbox", name="요청함(관리자)", stage=7,
-        description="동료가 보낸 기능 요청을 가져와 온프레미스 AI로 분석하고 상태·답을 정한다. "
+        description="동료가 보낸 기능 요청을 가져와 AI로 분석하고 상태·답을 정한다. "
                     "채택한 요청은 이슈 초안으로 넘기고 GitHub에는 사람이 올린다.",
-        # 분석·묶기는 온프레미스 공급자만(S10). 관리 열쇠(frinbox:default)가 있는 PC에서만 쓴다(S15)
-        uses_llm=True, onprem_only=True, external_model_allowed=False, handles_personal_data=True,
+        # 관리 열쇠(frinbox:default)가 있는 PC에서만 쓴다(S15)
+        uses_llm=True, handles_personal_data=True,
         scope="app",
     ),
 ]

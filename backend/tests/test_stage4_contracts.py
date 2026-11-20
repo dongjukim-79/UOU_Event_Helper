@@ -42,7 +42,6 @@ def test_stage4_module_declarations():
     for mid in STAGE4:
         m = registry.get(mid)
         assert m.screen == "promo" and m.doc_kind is None and not m.handles_personal_data, mid
-        assert m.external_model_allowed, mid   # 개인정보 없음 — 2-6 표의 값만 나간다
     assert registry.get("poster").uses_llm and registry.get("banner").uses_llm
     assert registry.get("signage").uses_llm is False   # 질문 27
     assert registry.get("slides").uses_llm is False    # 질문 25
@@ -303,7 +302,7 @@ async def test_openai_compat_reads_finish_reason(reason):
 
     cfg = ProviderConfig(id="local", kind="openai_compat", base_url="http://127.0.0.1:8000/v1", model="가상-모델")
     p = OpenAICompatProvider(cfg, None, transport=httpx.MockTransport(handler))
-    r = await p.generate(GenRequest(messages=[Message(role="user", content="가상")], thinking=False))
+    r = await p.generate(GenRequest(messages=[Message(role="user", content="가상")]))
     assert r.finish_reason == reason
 
 

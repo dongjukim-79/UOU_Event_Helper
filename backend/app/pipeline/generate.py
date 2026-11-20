@@ -9,7 +9,8 @@
 
 AI 단계에는 언제나 표식이 그대로 있는 원고만 보낸다. 표(예산·진행표 담당자)·연락처·내빈 이름은 AI 요청에 나가지 않는다.
 
-준비(prepare)는 동기 함수다 — 작업을 받기 전에 입력 오류(필수 항목·사후형 보도자료·골격·정밀 모드)를 422로 돌려준다.
+준비(prepare)는 동기 함수다 — 작업을 받기 전에 입력 오류(필수 항목·사후형 보도자료·골격)를 422로 돌려준다.
+2026-11-20 대표 결정 D3·D4·D6: 학내/학외 구분·가림(내빈 소속 표식으로 보내기 포함)·정밀 모드를 없앴다.
 본문(run)은 JobManager에 넘기는 async 콜러블이다. 자리를 쥔 채 router.generate(..., queue=같은 줄)로 부른다.
 """
 from __future__ import annotations
@@ -25,7 +26,7 @@ from app.blocks.generators import BuiltBlocks, approval_body
 from app.blocks.markers import MARKER_RE
 from app.blocks.venue_rules import manager_check_task, venue_rule
 from app.contracts import (
-    BudgetInputs, Finding, GenerateRequest, PlanInputs, ReviewNote, ScenarioInputs, ScheduleFile, Settings,
+    BudgetInputs, Finding, GenerateRequest, PlanInputs, ReviewNote, ScheduleFile, Settings,
 )
 from app.docs import store as ds
 from app.jobs import JobContext
@@ -36,23 +37,17 @@ from app.checks.guests import marker_findings
 from app.checks.module_check import check_module_document
 from app.pipeline import ext
 from app.pipeline.context import DocContext, prompt_key
-from app.pipeline.names import mask_names, scrub, secret_values
+from app.pipeline.names import scrub, secret_values
 from app.prompting import (
     REVIEW_SCHEMA, AssembledPrompt, PromptError, assemble, build_values, format_feedback, parse_review,
     split_approval_lead,
 )
 from app.prompting.skeleton import SKELETON_MODULES
-from app.prompting.values import AFFILIATION_SECTION, withheld_affiliations
 
-# 정밀 모드(thinking 켬, 3장 공통 권장): 요청 단위 덮어쓰기
-PRECISE_TIMEOUT_S = 600.0
-PRECISE_MAX_TOKENS = 16000
-PRECISE_BLOCKED = {"scenario"}          # 시나리오는 막는다(질문 7)
 REVIEW_MAX_TOKENS = 3000
 DEFAULT_REWRITE_ROUNDS = 1
 MAX_REWRITE_ROUNDS = 3
 DEFAULT_MAX_TOKENS = 4096
-AFFILIATION_COUNT_KEY = "소속"     # masked_counts 열쇠 — 소속을 표식으로 보낸 내빈 수(질문 6)
 
 _FENCE_RE = re.compile(r"^\s*```[a-zA-Z]*[ \t]*\n(?P<body>.*?)\n```\s*$", re.S)
 # AI가 '[확인 필요: …]'를 표식 괄호로 쓴 꼴(〔확인 필요: 발표자〕). 표식으로 읽히지도, 확인 필요 검사에 잡히지도 않아
@@ -76,22 +71,13 @@ class PipelineError(Exception):
 
 # ---- 공급자 ------------------------------------------------------------------------
 
-def resolve_provider(settings: Settings, module_id: str, precise: bool) -> tuple[Settings, ProviderConfig]:
-    """이 생성에 쓸 (라우터에 넘길 설정, 공급자). 정밀 모드면 precise_provider(없으면 같은 공급자)를 쓴다."""
-    if precise and module_id in PRECISE_BLOCKED:
-        raise PipelineError("행사 시나리오는 정밀 모드(생각 모드)로 만들 수 없습니다 — 시간이 너무 오래 걸립니다")
-    s = settings
-    if precise and settings.precise_provider:
-        s = settings.model_copy(update={"module_providers": {**settings.module_providers,
-                                                              module_id: settings.precise_provider}})
+def resolve_provider(settings: Settings, module_id: str) -> tuple[Settings, ProviderConfig]:
+    """이 생성에 쓸 (라우터에 넘길 설정, 공급자). 모듈별 지정 또는 전역 기본 공급자."""
     try:
-        config = llm_router.resolve(s, module_id)
+        config = llm_router.resolve(settings, module_id)
     except ProviderError as e:
         raise PipelineError(str(e), code="provider") from e
-    if precise and not config.supports_thinking:
-        raise PipelineError(f"'{config.name or config.id}' 공급자는 정밀 모드(생각 모드)를 지원하지 않습니다 — "
-                            "설정에서 정밀 모드 공급자로 온프레미스(OpenAI 호환) 공급자를 지정하세요")
-    return s, config
+    return settings, config
 
 
 def rewrite_limit(req_rounds: int | None, config: ProviderConfig) -> int:
@@ -125,17 +111,14 @@ class PartPrep:
 class Prepared:
     ctx: DocContext
     request: GenerateRequest
-    settings: Settings                  # 라우터에 넘길 설정(정밀 모드면 공급자 바뀜)
+    settings: Settings                  # 라우터에 넘길 설정
     provider: ProviderConfig | None     # None = AI 호출 없음(예산표 문서)
     snapshot: ds.Snapshot
     values: dict[str, str] = field(default_factory=dict)
     sections: set[str] = field(default_factory=set)
     draft_prompt: AssembledPrompt | None = None
-    names: list[str] = field(default_factory=list)       # 가림 사전
-    secrets: list[str] = field(default_factory=list)     # 검사 문구에서 지울 값
+    secrets: list[str] = field(default_factory=list)     # 재작성 지시의 검사 문구에서 지울 값(names.scrub — 품질 장치)
     rewrite_rounds: int = 0
-    # 외부 공급자 지침에서 소속을 빼고 〔소속:n〕 표식으로 알린 내빈 번호(질문 6). 값은 기록하지 않고 개수만 남긴다
-    withheld_affiliations: list[int] = field(default_factory=list)
     # ---- 7단계 P-10(질문 7-1) ----
     # AI가 쓸 part를 차례대로(main → summary). 1~6단계 문서는 main 하나(values·sections·draft_prompt와 같은 것)
     parts: list[PartPrep] = field(default_factory=list)
@@ -162,34 +145,6 @@ def venue_extra(ctx: DocContext) -> dict[str, object]:
     rule = venue_rule(ctx.event, ctx.inputs, ctx.options.venue_rules_extra, ctx.holiday_set)  # type: ignore[arg-type]
     submit = "[확인 필요: 관리부서]" if rule.needs_manager_check else rule.submit_to
     return {"venue_submit_to": submit, "venue_deadline": rule.deadline, "venue_via": rule.via_text}
-
-
-def prompt_inputs(ctx: DocContext):
-    """지침 조립에 쓸 문서별 입력. 시나리오는 명단에 연결된 내빈(Attendee.guest_no)의 '소속도 보냄'을
-    명단 값으로 맞춘다(원천은 명단, 질문 6·12). 그 밖은 ctx.inputs 그대로.
-
-    연결이 낡은 경우는 명단 값을 쓰지 않고 시나리오 입력의 값을 둔다(적대적 검토 2026-11-17):
-    명단에서 구분이 내빈·발표자가 아니게 됐거나 불참이면(연결 대상 아님, roster.scenario.link와 같은 기준),
-    소속이 다르면(화면에서 연결 내빈을 지우고 새로 넣은 수동 내빈이 같은 번호를 받은 경우 — 다른 사람이다)."""
-    from app.roster.scenario import GUEST_CATEGORIES
-
-    inp = ctx.inputs
-    if ctx.module_id != "scenario" or ctx.roster is None or not isinstance(inp, ScenarioInputs):
-        return inp
-    linked = {a.guest_no: a for a in ctx.roster.attendees
-              if a.guest_no is not None and a.category in GUEST_CATEGORIES and a.attendance != "불참"}
-
-    def flag(g) -> bool | None:
-        a = linked.get(g.no)
-        if a is None or a.affiliation.strip() != g.affiliation.strip():
-            return None
-        return a.send_affiliation
-
-    flags = {g.no: f for g in inp.guests if (f := flag(g)) is not None}
-    if not flags:
-        return inp
-    guests = [g.model_copy(update={"send_affiliation": flags[g.no]}) if g.no in flags else g for g in inp.guests]
-    return inp.model_copy(update={"guests": guests})
 
 
 # GenerateRequest.part를 받는 모듈(AI가 쓰는 part가 둘 — main·summary, 질문 7-1)
@@ -245,8 +200,6 @@ def prepare(ctx: DocContext, request: GenerateRequest) -> Prepared:
         raise PipelineError("필수 기본정보가 비어 있습니다: " + ", ".join(missing), detail=missing)
     snapshot = ds.take_snapshot(ctx.event, ctx.folder, mid)
     if mid == "budget_table":   # 예산표 문서는 코드가 전부 만든다(AI 호출 없음)
-        if request.precise:
-            raise PipelineError("행사 예산표 문서는 AI를 쓰지 않아 정밀 모드가 없습니다")
         return Prepared(ctx=ctx, request=request, settings=ctx.settings, provider=None, snapshot=snapshot)
     ai_parts, code_parts = plan_parts(ctx, request)
     if mid in ds.AI_PARTS and not ai_parts:
@@ -254,20 +207,15 @@ def prepare(ctx: DocContext, request: GenerateRequest) -> Prepared:
         return Prepared(ctx=ctx, request=request, settings=ctx.settings, provider=None, snapshot=snapshot,
                         code_parts=code_parts, include_main=False,
                         secrets=secret_values(ctx.event, ctx.names, ctx.settings, ctx.roster))
-    settings, provider = resolve_provider(ctx.settings, mid, request.precise)
+    settings, provider = resolve_provider(ctx.settings, mid)
     extra = venue_extra(ctx) if mid == "venue" else None
-    external = provider.locality == "external"
-    inputs = prompt_inputs(ctx)
-    withheld = withheld_affiliations(inputs, external=external) if mid == "scenario" else []
     preps: list[PartPrep] = []
     for part in ai_parts:
         key = prompt_key(mid, part)
         sections = ctx.sections(part)
-        if withheld:
-            sections = sections | {AFFILIATION_SECTION}
         try:
-            values = build_values(mid, ctx.event, inputs, options=ctx.options, related_inputs=ctx.related,
-                                  milestones=ctx.milestones(), extra=extra, today=ctx.today, external=external,
+            values = build_values(mid, ctx.event, ctx.inputs, options=ctx.options, related_inputs=ctx.related,
+                                  milestones=ctx.milestones(), extra=extra, today=ctx.today,
                                   part=part, facts=ctx.report_facts)
             prompt = assemble(key, "draft", values, sections=sections, skeleton=ctx.skeleton_override(part),
                               bundle_guide=ctx.bundle.guide(key), extra_instruction=request.extra_instruction)
@@ -284,9 +232,8 @@ def prepare(ctx: DocContext, request: GenerateRequest) -> Prepared:
     rounds = rewrite_limit(request.rewrite_rounds, provider) if ctx.module.review_rewrite else 0
     return Prepared(ctx=ctx, request=request, settings=settings, provider=provider, snapshot=snapshot,
                     values=first.values, sections=first.sections, draft_prompt=first.draft_prompt,
-                    names=mask_names(ctx.event, ctx.names, ctx.roster),
                     secrets=secret_values(ctx.event, ctx.names, ctx.settings, ctx.roster), rewrite_rounds=rounds,
-                    withheld_affiliations=withheld, parts=preps, code_parts=code_parts,
+                    parts=preps, code_parts=code_parts,
                     include_main=ds.MAIN in ai_parts)
 
 
@@ -311,7 +258,9 @@ _LETTER_HEADING = "협조 공문 초안"
 
 
 # 〔소속:n〕을 같은 번호 〔내빈:n〕 바로 앞에 쓴 꼴. 내빈 표식이 소속을 이미 담아 소속이 두 번 나온다(질문 6).
-# 사이에 조사 '의'나 한 낱말(대개 직위 — 외부 지침은 직위만 받는다)이 끼어도 같다:
+# 2026-11-20 D4로 지침은 내빈 소속을 늘 그대로 싣고 〔소속:n〕 표식을 쓰라고 하지 않는다. 그래도 AI가 그 꼴을 쓰면
+# 코드가 끼우는 표식(blocks.markers)이라 그대로 받으므로, 바꿔 쓴 꼴 되돌리기·겹침 줄이기는 남겨 둔다.
+# 사이에 조사 '의'나 한 낱말(대개 직위)이 끼어도 같다:
 # '〔소속:1〕 원장 〔내빈:1〕', '〔소속:1〕의 〔내빈:1〕'(적대적 검토 2026-11-17). 내빈 블록이 직위도 담는다
 _AFFIL_BEFORE_GUEST = re.compile(r"〔소속:(\d{1,3})〕(?:의)?[ \t]*(?:[^\s〔〕|]{1,15}[ \t]+)?(?=〔내빈:\1〕)")
 # AI가 표식을 바꿔 쓴 꼴 → 〔소속:n〕. 표 칸의 '소속:n 표식'을 그대로 옮기거나 대괄호로 쓴 경우(값 쪽 괄호가 [ ]라서)
@@ -497,18 +446,15 @@ Caller = Callable[[GenRequest], Awaitable[GenResult]]
 
 @dataclass
 class CallLog:
-    masked_counts: dict[str, int] = field(default_factory=dict)
     model: str | None = None
 
     def add(self, res: GenResult) -> None:
-        for k, n in res.masked_counts.items():
-            self.masked_counts[k] = self.masked_counts.get(k, 0) + n
         self.model = res.model or self.model
 
 
 def make_caller(prep: Prepared, queue: ProviderQueue, log: CallLog) -> Caller:
     async def call(req: GenRequest) -> GenResult:
-        res = await llm_router.generate(prep.settings, prep.module_id, req, names=prep.names, queue=queue)
+        res = await llm_router.generate(prep.settings, prep.module_id, req, queue=queue)
         log.add(res)
         return res
     return call
@@ -517,12 +463,8 @@ def make_caller(prep: Prepared, queue: ProviderQueue, log: CallLog) -> Caller:
 def _request(prep: Prepared, p: AssembledPrompt, *, temperature: float | None, max_tokens: int | None,
              json_schema: dict | None = None) -> GenRequest:
     m = prep.ctx.module
-    req = GenRequest(system=p.system, messages=p.messages(), json_schema=json_schema, temperature=temperature,
-                     max_tokens=max_tokens or DEFAULT_MAX_TOKENS, module_id=m.id, timeout_s=m.timeout_s)
-    if prep.request.precise:
-        req = req.model_copy(update={"thinking": True, "timeout_s": PRECISE_TIMEOUT_S,
-                                     "max_tokens": max(req.max_tokens, PRECISE_MAX_TOKENS)})
-    return req
+    return GenRequest(system=p.system, messages=p.messages(), json_schema=json_schema, temperature=temperature,
+                      max_tokens=max_tokens or DEFAULT_MAX_TOKENS, module_id=m.id, timeout_s=m.timeout_s)
 
 
 def _pp(prep: Prepared, pp: PartPrep | None) -> tuple[str, dict[str, str], set[str], AssembledPrompt | None]:
@@ -770,18 +712,12 @@ def record_info(prep: Prepared, job: JobContext, log: CallLog, *, review: list[R
                 review_failed: bool, rounds: int, rejected: bool) -> dict[str, Any]:
     p = prep.provider
     m = prep.ctx.module
-    masked = dict(log.masked_counts)
-    if prep.withheld_affiliations:
-        # 외부 공급자에 소속 대신 〔소속:n〕 표식으로 알린 내빈 수(값은 남기지 않는다)
-        masked[AFFILIATION_COUNT_KEY] = len(prep.withheld_affiliations)
     return {
         "provider_id": p.id if p else None,
         "model": (log.model or (p.model if p else None)) if p else None,
         "temperature": m.temperature if p else None,
-        "thinking": bool(prep.request.precise and p is not None and p.supports_thinking),
         "rewrite_rounds": rounds,
         "rejected_rewrite": rejected,
-        "masked_counts": masked,
         "review": review,
         "review_failed": review_failed,
         "bundle_id": prep.ctx.bundle.id,

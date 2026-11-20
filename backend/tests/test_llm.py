@@ -10,13 +10,11 @@ from app.contracts import Profile, Settings
 from app.llm import cli as cli_mod
 from app.llm import router
 from app.llm.api import AnthropicProvider, GeminiProvider, OpenAIProvider
-from app.llm.base import GenRequest, GenResult, Message, ProviderConfig, ProviderError
+from app.llm.base import GenRequest, GenResult, ImagePart, Message, ProviderConfig, ProviderError, TextPart
 from app.llm.cli import CLIProvider
-from app.llm.masking import MaskLeak
 from app.llm.openai_compat import OpenAICompatProvider, extract_json
 from app.llm.providers import make_provider
 from app.llm.queue import ProviderQueue
-from app.modules.manifest import ModuleManifest
 
 SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
 
@@ -69,12 +67,12 @@ def test_extract_json_fails():
 
 async def test_openai_compat_request_shape():
     rec = Recorder(payload=chat_payload('{"a": "값"}'))
-    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://onprem.test/v1/",
+    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://compat.test/v1/",
                          model="qwen", options={"disable_thinking": True})
     p = OpenAICompatProvider(cfg, "tok", transport=rec.transport)
     r = await p.generate(req(json_schema=SCHEMA, temperature=0.2))
     sent = rec.requests[-1]
-    assert str(sent.url) == "http://onprem.test/v1/chat/completions"
+    assert str(sent.url) == "http://compat.test/v1/chat/completions"
     assert sent.headers["authorization"] == "Bearer tok"
     b = rec.body
     assert b["messages"][0] == {"role": "system", "content": "지시문"}
@@ -88,7 +86,7 @@ async def test_openai_compat_request_shape():
 
 async def test_openai_compat_no_secret_no_header():
     rec = Recorder(payload=chat_payload("답"))
-    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://onprem.test/v1")
+    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://compat.test/v1")
     r = await OpenAICompatProvider(cfg, None, transport=rec.transport).generate(req())
     assert "authorization" not in rec.requests[-1].headers
     assert "chat_template_kwargs" not in rec.body and "response_format" not in rec.body
@@ -97,16 +95,16 @@ async def test_openai_compat_no_secret_no_header():
 
 async def test_openai_compat_reasoning_only_errors():
     rec = Recorder(payload=chat_payload(None, reasoning_content="생각 중…"))
-    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://onprem.test/v1")
+    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://compat.test/v1")
     with pytest.raises(ProviderError, match="생각 모드"):
         await OpenAICompatProvider(cfg, None, transport=rec.transport).generate(req())
 
 
 async def test_openai_compat_check():
     rec = Recorder(payload={"data": [{"id": "qwen"}]})
-    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://onprem.test/v1", model="qwen")
+    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://compat.test/v1", model="qwen")
     st = await OpenAICompatProvider(cfg, "k", transport=rec.transport).check()
-    assert st.ok and str(rec.requests[-1].url) == "http://onprem.test/v1/models"
+    assert st.ok and str(rec.requests[-1].url) == "http://compat.test/v1/models"
     bad = Recorder(status=401, payload={"error": "unauthorized"})
     st = await OpenAICompatProvider(cfg, "k", transport=bad.transport).check()
     assert not st.ok and "키가 틀렸습니다" in st.detail
@@ -114,7 +112,7 @@ async def test_openai_compat_check():
 
 async def test_openai_compat_bad_json_in_structured_reply():
     rec = Recorder(payload=chat_payload("형식 없는 답"))
-    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://onprem.test/v1")
+    cfg = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://compat.test/v1")
     with pytest.raises(ProviderError):
         await OpenAICompatProvider(cfg, None, transport=rec.transport).generate(req(json_schema=SCHEMA))
 
@@ -331,7 +329,7 @@ async def test_cli_nonzero_exit(fake_exec):
 # ---- router ------------------------------------------------------------------
 
 class FakeProvider:
-    """받은 요청을 기록하고, 받은 내용을 그대로 되돌려준다(가림 왕복 확인용)."""
+    """받은 요청을 기록하고, 받은 내용을 그대로 되돌려준다."""
 
     def __init__(self, config, delay=0.0, tracker=None):
         self.config, self.delay, self.tracker, self.seen = config, delay, tracker, []
@@ -351,25 +349,15 @@ class FakeProvider:
         raise AssertionError
 
 
-ONPREM = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1", concurrency=2)
-EXTERNAL = ProviderConfig(id="claude", name="Claude CLI", kind="cli_claude")
+COMPAT = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1", concurrency=2)
+CLAUDE = ProviderConfig(id="claude", name="Claude CLI", kind="cli_claude")
 
 
 def settings(**kw):
-    base = dict(providers=[ONPREM, EXTERNAL], default_provider="dgx",
+    base = dict(providers=[COMPAT, CLAUDE], default_provider="dgx",
                 profile=Profile(name="김교직"))
     base.update(kw)
     return Settings(**base)
-
-
-@pytest.fixture
-def manifests(monkeypatch):
-    table = {
-        "budget": ModuleManifest(id="budget", name="예산표", stage=2, external_model_allowed=False),
-        "plan": ModuleManifest(id="plan", name="계획서", stage=2),
-    }
-    monkeypatch.setattr(router, "_manifest", lambda mid: table.get(mid))
-    return table
 
 
 @pytest.fixture
@@ -386,70 +374,70 @@ def fake_providers(monkeypatch):
     return made
 
 
-def test_resolve_default_and_module_override(manifests):
+def test_resolve_default_and_module_override():
     s = settings(module_providers={"plan": "claude"})
     assert router.resolve(s, None).id == "dgx"
     assert router.resolve(s, "budget").id == "dgx"
     assert router.resolve(s, "plan").id == "claude"
 
 
-def test_resolve_errors(manifests):
+def test_resolve_errors():
     with pytest.raises(ProviderError, match="정해지지 않았습니다"):
-        router.resolve(Settings(), None)
+        router.resolve(settings(default_provider=None), None)
     with pytest.raises(ProviderError, match="설정에 없는"):
         router.resolve(settings(default_provider="ghost"), None)
 
 
-def test_resolve_blocks_external_for_forbidden_module(manifests):
-    s = settings(module_providers={"budget": "claude"})
-    with pytest.raises(ProviderError, match="외부 AI 모델 사용이 허용되지 않습니다"):
-        router.resolve(s, "budget")
-    # 전역 기본이 외부여도 막는다.
-    with pytest.raises(ProviderError, match="예산표"):
-        router.resolve(settings(default_provider="claude"), "budget")
+def test_default_settings_use_claude_cli():
+    """D1·D9: 설정이 없으면 구독 CLI '클로드' 하나가 기본(동시 1, 300초)."""
+    s = Settings()
+    c = router.resolve(s, "budget_table")
+    assert (c.id, c.kind, c.concurrency, c.timeout_s) == ("claude", "cli_claude", 1, 300.0)
 
 
-async def test_generate_masks_external_roundtrip(manifests, fake_providers):
+@pytest.mark.parametrize("module_id", ["budget", "receipts", "feature_inbox", "survey", None])
+def test_resolve_has_no_locality_gate(module_id):
+    """D3: 학내/학외 구분이 없다 — 어느 모듈이든 지정한 공급자(CLI 포함)를 그대로 쓴다."""
+    s = settings(default_provider="claude", module_providers={"receipts": "claude"})
+    assert router.resolve(s, module_id).id == "claude"
+
+
+async def test_generate_sends_request_unchanged(fake_providers):
+    """D4: 가림이 없다 — 이름·연락처가 든 요청도 그대로 보내고 결과도 그대로 돌려준다."""
     s = settings(default_provider="claude")
     r = GenRequest(system="담당 김교직 (010-0000-0000)",
-                   messages=[Message(role="user", content="홍길동 test@example.com 12가3456 900101-1234567")],
+                   messages=[Message(role="user", content="홍길동 test@example.com 12가3456")],
                    json_schema=SCHEMA)
-    out = await router.generate(s, "plan", r, names=["홍길동"], secret_getter=lambda pid: None,
-                                queue=ProviderQueue())
+    out = await router.generate(s, "plan", r, secret_getter=lambda pid: None, queue=ProviderQueue())
     sent = fake_providers[0].seen[0]
-    assert sent.system == "담당 [이름1] ([전화1])"
-    assert sent.messages[0].content == "[이름2] [메일1] [차량1] [주민번호]"
-    assert out.text == "받음: 홍길동 test@example.com 12가3456 [주민번호]"
-    assert out.parsed == {"echo": "홍길동 test@example.com 12가3456 [주민번호]",
-                          "list": ["홍길동 test@example.com 12가3456 [주민번호]"]}
-    assert out.masked_counts == {"이름": 2, "전화": 1, "메일": 1, "차량": 1, "주민번호": 1}
+    assert sent == r
+    assert out.text == "받음: 홍길동 test@example.com 12가3456"
     assert out.provider_id == "claude"
+    assert not hasattr(out, "masked_counts")
 
 
-async def test_generate_onprem_not_masked(manifests, fake_providers):
-    out = await router.generate(settings(), "budget", req("홍길동 010-0000-0000"), names=["홍길동"],
-                                secret_getter=lambda pid: "tok", queue=ProviderQueue())
-    assert fake_providers[0].seen[0].messages[0].content == "홍길동 010-0000-0000"
-    assert fake_providers[0].secret == "tok"
-    assert out.masked_counts == {} and out.provider_id == "dgx"
+async def test_generate_passes_secret(fake_providers):
+    out = await router.generate(settings(), "budget", req("본문"), secret_getter=lambda pid: "tok",
+                                queue=ProviderQueue())
+    assert fake_providers[0].secret == "tok" and out.provider_id == "dgx"
 
 
-async def test_generate_refuses_when_leak(manifests, fake_providers, monkeypatch):
-    # 가림 단계가 값을 놓쳤다고 가정 — 보내기 전 이중 확인이 막아야 한다.
-    monkeypatch.setattr(router.Masker, "mask", lambda self, text: text)
-    with pytest.raises(MaskLeak):
-        await router.generate(settings(default_provider="claude"), None, req("010-0000-0000"),
-                              secret_getter=lambda pid: None, queue=ProviderQueue())
-    assert fake_providers == [] or fake_providers[0].seen == []
+@pytest.mark.parametrize("pid", ["dgx", "claude"])
+async def test_generate_allows_images_for_every_provider(fake_providers, pid):
+    """D5: 이미지 요청도 모든 공급자로 보낸다(라우터가 거부하지 않는다)."""
+    img = GenRequest(messages=[Message(role="user", content=[
+        TextPart(text="읽어 주세요"), ImagePart(media_type="image/png", data_b64="aGVsbG8=")])])
+    await router.generate(settings(default_provider=pid), "receipts", img,
+                          secret_getter=lambda _: None, queue=ProviderQueue())
+    assert fake_providers[0].seen[0].messages[0].has_image
 
 
-async def test_generate_forbidden_module_external(manifests, fake_providers):
-    with pytest.raises(ProviderError):
-        await router.generate(settings(default_provider="claude"), "budget", req(),
-                              secret_getter=lambda pid: None, queue=ProviderQueue())
+def test_router_has_no_masking_names():
+    for name in ("Masker", "check_images", "_manifest", "_unmask_value"):
+        assert not hasattr(router, name)
 
 
-async def test_queue_limits_concurrency(manifests, monkeypatch):
+async def test_queue_limits_concurrency(monkeypatch):
     tracker = {"now": 0, "max": 0}
     monkeypatch.setattr(router, "make_provider", lambda c, s: FakeProvider(c, delay=0.02, tracker=tracker))
     q = ProviderQueue()
@@ -461,12 +449,12 @@ async def test_queue_limits_concurrency(manifests, monkeypatch):
 
 async def test_queue_new_semaphore_on_config_change():
     q = ProviderQueue()
-    a = q.semaphore(ONPREM)
-    assert q.semaphore(ONPREM) is a
-    changed = ONPREM.model_copy(update={"concurrency": 3})
+    a = q.semaphore(COMPAT)
+    assert q.semaphore(COMPAT) is a
+    changed = COMPAT.model_copy(update={"concurrency": 3})
     assert q.semaphore(changed) is not a
 
 
 async def test_check_provider_wraps_errors():
     st = await router.check_provider(ProviderConfig(id="x", kind="openai_compat"), None)
-    assert not st.ok and "base_url" in st.detail
+    assert not st.ok and "base_url" in st.detail and st.kind == "openai_compat"

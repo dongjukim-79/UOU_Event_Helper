@@ -53,7 +53,7 @@ PROMO_PROMPT_MODULES = frozenset({"poster", "banner"})
 PROMO_SHELL_FILE = "promo/shell.md"
 
 # 출력 골격을 코드가 행사마다 만드는 모듈(대상군 수만큼 구획이 늘어 고정 파일로 둘 수 없다).
-# build_values가 'skeleton' 값을 만들고, 조립기는 그 값을 가림·괄호 바꿈 없이 그대로 넣는다.
+# build_values가 'skeleton' 값을 만들고, 조립기는 그 값을 거르개·괄호 바꿈 없이 그대로 넣는다.
 # 양식 묶음 골격 덮어쓰기는 받지 않는다.
 CODE_SKELETON_MODULES = ("notice",)
 
@@ -155,7 +155,7 @@ def assemble(module_id: str, stage: Stage, values: Mapping[str, object], *,
     - `sections`: 조건부 구획 키(values.select_sections 결과). 문서 문체 키는 여기서 더한다.
     - `skeleton`: 양식 묶음의 골격 덮어쓰기(skeleton/<모듈>.md). 검사를 통과하지 못하면 SkeletonError.
     - `bundle_guide`·`extra_instruction`: 사용자 추가 지침. 지침 끝에 덧붙이기만 한다(초안·재작성·제안).
-    - `value_filter`: 가림 함수. 자리표시자 값과 추가 지침에 먼저 적용한다(지침 본문에는 적용하지 않음).
+    - `value_filter`: 값 거르개(지금은 쓰는 곳이 없다). 자리표시자 값과 추가 지침에 먼저 적용한다(지침 본문에는 적용하지 않음).
     """
     allowed = STAGES.get(module_id)
     if allowed is None:
@@ -167,7 +167,7 @@ def assemble(module_id: str, stage: Stage, values: Mapping[str, object], *,
 
     vals: dict[str, object] = dict(values)
     raw_keys: set[str] = set()
-    # 검토·재작성의 원고는 AI가 쓴 글이라 진짜 고정 블록 표식이 들어 있다. 가림은 하되 괄호는 그대로 둔다.
+    # 검토·재작성의 원고는 AI가 쓴 글이라 진짜 고정 블록 표식이 들어 있다. 거르개는 적용하되 괄호는 그대로 둔다.
     # (고칠 점 'feedback'은 지적·코드 오류 문장이라 괄호를 바꾼다 — 가짜 표식이 원고로 새지 않게.)
     marker_keys: set[str] = {"draft"} if stage in ("review", "rewrite") else set()
     if stage == "rewrite" and vals.get("keep_markers") is None:

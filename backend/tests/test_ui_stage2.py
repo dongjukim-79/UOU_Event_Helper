@@ -1,4 +1,4 @@
-"""화면(ui) 단위가 기대는 백엔드 응답 — 422 mask_check의 후보 detail, 내보낸 PDF inline 미리보기.
+"""화면(ui) 단위가 기대는 백엔드 응답 — 이름 후보 확인 없음(D4), 내보낸 PDF inline 미리보기.
 
 값은 모두 지어낸 것이다.
 """
@@ -10,41 +10,29 @@ from pipeline_support import SHARING
 BODY = {"extra_instruction": "발표 소개는 홍길동 교수 순서로 한다"}
 
 
-async def test_generate_mask_check_carries_candidates(env):
+async def test_generate_has_no_mask_check(env):
+    """D4: 이름 후보 확인(422 mask_check)이 없다 — 이름처럼 보이는 글이 있어도 바로 받는다."""
     env.settings(default_provider="claude")
     eid = await env.create_event(SHARING)
     r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json=BODY)
-    assert r.status_code == 422
-    data = r.json()
-    assert data["code"] == "mask_check" and "홍길동" in data["error"]
-    assert [c["name"] for c in data["detail"]] == ["홍길동"]
-    assert data["detail"][0]["source"] == "이번 요청 추가 지침"
-    assert set(data["detail"][0]) == {"name", "title", "source", "excerpt"}
-    assert env.log == []
-
-
-async def test_budget_suggest_mask_check_carries_candidates(env):
-    env.settings(default_provider="claude")
-    eid = await env.create_event(SHARING)
+    assert r.status_code == 202
     r = await env.client.post(f"/api/events/{eid}/budget/suggest", json=BODY)
-    assert r.status_code == 422 and r.json()["code"] == "mask_check"
-    assert [c["name"] for c in r.json()["detail"]] == ["홍길동"]
+    assert r.status_code == 202
 
 
-async def test_other_pipeline_errors_have_no_detail(env):
-    eid = await env.create_event(SHARING)
-    # 시나리오는 정밀 모드를 쓰지 않는다 — 평소 422 invalid(ErrorBody 그대로)
-    r = await env.client.post(f"/api/events/{eid}/docs/scenario/generate", json={"precise": True})
-    assert r.status_code == 422 and r.json()["code"] != "mask_check"
+async def test_pipeline_errors_have_no_detail(env):
+    eid = await env.create_event({k: v for k, v in SHARING.items() if k != "program"}, "공유회")
+    r = await env.client.post(f"/api/events/{eid}/docs/scenario/generate", json={})
+    assert r.status_code == 422 and r.json()["code"] == "invalid"
     assert "detail" not in r.json()
 
 
-async def test_generate_all_skips_unconfirmed_names(env):
+async def test_generate_all_does_not_skip_for_names(env):
     env.settings(default_provider="claude")
     eid = await env.create_event(SHARING)
     r = await env.client.post(f"/api/events/{eid}/generate-all", json={**BODY, "modules": ["plan"]})
     assert r.status_code == 200
-    assert r.json()["jobs"] == [] and "홍길동" in r.json()["skipped"]["plan"]
+    assert len(r.json()["jobs"]) == 1 and r.json()["skipped"] == {}
 
 
 def _export_dir(env, eid: str, module: str):

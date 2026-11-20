@@ -1,6 +1,6 @@
 """작업 API(stage2-design 7-2). main.py 등록은 통합 단계가 한다 — SPA 경로보다 먼저 include_router 할 것.
 
-| GET    /api/jobs/{job_id}         | JobView (DGX 서버 대기 수 갱신) |
+| GET    /api/jobs/{job_id}         | JobView (OpenAI 호환 서버 대기 수 갱신) |
 | GET    /api/events/{id}/jobs      | 이 행사의 진행 중 작업 |
 | DELETE /api/jobs/{job_id}         | 취소 → 멈출 때까지 잠깐 기다린 뒤 JobView |
 

@@ -1,5 +1,5 @@
 // 영수증 [올리기] 탭(stage6-design 3-2-1·3-2-4): 끌어 놓기·종류 고르기·사진은 브라우저가 인식용 파생본(긴 변 1,600px JPEG)을
-// 만들어 원본과 짝으로 올림 · [인식](온프레미스 공급자만, 장마다 진행·장 사이에서 멈춤).
+// 만들어 원본과 짝으로 올림 · [인식](설정에서 고른 AI 공급자에 그림을 보냄, 장마다 진행·장 사이에서 멈춤).
 // 파생본은 메모리에서만 만들고 저장하지 않는다.
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import {
@@ -311,7 +311,7 @@ function RecognizePanel({
         인식
       </h3>
       <p className="small muted">
-        온프레미스(학내) 공급자로만 읽습니다 — 학외 공급자면 시작하기 전에 막고, 그때는 확인 화면에서 칸을 직접 넣습니다. 장마다 진행되고 [중지]는 장 사이에서
+        설정에서 고른 AI 공급자(영수증 인식 모듈 지정, 없으면 전역 기본)에 인식용 그림을 보내 읽습니다. 장마다 진행되고 [중지]는 장 사이에서
         멈춥니다. 모델이 읽은 값은 사람이 원본 옆에서 확인해야 확정됩니다.
       </p>
       {cands.length === 0 ? (
@@ -349,7 +349,7 @@ function RecognizePanel({
       {error != null &&
         (isProviderBlocked(error) ? (
           <ErrorBox message={errorMessage(error)}>
-            <p className="small">설정 &gt; AI 공급자에서 영수증 인식 모듈을 온프레미스 공급자로 지정하거나, 확인 탭에서 칸을 직접 넣으세요.</p>
+            <p className="small">설정 &gt; 모델 공급자에서 전역 기본이나 영수증 인식 모듈의 공급자를 정하거나, 확인 탭에서 칸을 직접 넣으세요.</p>
           </ErrorBox>
         ) : (
           <AccountingError error={error} />

@@ -11,7 +11,7 @@
       inputs.json                 문서별 입력(contracts.DOC_INPUTS)
       exports/                    내보낸 파일(HWPX·PDF·평문)
       meta.json                   ArtifactMeta(+ 이 저장소가 쓰는 보조 필드)
-    private/names.json            내빈·사회자 이름, 행사별 가림 사전(AI에게 보내지 않는다)
+    private/names.json            내빈·사회자 이름, 행사별 이름 사전(AI에게 보내지 않는다)
 
 사용자 수정본 보호(2-6):
 - meta에는 마지막으로 채택한 생성본 해시(generated_sha256)만 둔다. 현재본 해시는 저장하지 않고
@@ -181,8 +181,8 @@ class GenerationDraft(BaseModel):
     snapshot: Snapshot = Field(default_factory=Snapshot)
     # 생성 기록 종류: ai(AI가 씀) / code(AI 없이 코드가 전부 만듦 — 행사 예산표). 사용자판(u_)은 저장소가 user로 둔다
     kind: Literal["ai", "code"] = "ai"
-    # GenerationRecord의 나머지 필드(provider_id, model, temperature, thinking, rewrite_rounds, rejected_rewrite,
-    # masked_counts, review, review_failed, bundle_id, bundle_sha256, elapsed_s, queue_wait_s, llm_s)
+    # GenerationRecord의 나머지 필드(provider_id, model, temperature, rewrite_rounds, rejected_rewrite,
+    # review, review_failed, bundle_id, bundle_sha256, elapsed_s, queue_wait_s, llm_s)
     info: dict[str, Any] = Field(default_factory=dict)
     # ---- 7단계 P-10(질문 7-1) ----
     # False = main을 만들지 않은 생성(결과보고 part='summary' 다시 만들기, 상세를 끈 프로필). markdown은 비워 둔다
@@ -1038,7 +1038,6 @@ def _apply_snapshot_main(meta: DocMeta, rec: GenerationRecord, snap: GenSnapshot
     if not rec.id.startswith(USER_PREFIX):
         meta.provider_id = rec.provider_id
         meta.model = rec.model
-        meta.masked_counts = dict(rec.masked_counts)
         meta.created_at = rec.created_at
 
 

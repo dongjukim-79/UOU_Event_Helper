@@ -1,12 +1,13 @@
 """기능 요청 글 검사 공용 조각(docs/stage7-design.md 5-3, S8·S11·S12·S14).
 
-보내기 전 검사(동료 PC)·분석 가림 보강·AI 요약 재검사·이슈 초안/관리자 답 게이트가 같은 정규식을 쓴다 — 한쪽은 막고
+보내기 전 검사(동료 PC)·AI 요약 재검사·이슈 초안/관리자 답 게이트가 같은 정규식을 쓴다 — 한쪽은 막고
 다른 쪽은 놓치는 일이 없게 한 곳에 둔다. 전화·메일·주민번호·카드·차량번호 형태는 `app.privacy.patterns`를 그대로 쓴다.
 
 - 학번꼴: 8자리 `19|20` 시작 숫자. **유효한 YYYYMMDD 날짜는 뺀다**(오류 신고에 날짜·파일 이름이 흔하다, 5-3).
 - 회차꼴: `제N회 …(세미나|공유회|…)` — 실제 행사명일 가능성.
 - 경칭 꼴: '한글 2~4자 + 님·선생님·학생·교수…'. 이름 부분만 '○○○'로 바꿀 수 있게 위치를 돌려준다.
-- 가림 기호 꼴: `[이름1]`·`[전화1]`·`[학번]`·`[행사명]`·`[이름?]` 등 — AI 요약·이슈에 남으면 안 된다.
+- 가림 기호 꼴: `[이름1]`·`[전화1]`·`[학번]`·`[행사명]`·`[이름?]` 등 — 이슈에 남으면 안 된다(옛 분석 결과·사람이 쓴 글).
+  AI 요청 가림은 2026-11-20 D4로 없앴지만 이슈 게이트(AI와 무관)는 이 꼴을 계속 막는다.
 - 원문 조각 대조: 공백을 뺀 연속 20자 이상 일치(이슈 게이트·관리자 답 게이트가 같은 함수).
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.llm.masking import name_pattern
+from app.privacy.name_match import name_pattern
 from app.pipeline.names import NOT_NAMES, TITLES
 from app.privacy.patterns import PATTERNS
 
@@ -200,7 +201,7 @@ def shape_spans(text: str) -> list[tuple[str, int, int]]:
 
 
 def dict_spans(text: str, words: Iterable[str]) -> list[tuple[int, int]]:
-    """이름 사전 일치(가림과 같은 규칙 — 한글 이름은 글자 사이 공백 하나까지 같은 이름)."""
+    """이름 사전 일치(명단 지우기와 같은 규칙 — 한글 이름은 글자 사이 공백 하나까지 같은 이름)."""
     rx = name_pattern(words)
     if rx is None or not text:
         return []

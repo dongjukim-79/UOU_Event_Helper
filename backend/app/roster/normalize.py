@@ -1,6 +1,6 @@
 """명단 값 정규화(docs/stage3-design.md 2-4 '정규화').
 
-형태 판정은 가림과 같은 정규식(app.privacy.patterns)을 쓴다. 정규화하지 못한 값은 원형을 남기고
+형태 판정은 검사와 같은 정규식(app.privacy.patterns)을 쓴다. 정규화하지 못한 값은 원형을 남기고
 검사(6-1 '명단 형식')가 알린다 — 단, 차량번호 칸에 숫자가 없는 말('없음', '차 없어요')은 빈 값이다.
 """
 from __future__ import annotations

@@ -24,7 +24,6 @@ export const ATTENDEE_FIELD_LABELS: Record<string, string> = {
   plate_text: '명패 문안',
   consent: '동의',
   guest_no: '시나리오 연결',
-  send_affiliation: '소속도 보냄',
   note: '비고',
 }
 

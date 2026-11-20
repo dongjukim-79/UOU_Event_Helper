@@ -1,6 +1,6 @@
 // 안내 문안 화면 /events/:id/notice (stage3-design 7-3 7, 3-5) — 화면 갈래 B.
-// ① 대상군·안내 사실 입력(2단계 문서 입력 PUT …/docs/notice/inputs) ② 문안 만들기·고치기(2단계 문서 API, module 'notice' —
-//    학외 공급자면 mask-check 확인 판 MaskConfirm 재사용) ③ 대상군별 [문안 복사]·[번호 복사]·[주소 복사]·[받는 사람별 CSV]
+// ① 대상군·안내 사실 입력(2단계 문서 입력 PUT …/docs/notice/inputs) ② 문안 만들기·고치기(2단계 문서 API, module 'notice')
+//    ③ 대상군별 [문안 복사]·[번호 복사]·[주소 복사]·[받는 사람별 CSV]
 // ④ 골라 보내기(명단 화면이 router state로 넘긴 id, 또는 여기서 고름 + 거르개) ⑤ 내보내기 기록. 야간 표시.
 // 연락처는 복사할 때만 서버에서 받아 바로 클립보드로 넣는다 — 화면에 늘어놓지 않고, 주소(URL)·저장소에 남기지 않는다.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -11,15 +11,12 @@ import {
   ATTENDEE_CATEGORIES,
   downloadFile,
   errorMessage,
-  isMaskCheckError,
-  maskViewFromError,
   noticeFileUrl,
   type AttendeeCategory,
   type AudienceStatus,
   type DocView,
   type Finding,
   type JobView,
-  type MaskCheckView,
   type NoticeAudience,
   type NoticeChannel,
   type NoticeExportRequest,
@@ -34,7 +31,6 @@ import { Badge, InfoBox } from '../../components'
 import { ChangeBand } from '../../components/ChangeBand'
 import MarkdownView from '../../components/MarkdownView'
 import { useJob } from '../../hooks/useJob'
-import MaskConfirm from '../doc/MaskConfirm'
 import {
   CautionBox,
   CopyButton,
@@ -327,8 +323,6 @@ function DraftCard({ eventId, doc, onDoc, onRefresh }: { eventId: string; doc: D
   const [draft, setDraft] = useState(doc.markdown)
   const [draftSha, setDraftSha] = useState(doc.sha256)
   const [replaceCurrent, setReplaceCurrent] = useState(false)
-  const [mask, setMask] = useState<MaskCheckView | null>(null)
-  const [lastMask, setLastMask] = useState<MaskCheckView | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -366,32 +360,14 @@ function DraftCard({ eventId, doc, onDoc, onRefresh }: { eventId: string; doc: D
     },
   })
 
-  const generate = async (confirmed: boolean) => {
+  const generate = async () => {
     setBusy(true)
     setErr(null)
     setMsg(null)
     try {
-      if (!confirmed) {
-        const mc = await api.maskCheck(eventId, MODULE, {})
-        setLastMask(mc)
-        if (mc.external) {
-          setMask(mc)
-          return
-        }
-      }
-      try {
-        const j = await api.generateDoc(eventId, MODULE, { replace_current: replaceCurrent, names_confirmed: confirmed })
-        setJobInitial(j)
-        setJobId(j.id)
-      } catch (e) {
-        if (isMaskCheckError(e)) {
-          const mc = await maskViewFromError(e, lastMask, () => api.maskCheck(eventId, MODULE, {}))
-          setLastMask(mc)
-          setMask(mc)
-          return
-        }
-        throw e
-      }
+      const j = await api.generateDoc(eventId, MODULE, { replace_current: replaceCurrent })
+      setJobInitial(j)
+      setJobId(j.id)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'job') setErr('문안 작업이 이미 진행 중입니다. 끝난 뒤 다시 누르세요.')
       else setErr(errorMessage(e))
@@ -436,21 +412,9 @@ function DraftCard({ eventId, doc, onDoc, onRefresh }: { eventId: string; doc: D
         )}
       </div>
       {doc.missing_requires.length > 0 && <InfoBox>먼저 기본정보에 넣어야 할 것: {doc.missing_requires.join(', ')}</InfoBox>}
-      {hasDoc && <ChangeBand changes={doc.changes} busy={busy || active} actions={{ regenerate: () => void generate(false) }} />}
-      {mask ? (
-        <MaskConfirm
-          eventId={eventId}
-          view={mask}
-          what="안내 문안 생성"
-          onCancel={() => setMask(null)}
-          onProceed={() => {
-            setMask(null)
-            void generate(true)
-          }}
-        />
-      ) : (
+      {hasDoc && <ChangeBand changes={doc.changes} busy={busy || active} actions={{ regenerate: () => void generate() }} />}
         <div className="row-gap wrap">
-          <button type="button" disabled={busy || active} onClick={() => void generate(false)}>
+          <button type="button" disabled={busy || active} onClick={() => void generate()}>
             {hasDoc ? '문안 다시 만들기' : '문안 만들기'}
           </button>
           {hasDoc && doc.user_edited && (
@@ -460,7 +424,6 @@ function DraftCard({ eventId, doc, onDoc, onRefresh }: { eventId: string; doc: D
             </label>
           )}
         </div>
-      )}
       <JobLine job={job} error={pollError ?? err} onCancel={() => void cancel()} cancelling={cancelling} />
       {doc.has_newer_generation && <p className="small warn-text">직접 고친 문안이 있어 새로 만든 문안은 이력에 따로 남았습니다(문서 화면 이력).</p>}
       {conflict && (

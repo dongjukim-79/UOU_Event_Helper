@@ -540,9 +540,9 @@ def test_report_and_retro_manifests():
     assert r.reads_artifacts == ["plan", "survey", "retro", "receipts"]
     assert not ({"esign", "signin_paper", "poster"} & set(r.reads_artifacts))
     assert r.reads_inputs == ["press"] and r.roster_fields == ["checked_in", "attendance", "category"]
-    assert r.external_images_allowed is False and r.scope == "event"
+    assert r.scope == "event"
     rt = registry.get("retro")
-    assert rt.screen == "retro" and rt.handles_personal_data and rt.uses_llm and rt.external_model_allowed
+    assert rt.screen == "retro" and rt.handles_personal_data and rt.uses_llm
     assert rt.reads_artifacts == ["survey", "receipts"]
     assert registry.get("press").reads_artifacts == ["plan"]          # 질문 15
 
@@ -551,8 +551,7 @@ def test_feature_modules_app_scope():
     fr, fi = registry.get("feature_request"), registry.get("feature_inbox")
     assert fr.scope == fi.scope == "app" and fr.stage == fi.stage == 7
     assert not fr.uses_llm and not fr.handles_personal_data and not fr.schedule
-    assert fi.uses_llm and fi.onprem_only and not fi.external_model_allowed and fi.handles_personal_data
-    assert not fi.external_images_allowed and not fi.schedule
+    assert fi.uses_llm and fi.handles_personal_data and not fi.schedule
     with pytest.raises(ValidationError):
         ModuleManifest(id="x", name="x", stage=7, scope="app",
                        schedule=[{"key": "x", "title": "x", "offset_days": 1}])

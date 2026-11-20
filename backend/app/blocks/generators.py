@@ -641,7 +641,7 @@ def build_blocks(ctx: BlockContext) -> BuiltBlocks:
         b["사회자"] = mc_text(sin.mc, ctx.mc_name)
         for g in sin.guests:
             b[guest_key(g.no)] = guest_text(g, ctx.guest_names.get(g.no, ""))
-            # 〔소속:n〕(질문 6): 외부 공급자에 소속을 보내지 않았을 때 AI가 쓴 소속 자리. 공급자와 상관없이 늘 만든다
+            # 〔소속:n〕(질문 6): 내빈 소속 자리. 옛 원고·AI가 쓴 표식을 채우려고 늘 만든다
             b[affiliation_key(g.no)] = affiliation_text(g)
     elif mid == "press":
         pin2 = _inputs(ctx, PressInputs)

@@ -9,7 +9,7 @@
 | POST | /api/events/{id}/docs/{module}/adopt/{gen_id} | 생성본 채택(고친 현재본은 사용자판으로 보존) |
 | POST | /api/events/{id}/docs/{module}/dismiss/{gen_id} | 새 초안 버리기(has_newer_generation 끔) |
 | GET | /api/events/{id}/docs/{module}/files/{name}?inline=1 | 내보낸 파일(경로 탈출 차단). inline=1이면 PDF만 화면 안 미리보기(inline) |
-| GET / PUT | /api/events/{id}/private/names | 내빈·사회자 이름, 행사별 가림 사전 |
+| GET / PUT | /api/events/{id}/private/names | 내빈·사회자 이름, 행사별 이름 사전 |
 
 part는 'main'(document.md, 기본) 또는 'approval_body'(계획서의 내부결재 기안 본문).
 이 라우터는 main.py에 등록하지 않았다 — 통합 단계가 SPA 라우트보다 먼저 등록한다.

@@ -23,9 +23,9 @@ from pipeline_support import INPUTS, NAMES, TODAY, ScriptedProvider
 
 TOKEN = "test-token-0123456789"
 BASE = "http://127.0.0.1:8765"
-ONPREM = ProviderConfig(id="dgx", name="가상 DGX", kind="openai_compat", base_url="http://10.0.0.5:8000/v1",
+COMPAT = ProviderConfig(id="dgx", name="가상 COMPAT", kind="openai_compat", base_url="http://10.0.0.5:8000/v1",
                         model="m", concurrency=2)
-EXTERNAL = ProviderConfig(id="claude", name="가상 외부", kind="cli_claude")
+CLAUDE_CLI = ProviderConfig(id="claude", name="가상 클라우드", kind="cli_claude")
 PROFILE = Profile(name="김가상", department="가상연구지원팀", phone="052-000-1234", email="kim@example.com")
 
 
@@ -73,7 +73,7 @@ class Env:
         return self.app.state.jobs
 
     def settings(self, **kw) -> Settings:
-        base = dict(events_root=str(self.root), providers=[ONPREM, EXTERNAL], default_provider="dgx",
+        base = dict(events_root=str(self.root), providers=[COMPAT, CLAUDE_CLI], default_provider="dgx",
                     profile=PROFILE)
         base.update(kw)
         s = Settings(**base)

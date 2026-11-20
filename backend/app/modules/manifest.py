@@ -46,7 +46,6 @@ class ModuleManifest(BaseModel):
     requires: list[str] = Field(default_factory=list)          # event 필드 경로 — 없으면 생성 불가
     uses: list[str] = Field(default_factory=list)              # event 필드 경로 — 바뀌면 '기본정보 바뀜'
     reads_artifacts: list[str] = Field(default_factory=list)   # 다른 모듈 id — 있으면 씀
-    external_model_allowed: bool = True
     handles_personal_data: bool = False
     uses_llm: bool = False
     schedule: list[ScheduleTask] = Field(default_factory=list)
@@ -71,11 +70,8 @@ class ModuleManifest(BaseModel):
     # 이 모듈이 읽는 명단 필드(Attendee 필드 이름). meta.field_hashes['@roster']에 이 필드만 모아
     # 행사별 비밀값을 섞은 해시를 적는다(2-6). 비면 명단 바뀜을 보지 않는다
     roster_fields: list[str] = Field(default_factory=list)
-    # ---- 6단계: 공급자 경계 (docs/stage6-design.md 1-4·2-6, 질문 24). 모두 기본값 ----
-    # 이미지 부분(llm.base.ImagePart)이 든 요청을 외부 공급자로 보내도 되는가. False면 라우터가 작업 시작 전 거부(S9)
-    external_images_allowed: bool = False
-    # 글 요청도 온프레미스 공급자만(receipts — 영수증 글의 대표자·주소는 가림이 못 찾는다, S9)
-    onprem_only: bool = False
+    # 6단계 공급자 경계(external_model_allowed·external_images_allowed·onprem_only)는 2026-11-20 대표 결정 D3로
+    # 없앴다 — 학내/학외 구분이 없고 모든 공급자가 글·이미지를 받는다. 옛 칸이 와도 pydantic이 무시한다.
     # ---- 7단계 (docs/stage7-design.md 6-1, 기본값) ----
     scope: ModuleScope = "event"
 
@@ -83,8 +79,6 @@ class ModuleManifest(BaseModel):
     def _defaults_3(self) -> "ModuleManifest":
         if self.screen is None and self.doc_kind is not None:
             self.screen = "doc"
-        if self.onprem_only and self.external_model_allowed and self.external_images_allowed:
-            raise ValueError("onprem_only 모듈은 외부 이미지 전송을 허용할 수 없습니다")
         if self.scope == "app" and self.schedule:
             raise ValueError("앱 전역(scope='app') 모듈에는 행사 일정 업무를 둘 수 없습니다")
         unknown = [f for f in self.roster_fields if f not in Attendee.model_fields]

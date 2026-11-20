@@ -11,7 +11,7 @@ from app import settings as settings_mod
 from app.api.deps import ApiError, config_dir, load_settings
 from app.contracts import ModuleView, Settings, SettingsView
 from app.llm import router as llm_router
-from app.llm.base import ProviderError, ProviderStatus
+from app.llm.base import ProviderConfig, ProviderError, ProviderStatus
 from app.modules.registry import all_modules, enabled_flags, is_preview
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -64,7 +64,7 @@ def _validate(s: Settings) -> Settings:
         raise ApiError(422, "invalid", "공급자 id가 겹칩니다. 공급자마다 다른 id를 쓰세요.")
     for p in s.providers:
         if p.kind == "openai_compat" and not p.base_url:
-            raise ApiError(422, "invalid", f"온프레미스 공급자 '{p.id}'에 서버 주소(base_url)가 없습니다.")
+            raise ApiError(422, "invalid", f"OpenAI 호환 공급자 '{p.id}'에 API 주소(base_url)가 없습니다.")
     known = set(ids)
     if s.default_provider is not None and s.default_provider not in known:
         raise ApiError(422, "invalid", f"전역 기본 공급자 '{s.default_provider}'가 공급자 목록에 없습니다.")
@@ -150,8 +150,22 @@ def delete_secret(name: str) -> Response:
     return Response(status_code=204)
 
 
+@router.post("/providers/check", response_model=ProviderStatus)
+async def check_unsaved_provider(body: ProviderConfig) -> ProviderStatus:
+    """저장하지 않은 공급자 설정을 점검한다(처음 실행 화면·공급자 추가 중, D7).
+
+    CLI는 설치·판 번호·로그인(짧은 실제 호출)을, API는 키·주소를 본다. 키는 같은 id로 저장된 것이 있으면 쓴다.
+    """
+    try:
+        secret = secret_store.get_secret(secret_store.provider_key(body.id))
+    except (secret_store.SecretStoreError, ValueError):
+        secret = None
+    return await llm_router.check_provider(body, secret)
+
+
 @router.post("/providers/{provider_id}/check", response_model=ProviderStatus)
 async def check_provider(request: Request, provider_id: str) -> ProviderStatus:
+    """저장된 공급자의 [연결 시험](D7). 응답 모양은 ProviderStatus(ok·detail·installed·version·logged_in·guide·alternatives)."""
     s = load_settings(request)
     config = next((p for p in s.providers if p.id == provider_id), None)
     if config is None:
@@ -176,7 +190,7 @@ def list_modules(request: Request) -> list[ModuleView]:
                 provider_id = None
         out.append(ModuleView(
             id=m.id, name=m.name, stage=m.stage, description=m.description,
-            implemented=m.implemented, external_model_allowed=m.external_model_allowed,
+            implemented=m.implemented,
             handles_personal_data=m.handles_personal_data, uses_llm=m.uses_llm,
             provider_id=provider_id, doc_kind=m.doc_kind, screen=m.screen,
             scope=m.scope, preview=is_preview(m), env_flag=m.id in enabled_flags(),

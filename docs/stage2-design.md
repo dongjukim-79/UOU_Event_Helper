@@ -4,6 +4,8 @@
 
 근거 표기: `파일:줄`은 이 저장소 코드, `3-1-26 제13조`처럼 쓴 것은 울산대학교 규정 조문이다. "실측"은 2026-11-16에 이 앱의 공급자 계층(`app.llm.router.generate`)으로 본인 DGX의 Qwen3.8-Flash-Next를 약 260회 호출하고, kordoc으로 HWPX·PDF를 직접 만들어 본 결과다. 시험한 행사는 지어낸 예시 2건이다. 조사 원본과 실험 파일은 `_local/`에만 있고 저장소에는 넣지 않는다(decisions.md 4장). 확인하지 못한 내용에는 **(추정)**을 붙였다.
 
+> **개정(2026-11-20, 대표 지시 — `decisions.md` 5장 'LLM 공급자 개편')**: 기본 공급자는 구독 CLI '클로드'(`cli_claude`)이고, 학내/학외 구분·가림·이름 후보 확인(`mask-check`, 422 `mask_check`, `names_confirmed`)·정밀 모드(`precise`·`precise_provider`·`thinking`·`supports_thinking`)를 없앴다. 이 문서의 2-3·3장·7장·8장·10장의 해당 서술은 그에 맞게 고쳤다. DGX(Qwen3.8-Flash-Next) 실측 수치는 2026-11-16 **당시 기록**으로 남긴다(지금 기본 공급자의 값이 아니다).
+
 ## 1. 범위와 완료 조건
 
 ### 1-1. 2단계가 끝나면 되는 것
@@ -24,8 +26,8 @@
 | 2 | 동료 1명 이상이 자기 PC(윈도우 우선)와 자기 공급자(CLI 또는 API 키)로 같은 흐름을 끝까지 마친다 | 동료 확인 |
 | 3 | 내보낸 HWPX가 한글(맥 12.x, 윈도우)에서 열리고, 쪽 나눔·표·번호가 깨지지 않는다 | 사람이 직접 열어 확인 |
 | 4 | 문서 6종 모두 사용자 수정 뒤 대조 결과에 '오류'가 0이다 | 화면 |
-| 5 | 문서 하나의 생성(검토·재작성 포함)이 thinking 끔 기준 시나리오 2분, 나머지 1분 안에 끝난다. 앱 안 대기 시간은 빼고 잰다 | 작업 기록의 `llm_s`(AI 호출 시간 합, 서버 쪽 대기 포함). 앱 안 대기는 `queue_wait_s`로 따로 기록(7-4) |
-| 6 | 1단계 시험과 2단계 시험이 모두 통과하고, DGX 수동 실측 기록을 남긴다 | `pytest`, 8장 |
+| 5 | 문서 하나의 생성(검토·재작성 포함)이 시나리오 2분, 나머지 1분 안에 끝난다. 앱 안 대기 시간은 빼고 잰다 | 작업 기록의 `llm_s`(AI 호출 시간 합, 서버 쪽 대기 포함). 앱 안 대기는 `queue_wait_s`로 따로 기록(7-4) |
+| 6 | 1단계 시험과 2단계 시험이 모두 통과하고, 실제 공급자(기본 클로드 CLI) 수동 실측 기록을 남긴다(당시 기록은 DGX) | `pytest`, 8장 |
 
 ### 1-3. 1단계와 달라지는 계약
 
@@ -38,8 +40,8 @@
 | `FindingKind` | 10종 (`contracts.py:146-149`) | 6장의 새 종류 추가 | Literal 확장만 한다 |
 | `CheckOptions` | 필수 사실, 서식 검사 켬·끔, '끝.' 요구 | 문서 종류별 서식 프로필 | 기본값은 1단계 동작과 같다 |
 | `ModuleManifest` | 선언 필드 | `doc_kind`, `review_rewrite`, `reads_inputs`, `check`, `sub_checks`, 단계별 온도, `max_tokens` 등 추가 | 기본값 |
-| `Settings` | — | `default_bundle`, `exporter`, `precise_provider` 추가 | 화면이 `...draft`로 보내므로 PUT 때 사라지지 않음 (`SettingsPage.tsx:92-97`) |
-| `GenRequest`(`llm/base.py:69-75`) | 시간 제한·thinking은 공급자 단위(`ProviderConfig`, `base.py:44-54`) | 요청 단위 `timeout_s`·`thinking` 덮어쓰기 추가(7-1) | 기본값 None = 공급자 설정 그대로 |
+| `Settings` | — | `default_bundle`, `exporter` 추가(`precise_provider`는 2026-11-20에 없앰) | 화면이 `...draft`로 보내므로 PUT 때 사라지지 않음 (`SettingsPage.tsx:92-97`) |
+| `GenRequest`(`llm/base.py:69-75`) | 시간 제한·thinking은 공급자 단위(`ProviderConfig`, `base.py:44-54`) | 요청 단위 `timeout_s` 덮어쓰기 추가(7-1, `thinking`은 2026-11-20에 없앰) | 기본값 None = 공급자 설정 그대로 |
 | `event.json` | `schema_version` 1 | 2: `BudgetItem.category`·`basis`, `ProgramItem.section`·`note`·`affiliation`·`topic` 추가 | 옛 파일은 읽힌다. 새 앱이 저장한 파일을 옛 앱은 오류 표시 없이 **목록에서 뺀다**(`events/store.py:87-88`의 ValueError를 `_scan`이 잡고 `continue`, `:139-142`). 그래서 2단계 배포 전에 1단계 패치로 "앱 업데이트 필요" 표시를 먼저 내보낸다(7-1, 10장 질문 9). **v1 파일이 v2로 다시 쓰이는 경로는 저장만이 아니다**: 목록 조회 중 복사된 폴더에 새 id를 주는 `_reidentify`(`events/store.py`)도 현재 버전으로 쓴다. 그래서 2단계 앱이 목록을 한 번만 열어도 복사본 폴더는 v2가 될 수 있다 |
 | 행사 목록 응답(`GET /api/events`) | 배열 `EventSummary[]` | `{events: EventSummary[], skipped: SkippedFolder[]}`(A0) | **하위 호환 없음.** 백엔드·프런트를 함께 배포한다. 서버만 새로 올라간 상태에서 이미 열려 있던 옛 화면 탭은 목록에서 오류가 나므로, 업데이트 뒤 브라우저를 새로고침한다(배포 안내에 적는다) |
 | 행사를 id로 열기(`GET`·`PUT /api/events/{id}`) | 더 새 스키마 행사도 404 `not_found` | 409 `needs_update`("앱 업데이트 필요 — …", A0). 파일은 바꾸지 않는다 | 화면은 오류 문구를 그대로 보여 준다. 기본정보 화면은 `revision_conflict`일 때만 충돌 안내를 띄운다 |
@@ -80,7 +82,7 @@ ReportAI(github.com/DaeUng79/ReportAI, Copyright (c) 2026 DAX Lab, MIT License)�
 | ReportAI 기법 | 이 앱에서 | ReportAI와 다른 점 |
 |---|---|---|
 | 역할·단계별 지침 파일 분리 | `prompts/<문서종류>/{writer,review,revise}.md` + `prompts/common/{facts,style,markdown}.md` | 사용자 전문 수정 불가(결정 19) |
-| `{{이름}}` 자리표시자 치환 | 같은 문법. 값은 가림 단계를 거친 뒤의 값 | **빠진 자리표시자는 조용히 비우지 않고 오류로 멈춘다**(ReportAI는 빈 문자열로 치환, `report_agents.py:22-34`) |
+| `{{이름}}` 자리표시자 치환 | 같은 문법 | **빠진 자리표시자는 조용히 비우지 않고 오류로 멈춘다**(ReportAI는 빈 문자열로 치환, `report_agents.py:22-34`) |
 | 출력 골격 강제 | 문서 종류별 골격을 "이 절 순서와 제목을 그대로 쓴다"로 넣는다. 묶음은 **절 제목·순서만** 바꿀 수 있다(4-1, 10장 질문 5: 결정 19의 예외) | — |
 | 사실성 규칙 | 입력에 없는 수치·기관명·이름은 쓰지 말고 `[확인 필요]`로 쓴다. 코드가 그 개수를 센다 | — |
 | 검토 결과를 JSON 한 줄로 | `{approved, score, feedback[{severity, target, comment}], summary}`. `feedback` 항목은 화면 계약 `ReviewNote`와 같은 모양이다. 구조화 출력(`json_schema`)으로 받는다 | AI 검토 범위는 논리·문체뿐(결정 17) |
@@ -137,9 +139,7 @@ AI는 문서 전체를 Markdown으로 쓴다(결정 15). 다만 **숫자와 개�
   ```
   "표 다시 채우기"(2-7)와 "블록이 사용자 수정으로 사라졌는지" 판정은 이 주석으로 한다. `sha`는 끼운 내용의 해시라, 블록 안을 사용자가 고쳤는지도 안다. 미리보기와 내보내기 때는 주석을 벗긴다. kordoc이 HTML 주석을 어떻게 처리하는지는 F 첫 작업에서 확인한다 **(추정: 벗긴 뒤 넘기므로 영향 없음)**. 줄 단위 이름 칸(`〔내빈:n〕`·`〔사회자〕`·`〔연락처〕`)도 같은 방식의 한 줄 주석으로 감싼다.
 - 근거: 실측(`probe_dgx/step4.log`, 24회·항목 156개)에서 AI가 예산표 숫자는 모두 맞혔지만 행사 정보에 없는 예산 분류('인건비' 등)를 지어냈다. 분 단위 진행표(`probe_dgx/step5.log`)는 골격 없이 3회 모두 1팀(H팀)의 시각을 틀렸고(7/8, 정답 15:26을 13:00으로), 골격을 주면 8/8이었다. 시나리오는 가장 느린 문서이기도 했다(출력 2,000~3,000토큰). 표를 코드가 만들면 시각·분류를 지어낼 여지가 없고 출력 토큰도 준다.
-- 개인정보: **고정 블록 칸의 이름(`〔연락처〕`, 사회자·내빈)은 AI에게 보내지 않는다.** AI에게는 내빈의 소속·직위·순서만 보내고 이름 자리는 `〔내빈:n〕` 표식으로 받는다. 그러나 **자유 입력란(묶음 추가 지침·골격, `extra_instruction`, `inputs.json`의 요청 문구 등)에 적힌 이름은 가림 사전에 있을 때만 가려진다.** 지금 가림 사전은 `profile.name`과 호출자가 넘긴 이름뿐이고(`llm/router.py:81`), 전화·이메일은 형태로 가린다. 2단계에는 참석자 명단(3단계)이 없어 decisions.md 5장의 "명단에서 정확히 찾아 가림"도 작동하지 않는다. 그래서:
-  - 생성 서비스는 `program.owner`, `organizer.co_hosts`, `ScenarioInputs`의 내빈·사회자 이름, 행사별 가림 사전(사용자가 이름을 추가하는 칸)을 `router.generate`의 `names`에 넘긴다.
-  - 외부 공급자로 보낼 때는 추가 지침·골격·`extra_instruction`·inputs의 자유 문자열에서 '한글 2~4자 + 직위(교수·팀장·처장 등)' 꼴 후보를 찾아 생성 전에 화면에서 확인받는다(가림 사전에 넣기 / 그대로 보내기). 온프레미스 공급자는 지금처럼 가리지 않는다(`router.py:80`).
+- 이름 칸: **고정 블록 칸의 이름(`〔연락처〕`, 사회자·내빈)은 코드가 표식으로 끼운다.** AI에게는 내빈의 소속·직위·순서를 보내고 이름 자리는 `〔내빈:n〕` 표식으로 받는다. 목적은 품질이다(이름·연락처를 AI가 옮겨 쓰다 틀리지 않게). 2026-11-20 개정(대표 지시): AI 입력의 가림·이름 후보 확인은 없앴다. 자유 입력란에 적힌 이름도 그대로 보내며, 공급자 종류에 따라 다르게 다루지 않는다.
 
 이 방식이 결정 15("AI가 문서 전체를 쓴다")와 충돌하는지는 10장 질문 1이다. 문서별로 코드가 만드는 부분과 AI가 쓰는 부분은 질문 1의 표에 모았다.
 
@@ -227,19 +227,16 @@ AI는 문서 전체를 Markdown으로 쓴다(결정 15). 다만 **숫자와 개�
 
 공통 권장 모델 설정(실측 근거):
 
-- **thinking 끔**이 기본이다.
-  - thinking 켬: 지어낸 표현이 0건으로 조금 나았다. 대신 소요 시간이 5~20배였다(중앙값 78~209초). 300초 시간 초과가 32건 중 6건 났다. 보도자료는 일정을 나열하는 행정문 투로 굳었다.
-  - 켬은 짧은 문서의 '정밀 모드' 선택지로만 둔다. 정밀 모드는 같은 공급자에 요청 단위 덮어쓰기(`GenRequest.thinking=True`, `timeout_s` 600, `max_tokens` 16000)로 보낸다. 다른 공급자로 보내려면 `Settings.precise_provider`를 지정한다. 시나리오는 막는다.
-  - 별도 공급자 id를 만들면 `ProviderQueue`가 공급자 id별로 세마포어를 따로 만들어(`queue.py:16-24`) PC당 DGX 동시 수가 2를 넘는다. 그래서 세마포어 키를 공급자 id가 아니라 "같은 `base_url`+`model`"로 묶는다(7-4).
+- 정밀 모드는 없다(2026-11-20, 대표 지시). 모든 문서는 공급자의 기본 설정과 제한 시간(CLI 300초·API 180초)으로 만든다. 당시 기록(2026-11-16, DGX): thinking 켬은 지어낸 표현이 0건으로 조금 나았지만 소요 시간이 5~20배였다(중앙값 78~209초, 300초 시간 초과 32건 중 6건).
 - **골격 강제**가 기본이다. 실측에서 골격만으로 사라진 문제는 다음과 같다.
   - 공문 인사말 "귀 팀의 무궁한 발전": 골격 없을 때 4/4건 → 골격을 강제하면 0건
   - '끝.'을 별도 줄에 쓰기: 골격 없을 때 12건 → 0건
   - 시나리오 행사일 누락('오류'): 4건 → 0건
 - 온도 0.3과 0.7은 코드 검사 결과에 차이가 없었다(오류 2·주의 19 대 오류 2·주의 21). 그래서 문체 기준으로 정한다.
-- 동시 실행은 DGX 공급자 `concurrency` 2(현재 예시 설정)를 유지한다. 스트림당 속도는 30~67 tok/s(중앙값 44.9)였다. `step1`·`step4`·`step5`의 89건을 출력 토큰 ÷ 종단 간 소요(서버 대기 포함)로 계산한 값이다.
-- 시간 제한: 지금 DGX 공급자 설정은 `timeout_s` 300이다(`review_tech/exp_schema.py` 출력). 문서별 시간 제한은 `ModuleManifest.timeout_s`로 선언하고 `GenRequest.timeout_s`로 넘긴다(7-1). DGX는 5스트림을 넘는 요청을 거절하지 않고 서버에서 줄을 세우므로(`review_tech/exp_over5.py`: 동시 7건 → `/health` live connections 7·waiting 2, 모두 완료), 서버 대기 시간도 읽기 시간 제한에 들어간다. 시간 제한은 서버 대기를 감안해 잡는다.
+- 동시 실행은 공급자별 `concurrency` 설정값(클로드 CLI 기본 1)을 따른다. 당시 기록(DGX `concurrency` 2): 스트림당 속도는 30~67 tok/s(중앙값 44.9)였다. `step1`·`step4`·`step5`의 89건을 출력 토큰 ÷ 종단 간 소요(서버 대기 포함)로 계산한 값이다.
+- 시간 제한: 공급자 기본 제한은 CLI 300초·API 180초다(2026-11-20). 문서별 시간 제한은 `ModuleManifest.timeout_s`로 선언하고 `GenRequest.timeout_s`로 넘긴다(7-1). 당시 기록: DGX는 5스트림을 넘는 요청을 거절하지 않고 서버에서 줄을 세우므로(`review_tech/exp_over5.py`: 동시 7건 → `/health` live connections 7·waiting 2, 모두 완료), 서버 대기 시간도 읽기 시간 제한에 들어간다. 시간 제한은 서버 대기를 감안해 잡는다.
 
-예상 소요는 thinking 끔·2스트림 동시 실측값이다. 고정 블록 도입으로 출력이 줄어드는 효과는 **(추정)**이다.
+예상 소요는 당시 DGX thinking 끔·2스트림 동시 실측값이다. 고정 블록 도입으로 출력이 줄어드는 효과는 **(추정)**이다.
 
 ### 3-1. 계획서(안) — `plan`
 
@@ -411,7 +408,7 @@ AI는 문서 전체를 Markdown으로 쓴다(결정 15). 다만 **숫자와 개�
 | AI가 쓰는 것 | 대본 전체(멘트·지문). 내빈 소개 순서는 입력의 그룹·순위를 따르게 하고, 입력에 없는 내빈은 만들지 않는다(`[확인 필요]`) |
 | 검사 | 공통. 서식 프로필은 `scenario`: 24시각제는 진행표 표 안에서만 보고 대본 구어체('오후 2시')는 보지 않는다. '끝.' 요구 없음. 추가 검사: 대본 순서가 진행표 순서와 같은지, 오전·오후 표현이 행사 시간대와 맞는지(실측에서 오후 행사인데 "오전 발표를 마쳤습니다"가 6건 나왔고 기존 검사는 못 잡았다), 한글 아닌 문자 섞임(재작성 결과에 한자 1건) |
 | 검토·재작성 | 없음(결정 17). 코드 검사만 |
-| 모델 설정 | 온도 0.5, `max_tokens` 6000, `timeout_s` 300(`ModuleManifest.timeout_s`로 선언, 지금 DGX 공급자 설정값과 같음) |
+| 모델 설정 | 온도 0.5, `max_tokens` 6000, `timeout_s` 300(`ModuleManifest.timeout_s`로 선언, CLI 기본 제한과 같음) |
 | 예상 소요 | 진행표까지 AI가 쓸 때 중앙값 43.4초(최대 78.9초, 최대 2,464토큰). 분 단위 긴 진행표는 39~64초. 진행표를 코드로 만들면 줄어든다 **(추정)** |
 | 운영 메모 | 리허설 뒤 수정본이 늦게 돌면 쓰이지 못했다는 기록이 있다. 내보낸 시나리오에는 판 번호와 저장 시각을 머리에 넣는다 |
 
@@ -780,7 +777,6 @@ class GenerateRequest(BaseModel):
     extra_instruction: str = ""         # 이번 요청에만 덧붙임(결정 19)
     rewrite_rounds: int | None = None   # None이면 모듈·공급자 설정(기본 1)
     replace_current: bool = False
-    precise: bool = False               # thinking 켬 '정밀 모드'(시나리오 불가)
 
 class JobView(BaseModel):
     id: str
@@ -789,7 +785,7 @@ class JobView(BaseModel):
     state: JobState                     # blocked = 선행 작업 대기. 선행 실패는 failed + error "선행 실패"
     step: str = ""                      # "검토 후 다시 쓰는 중 1/1"
     queue_position: int | None = None   # 앱 안 대기 순번(작업이 슬롯을 받기 전까지만)
-    server_waiting: int | None = None   # DGX /health live.waiting(서버 대기 n건), 지원 공급자만
+    server_waiting: int | None = None   # openai_compat 서버 /health live.waiting(서버 대기 n건), 지원 공급자만
     depends_on: list[str] = Field(default_factory=list)   # 선행 작업 id
     provider_id: str | None = None
     started_at: datetime | None = None
@@ -811,10 +807,8 @@ class GenerationRecord(BaseModel):
     provider_id: str | None = None
     model: str | None = None
     temperature: float | None = None
-    thinking: bool = False
     rewrite_rounds: int = 0
     rejected_rewrite: bool = False      # 재작성본이 더 나빠 버렸는지
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     review: list[ReviewNote] = Field(default_factory=list)
     review_failed: bool = False
     bundle_id: str | None = None
@@ -891,8 +885,8 @@ class CheckProfile(BaseModel):
 
 | 모델 | 추가 |
 |---|---|
-| `Settings` | `default_bundle: str = "example-default"`, `exporter: ExporterSettings`(`node_path`, `font_dirs[]`, `chromium_ok` 점검 결과는 저장하지 않음), `precise_provider: str \| None = None`(정밀 모드를 다른 공급자로 보낼 때) |
-| `GenRequest`(`llm/base.py`) | `timeout_s: float \| None = None`, `thinking: bool \| None = None`. None이면 `ProviderConfig` 값. 공급자 구현은 덮어쓰기로 반영한다(HTTP는 httpx `Timeout`, CLI는 `wait_for`). **`thinking`은 `openai_compat`만 반영한다**(`chat_template_kwargs.enable_thinking`). CLI·API 공급자는 형식이 제각각이라 무시하므로 `ProviderConfig.supports_thinking`(읽기 전용 속성, `openai_compat`만 True)을 둔다. H·J는 이 값이 False인 공급자로 정밀 모드를 요청하면 422로 막고 화면에서 안내한다. `GenerationRecord.thinking`에는 실제 반영된 값(`req.thinking and supports_thinking`)만 적는다 |
+| `Settings` | `default_bundle: str = "example-default"`, `exporter: ExporterSettings`(`node_path`, `font_dirs[]`, `chromium_ok` 점검 결과는 저장하지 않음) |
+| `GenRequest`(`llm/base.py`) | `timeout_s: float \| None = None`. None이면 `ProviderConfig` 값(비우면 CLI 300초·API 180초). 공급자 구현은 덮어쓰기로 반영한다(HTTP는 httpx `Timeout`, CLI는 `wait_for`). `thinking`·`supports_thinking`은 2026-11-20에 없앴다 |
 | `ProviderConfig.options` 키 | `"rewrite_rounds"`(재작성 상한, 결정 17의 모델별 설정값) |
 | `ProviderQueue`(`llm/queue.py`) | 세마포어 키를 공급자 id가 아니라 `(base_url, model)`로(같은 서버를 가리키는 프로필이 동시 수를 나눠 씀). FIFO 번호표 |
 | `ProgramItem` (`event.json`, SCHEMA_VERSION 2, `events/schema.py:38-42`) | `section: str = ""`(1부/2부·휴식 구획), `note: str = ""`(비고·큐: 준비물·음향·화면), `affiliation: str = ""`·`topic: str = ""`(발표 행의 소속·주제). 지금은 `start`·`end`·`title`·`owner`뿐이라 진행표의 비고·구획과 발표 세션 표를 코드가 채울 수 없다 |
@@ -900,7 +894,7 @@ class CheckProfile(BaseModel):
 | 행사 목록 응답 | `GET /api/events` → `{events: EventSummary[], skipped: [{folder, reason, needs_update}]}`(A0 구현: `needs_update`는 화면이 배너를 고르는 구분값) — 더 새 schema_version 등으로 읽지 못한 폴더. 화면에 "앱 업데이트 필요" 배너. **2단계 배포 전에 1단계 패치로 먼저 낸다**(1-3) |
 | `CheckOptions` | `profile: CheckProfile`, `required_facts`에 `'organizer'` 값 허용 |
 | `FindingKind` | "항목 기호", "예산 계산", "단가 한도", "금액 한글", "시각 순서", "오전·오후", "외국 문자", "주최·주관", "어림 인원", "상투구", "확인 필요", "고정 블록", "장소 기한" |
-| `ErrorBody.code` | `'doc_conflict'`, `'job'`, `'exporter'`. A0: `'needs_update'`(409, 더 새 스키마 행사를 id로 엶). 통합: `'too_large'`(413, 견본·zip 업로드 상한), `'official_form'`(422, 기안문 꼴 견본 → official.json으로 안내). 통합 2차: `'mask_check'`(422, `detail`에 이름 후보 — 공통 처리기는 detail을 싣지 않아 `pipeline/api.py`가 직접 응답), `'refill_refused'`(422, 경계 주석이 사라졌거나 짝이 깨짐, 기안 본문 '- 아 래 -' 줄 없음) |
+| `ErrorBody.code` | `'doc_conflict'`, `'job'`, `'exporter'`. A0: `'needs_update'`(409, 더 새 스키마 행사를 id로 엶). 통합: `'too_large'`(413, 견본·zip 업로드 상한), `'official_form'`(422, 기안문 꼴 견본 → official.json으로 안내). 통합 2차: (`'mask_check'`는 2026-11-20에 없앰), `'refill_refused'`(422, 경계 주석이 사라졌거나 짝이 깨짐, 기안 본문 '- 아 래 -' 줄 없음) |
 | 산출물 저장소 보조 필드(통합 단계에서 계약으로 올림) | `ArtifactMeta`에 `latest_generation`, `latest_part_sha: dict[str,str]`, `dismissed_generations: list[str]`, `parts: dict[str, ArtifactPartState]`(부속 산출물의 `generated_sha256`·`findings`·`checked_sha256`·`check_fingerprint`), `check_fingerprint`(대조 결과를 낸 검사 입력 — 행사 전체·문서별 입력·근거 날짜 — 의 지문. 원고 해시와 이것이 모두 같아야 저장된 findings를 다시 쓴다). `GenerationRecord.kind: Literal["ai","code","user"] = "ai"`(code = AI 없이 코드가 만든 생성본 — 행사 예산표, 내보내기 판 번호에 센다. user = 채택·덮어쓰기 때 보존한 사용자 수정본, id 머리 `u_`). 통합 2차: `ArtifactMeta.prose_hashes`(필드별 지침에 나간 부분의 해시, 2-7)·`refilled_sha256`, `ArtifactPartState.refilled_sha256`, `DocView.venue_deadline_notice: Finding | None`. `PrivateNames{guests: dict[int,str], mc, mask}`(`private/names.json`) |
 | `ModuleManifest` | `doc_kind: Literal["report","official","press","scenario","table"] \| None`, `review_rewrite: bool = False`(plan·coop_letter·press만 True), `check: CheckOptions \| None`, `temperature: float \| None`, `max_tokens: int \| None`, `timeout_s: float \| None`, `fact_dates: Callable \| None`(근거 날짜 공급 함수, 2-4. 선언 데이터와 섞지 않게 레지스트리 옆 함수 표로 둔다). 숫자 필드는 선언을 불러올 때 범위를 검사한다(`temperature`류 `ge=0`, `max_tokens`·`timeout_s` `gt=0`). 추가로 정한 것: `reads_inputs: list[str]`(다른 모듈의 `inputs.json`만 읽음 — `artifact_hashes`·작업 `depends_on` 대상이 아니다. `coop_letter.reads_inputs=['venue']`로 장소 확보의 장비 요청을 읽고, `reads_artifacts`는 `['plan']` 그대로), `review_temperature`·`rewrite_temperature: float \| None`(검토·재작성 온도. 계획서·협조 공문 0.1·0.3, 보도자료 0.1·0.35. 재작성이 None이면 초안 온도), `sub_checks: dict[str, CheckOptions]`(부속 산출물·구획별 검사. 키 `'approval_body'` = 계획서의 내부결재 기안 본문(official, 행사명·일시·예산 합계), `'letter'` = 장소 확보의 협조 공문 초안 구획(official). 없는 키는 `check`) |
 | `BudgetItem` (`event.json`, SCHEMA_VERSION 2) | `category: str = ""`(비목), `basis: str = ""`(산출근거 보충). 곱하는 수(횟수·일수)는 넣지 않는다. 금액 계산이 백엔드와 프런트 두 곳에 중복돼 있어(`schema.py:55-73`, `EventPage.tsx:73`, `EventFormPage.tsx:125`) 정의를 바꾸면 함께 흔들린다 |
@@ -913,17 +907,16 @@ class CheckProfile(BaseModel):
 | GET | `/api/events/{id}/docs/{module}` | `DocView` |
 | PUT | `/api/events/{id}/docs/{module}` | `DocSave`. 해시가 다르면 409 `doc_conflict`. 저장 뒤 검사를 다시 돌려 `DocView` 반환 |
 | PUT | `/api/events/{id}/docs/{module}/inputs` | 문서별 입력 저장 |
-| GET / PUT | `/api/events/{id}/private/names` | 내빈·사회자 이름과 행사별 가림 사전(`private/names.json`). AI 요청에는 쓰지 않고 끼우기·가림에만 쓴다 |
-| POST | `/api/events/{id}/docs/{module}/mask-check` | `MaskCheckRequest{extra_instruction, precise}` → `MaskCheckView{external, provider_id, provider_name, candidates, masked}`. 외부 공급자로 보내기 전 자유 입력란의 이름 후보 목록(2-3) |
-| POST | `/api/events/{id}/docs/{module}/generate` | `PipelineGenerateRequest`(= `GenerateRequest` + `names_confirmed: bool`) → 202 + `JobView`. requires 누락 422, 같은 문서 작업 중 409 `job`. 외부 공급자인데 확인하지 않은 이름 후보가 있으면 **422 `mask_check`**(본문에 `detail: NameCandidate[]` — 화면이 확인 판을 그린 뒤 `names_confirmed=true`로 다시 보낸다) |
-| POST | `/api/events/{id}/generate-all` | `GenerateAllRequest{modules?, extra_instruction, names_confirmed}` → `GenerateAllView{jobs, skipped}`(6종 모두 만들기, 7-4. 건너뛴 문서는 이유 문구) |
+| GET / PUT | `/api/events/{id}/private/names` | 내빈·사회자 이름과 행사별 이름 사전(`private/names.json`, 옛 파일과 맞추려고 `mask` 칸 이름은 그대로). 코드가 표식 자리에 끼우는 데 쓴다 |
+| POST | `/api/events/{id}/docs/{module}/generate` | `GenerateRequest` → 202 + `JobView`. requires 누락 422, 같은 문서 작업 중 409 `job` |
+| POST | `/api/events/{id}/generate-all` | `GenerateAllRequest{modules?, extra_instruction}` → `GenerateAllView{jobs, skipped}`(6종 모두 만들기, 7-4. 건너뛴 문서는 이유 문구) |
 | GET | `/api/events/{id}/docs/{module}/generations/{gen_id}?part=` | 생성본 원고(비교 화면) |
 | POST | `/api/events/{id}/docs/{module}/adopt/{gen_id}` | 생성본을 현재본으로 채택(현재본은 `generations/`에 사용자판으로 보존) |
 | POST | `/api/events/{id}/docs/{module}/dismiss/{gen_id}` | 새 초안 버리기(`has_newer_generation` 끔) |
 | POST | `/api/events/{id}/docs/{module}/refill` | `RefillRequest{base_sha256, confirm}` → `RefillView{saved, replaced, needs_confirm, orphaned, not_in_document, regenerated, parts_saved, cleared_fields, doc}`. 고정 블록만 다시 채우기(2-7) |
 | POST | `/api/events/{id}/docs/{module}/export` | `ExportRequest` → 202 + `JobView`(상태 `exporting`) |
 | GET | `/api/events/{id}/docs/{module}/files/{name}?inline=1` | 내보낸 파일. `resolve()` + `is_relative_to`로 경로 탈출 검사. `inline=1`이고 PDF일 때만 화면 안 미리보기(`Content-Disposition: inline`, `nosniff`, `no-cache`) |
-| POST | `/api/events/{id}/budget/suggest` | `SuggestRequest{extra_instruction, names_confirmed}` → 202 + `JobView`. 422 `mask_check`는 생성과 같다 |
+| POST | `/api/events/{id}/budget/suggest` | `SuggestRequest{extra_instruction}` → 202 + `JobView` |
 | GET | `/api/events/{id}/budget/suggest/{job_id}` | 예산 제안 결과(`BudgetSuggestion`) |
 | GET | `/api/jobs/{job_id}` | `JobView` |
 | GET | `/api/events/{id}/jobs` | 이 행사의 진행 중 작업 |
@@ -934,8 +927,7 @@ class CheckProfile(BaseModel):
 | PUT / DELETE | `/api/bundles/{id}/kinds/{module}` | 견본 올리기(.hwpx/.hwp, multipart, 20MB 상한)·삭제 → 정제 → 역할 표 갱신 |
 | GET / PUT | `/api/bundles/{id}/guide/{module}` | 추가 지침 |
 | GET / PUT / DELETE | `/api/bundles/{id}/skeleton/{module}` | 골격(절 제목·순서) 덮어쓰기. 필수 고정 블록 표식·제목이 빠지면 422 |
-| POST | `/api/bundles/{id}/try/{module}` | 예시 행사로 시험 생성·내보내기 → `JobView`. 422 `mask_check`는 생성과 같다 |
-| POST | `/api/bundles/{id}/try/{module}/mask-check` | 견본 시험 전 추가 지침·묶음 지침·골격의 이름 후보 |
+| POST | `/api/bundles/{id}/try/{module}` | 예시 행사로 시험 생성·내보내기 → `JobView` |
 | GET | `/api/bundle-trials/{job_id}` | 견본 시험 결과(`TrialView{job, module_id, markdown, exports, export_error}`) |
 | GET | `/api/bundle-trials/{job_id}/files/{name}` | 견본 시험 내보낸 파일 |
 | GET | `/api/bundles/{id}/export` | zip 내려받기 |
@@ -964,13 +956,13 @@ class CheckProfile(BaseModel):
 - 작업 관리자는 `app.state`의 메모리에 둔다. 결과물은 디스크에 쓰므로 앱을 재시작하면 작업 기록만 사라지고, 화면은 meta에서 상태를 다시 읽는다. 이벤트 루프에 묶지 않는다(`ProviderQueue`가 루프가 바뀌면 새 세마포어를 만드는 방식과 같게, `queue.py:19-23`).
 - `ProviderQueue`에 FIFO 번호표를 더해 `queue_position`을 알려 준다(Semaphore는 대기 순번을 주지 않는다).
 - **슬롯은 작업 단위로 쥔다.** 지금 `router.generate`는 호출마다 슬롯을 새로 잡으므로(`router.py:94`) 초안 → 검토 → 재작성 사이에 뒤 작업에게 밀려 다시 줄을 설 수 있다. 그러면 '검토 중'으로 보이는 작업이 실제로는 대기 중이고 `queue_position`도 의미가 없다. 그래서 작업 관리자가 슬롯을 받아 작업의 AI 단계가 모두 끝날 때까지 쥐고, `router.generate`는 이미 슬롯을 쥔 호출을 받는 경로를 둔다. `queue_position`은 슬롯을 받기 전(`queued`)에만 보인다.
-- 대기 시간 기록: `GenerationRecord`에 `queue_wait_s`(앱 안 대기)와 `llm_s`(AI 호출 시간 합)를 나눠 쓴다. 완료 조건 5는 `llm_s`로 잰다. DGX의 서버 쪽 대기는 `llm_s`에 들어가므로, DGX 공급자는 `/health`의 `live.waiting`을 읽어 화면에 "서버 대기 n건"(`JobView.server_waiting`)을 보여 준다.
+- 대기 시간 기록: `GenerationRecord`에 `queue_wait_s`(앱 안 대기)와 `llm_s`(AI 호출 시간 합)를 나눠 쓴다. 완료 조건 5는 `llm_s`로 잰다. `openai_compat` 서버 쪽 대기는 `llm_s`에 들어가므로, `/health`를 지원하는 공급자는 `/health`의 `live.waiting`을 읽어 화면에 "서버 대기 n건"(`JobView.server_waiting`)을 보여 준다.
 - 상태 전이: `[blocked →] queued → drafting → checking → [reviewing → rewriting → checking] → done | failed | cancelled`. 내보내기 작업은 `queued → exporting → done`.
 - 화면은 1초 간격 폴링으로 본다. `openai_compat`에 스트리밍이 없어(`grep stream` 결과 없음) 글이 차오르는 화면은 2단계 범위가 아니다.
 - 취소: 대기 중이면 줄에서 빼고, 실행 중이면 작업을 취소하고 부분 결과는 버린다.
   - CLI 공급자: 지금 `cli._run`은 `asyncio.TimeoutError`에서만 `proc.kill()`을 하고 `CancelledError`는 처리하지 않는다(`llm/cli.py:112-121`). 그대로면 취소할 때마다 claude·codex·gemini 자식 프로세스가 남아 구독 한도를 쓰고, 살아 있는 프로세스의 임시 폴더를 지우게 된다(`cli.py:126-132`, 윈도우에서는 정리 실패 가능). `try/except BaseException`(CancelledError 포함)에서 `proc.kill()` + `await proc.wait()`를 하도록 고친다. 1단계 코드 수정이므로 C 단위 작업에 넣는다.
   - HTTP 공급자: 연결을 끊어도 서버가 생성을 계속해 DGX 5슬롯 하나를 점유할 수 있다 **(추정: 시험하지 않음)**. K 실측에서 취소 뒤 `/health` live.connections가 줄어드는지 본다.
-- 동시 실행: PC당 DGX 공급자 `concurrency` 2를 유지한다. 세마포어 키는 `(base_url, model)`이라 정밀 모드 프로필도 같은 2개를 나눠 쓴다. DGX 5스트림은 여러 PC가 함께 쓰므로 앱 안의 줄 세우기로는 전체를 지킬 수 없다. 서버 쪽 대기에 맡긴다(실측: 동시 7건을 거절 없이 줄 세움).
+- 동시 실행: 공급자별 `concurrency` 설정값을 따른다(클로드 CLI 기본 1). 세마포어 키는 `(base_url, model)`이다. 당시 기록(DGX): DGX 5스트림은 여러 PC가 함께 쓰므로 앱 안의 줄 세우기로는 전체를 지킬 수 없다. 서버 쪽 대기에 맡긴다(실측: 동시 7건을 거절 없이 줄 세움).
 - 같은 행사·모듈에 작업이 이미 있으면 새 생성 요청은 409 `job`.
 - **구현에서 정한 것(C 단위, 통합 단계에서 반영)**
   - 취소는 "요청 → 태스크가 실제로 멈춘 뒤 확정"이다. 본문이 시작하기 전(blocked, 번호표 전 queued)이면 즉시 cancelled. 실행 중이면 상태를 그대로 두고 step "취소하는 중"을 보인 뒤, 멈추면 cancelled로 확정한다. 그 사이 같은 행사·모듈의 새 요청은 409 `job`이다. `DELETE /api/jobs/{id}`는 확정까지 최대 10초 기다린다(`JobManager.cancel_wait`).
@@ -983,14 +975,14 @@ class CheckProfile(BaseModel):
 
 | 대상 | 시험 | 도구 |
 |---|---|---|
-| 지침 조립 | 자리표시자 빠짐 → 오류, 사용자 지침은 끝에만 붙음, 묶음 골격 덮어쓰기(절 제목·순서만, 필수 표식 빠지면 등록 거부), 가림 뒤 값 치환, 지침에 날짜 이스케이프 지시가 없음 | 단위 |
+| 지침 조립 | 자리표시자 빠짐 → 오류, 사용자 지침은 끝에만 붙음, 묶음 골격 덮어쓰기(절 제목·순서만, 필수 표식 빠지면 등록 거부), 값 치환, 지침에 날짜 이스케이프 지시가 없음 | 단위 |
 | 대본 공급자 | `ScriptedProvider`: 모듈 id와 단계(draft/review/rewrite) 표지로 미리 정한 응답을 돌려줌. 기존 `FakeProvider`·`make_provider` monkeypatch 틀 재사용(`test_llm.py:28-44, 333-389`) | 단위·통합 |
 | 파이프라인 | 서술 문서만 검토·재작성, 상한 1회, 재작성이 더 나쁘면 버림, 검토 JSON 잘림 → 검토 실패·재작성 안 함, 코드 오류가 feedback에 합쳐짐 | 통합 |
 | 고정 블록 | 끼우기, 빠진 표식 보충, 중복 표식 오류(`〔내빈:n〕`·`〔사회자〕` 중복 허용), 경계 주석 유지·벗기기, 표 다시 채우기가 경계 밖 줄을 건드리지 않음, 경계 주석이 사라지면 다시 채우기 거부, `〔쪽나눔〕`이 남은 표식 오류로 걸리지 않음 | 단위 |
 | 사용자 수정 보호 | 수정 뒤 재생성 → 현재본 유지·`has_newer_generation`, `replace_current`, 409 충돌, 앱 밖에서 `document.md`를 고침 → `user_edited`, 생성 중 디스크 변경 → 덮어쓰지 않음(CAS), 잠금이 AI 호출 중에는 잡히지 않음 | 통합 |
 | 바뀜 | 기본정보·예산표 산출물·묶음·내보내기 각각의 stale | 단위 |
 | 작업 | 상태 전이, 대기 순번, 슬롯을 단계 사이에 이어 쥠, 취소(대기·실행 중), CLI 실행 중 취소 → 자식 프로세스 종료 확인, 같은 모듈 중복 409, `depends_on`(계획서 끝난 뒤 시작, 계획서 실패 → 선행 실패), 루프가 바뀌어도 동작 | 통합 |
-| 가림 | `program.owner`·`co_hosts`·내빈·사회자 이름이 외부 공급자 요청에서 가려짐, 검토·재작성 요청에 `〔연락처〕`·내빈 이름 값이 없음(표식만 있음), 추가 지침·inputs의 이름이 가림 사전에 등록되면 외부 요청에서 가려짐, 이름 후보 탐지 | 단위 |
+| 이름 칸 | 검토·재작성 요청에 `〔연락처〕`·내빈 이름 값이 없음(표식만 있음). 가림·이름 후보 탐지 시험은 2026-11-20에 없앰 |
 | 검사 규칙 | 6장 규칙마다 일부러 틀린 문서(항목 기호 건너뜀, '끝.' 띄움 없음, 표로 끝남, 천원 단위, 한글 병기 불일치, 오전·오후, 한자 섞임, 소계 틀림, 단가 한도 초과, 어림말 뒤 숫자 불일치, 짧은 앞 줄 뒤 '끝.' 혼자 한 줄), **이스케이프된 틀린 연도**(`2026\. 3. 18.`, 행사일 2027-03-18 → 필수 사실 누락·근거 없는 날짜), inputs 날짜가 근거 날짜로 인정됨 | 단위 |
 | 서식 프로필 | 보도자료·시나리오 문서에 `press`·`scenario` 프로필을 걸면 주의가 나오지 않음. 계획서에 '끝.'이 없어도 기본 묶음에서는 주의 없음 | 단위 |
 | 장소 규칙 | 시설×신분×대외 사용자 조합의 기한·경유·제출처(체육관×학생 → 학생복지부 경유, 해송홀×비전임교원 → 확인 필요 포함), `venue_rules_extra` 등록 시설, 등록 없는 시설 → D-7 + '관리부서 확인' 할 일, 주말이면 앞 평일 | 단위 |
@@ -1001,7 +993,7 @@ class CheckProfile(BaseModel):
 | PDF | 쪽 수 ≥ 1, A4 크기, 마지막 줄 문구가 PDF 텍스트에 있음(잘림 방지) | 통합(`exporter`) |
 | 묶음 | 등록·복제·zip 왕복, .hwp 변환, 내장 묶음 수정 거부, zip 경로 탈출 거부, 업로드 크기 상한, **견본의 creator·본문 문자열이 정제본·결과 HWPX·zip에 없음** | 통합 |
 | 스키마 2 | v1 event.json 읽기·올리기, 새 필드 기본값, 더 새 버전 폴더가 목록 `skipped`로 돌아옴 | 단위 |
-| DGX 실측 | `@pytest.mark.dgx` + 환경변수가 있을 때만. 실제 양식 묶음 골격 2~3종 × 예시 행사 5건으로 실측 스크립트를 다시 돌려 오류 수·소요·재작성 수렴을 기록. 검토 응답 `json_schema` 파싱 성공률, 표식 유지율, 취소 뒤 `/health` live.connections 감소 여부 | 수동 |
+| 실공급자 실측(당시 DGX) | `@pytest.mark.dgx` + 환경변수가 있을 때만. 실제 양식 묶음 골격 2~3종 × 예시 행사 5건으로 실측 스크립트를 다시 돌려 오류 수·소요·재작성 수렴을 기록. 검토 응답 `json_schema` 파싱 성공률, 표식 유지율, 취소 뒤 `/health` live.connections 감소 여부 | 수동 |
 | 한글 열기 | 생성 HWPX 4종(계획서·예산표·공문·쪽 나눔 문서)을 맥·윈도우 한글에서 열어 확인 | 수동 |
 | 설치 | 맥·윈도우에서 설치 스크립트 → 내보내기 점검 → 문서 하나 생성·내보내기 | 수동 |
 
@@ -1025,7 +1017,7 @@ A 계약 ─┬─ B 산출물 저장소 ─┐
 | 단위 | 내용 | 선행 | 병렬 |
 |---|---|---|---|
 | A0 1단계 패치 | 행사 목록 `skipped`(읽지 못한 폴더와 이유)와 "앱 업데이트 필요" 배너, id로 연 더 새 스키마 행사의 409 `needs_update`. **`SCHEMA_VERSION`은 1 그대로** 둔다. 2단계 배포 전에 동료에게 먼저 배포 | 없음 | 가장 먼저 |
-| A 계약 | 7-1의 contracts 추가, `ModuleManifest` 필드, `GenRequest`의 `timeout_s`·`thinking`, SCHEMA_VERSION 2(`BudgetItem`·`ProgramItem`)와 변환 함수, `budget_table.requires` 수정, 모듈별 공개 플래그, `pyproject`에 `python-multipart`·`playwright` 추가 | 이 문서 승인 | — |
+| A 계약 | 7-1의 contracts 추가, `ModuleManifest` 필드, `GenRequest`의 `timeout_s`, SCHEMA_VERSION 2(`BudgetItem`·`ProgramItem`)와 변환 함수, `budget_table.requires` 수정, 모듈별 공개 플래그, `pyproject`에 `python-multipart`·`playwright` 추가 | 이 문서 승인 | — |
 | B 산출물 저장소 | `document.md`/`generations/`/`inputs.json`/`private/names.json`/`exports/`, meta 확장, 디스크 해시·CAS·409, 최종 쓰기 구간 잠금(`asyncio.to_thread`), 경계 주석, stale 확장, 일정 업무 '진행 중' 올리기 | A | C·D·E·F·G·I와 병렬 |
 | C 작업 관리자 | `JobManager`, FIFO 번호표, 작업 단위 슬롯, `depends_on`, 세마포어 키 `(base_url, model)`, 취소, `cli._run` 취소 시 자식 프로세스 종료(1단계 코드 수정), `queue_wait_s`·`llm_s`, DGX `/health` 대기 수, jobs API, 시험용 `drain()` | A | 병렬 |
 | D 지침 조립기 | `prompts/common`·문서 종류 6개 지침 파일(문서별로 나눠 병렬 작성), 자리표시자 엄격 치환, ReportAI 출처 표기 | A | 문서별 병렬 |
@@ -1033,9 +1025,9 @@ A 계약 ─┬─ B 산출물 저장소 ─┐
 | I 고정 블록 | 개요·진행·발표·예산·협조·장소 표 생성기, 내빈·사회자·연락처 칸, 경계 주석, `venue_rules.py`(+ `venue_rules_extra`), 표 다시 채우기 | A | 표별 병렬 |
 | F 내보내기 | `exporter/` 패키지 고정, kordoc 래퍼, 날짜 이스케이프, 후처리(정렬·쪽 나눔·메타데이터 정리), SVG→PDF, 전자결재 본문 평문·붙임 1 분리, 설치 스크립트, 점검 API. **첫 작업: `--omit=optional` 설치와 4.24.80 회귀 확인, HTML 주석 처리 확인, 한글에서 열기 확인 요청** | 없음(A의 `ExportRecord`만) | 가장 먼저 시작 가능 |
 | G 양식 묶음 | 저장소, API, 등록(to-hwpx·**견본 정제**·pack build), 골격 덮어쓰기 검사, 업로드 상한, zip, 내장 예시 묶음(지어낸 값). **첫 작업: 정제본으로 `--template`이 서식을 입히는지, 한글 저장본의 머리말·꼬리말 이월 실측** | A, F의 kordoc 래퍼 | 병렬 |
-| H 파이프라인 | 생성(표식 원고)→검사용 사본 검사→검토·재작성→끼우기→저장, 내부결재 기안 본문, 예산 항목 제안, 가림 이름 전달, 이름 후보 확인 | B·C·D·E·I | — |
+| H 파이프라인 | 생성(표식 원고)→검사용 사본 검사→검토·재작성→끼우기→저장, 내부결재 기안 본문, 예산 항목 제안 | B·C·D·E·I | — |
 | J 프런트 | 문서 화면, 모듈 카드, 예산 제안, 기본정보 화면의 새 필드와 필드 보존, 내빈 입력, 본문 복사, 묶음 화면, 점검 화면. 모든 화면은 `Claude_Design_MD_UOU/DESIGN-UOU.md`의 토큰과 규칙을 따른다. 1단계 화면에 이미 적용됐다. Markdown 미리보기도 앱 화면이라 같은 규칙을 쓴다. 내보내는 HWPX·PDF는 학교 공문 서식과 양식 묶음을 따른다(기본 서체 신명조). API 형태가 A에서 정해지면 가짜 응답으로 먼저 만들 수 있다 | A(형태), H·G(연결) | 화면별 병렬 |
-| K 실측·사용 | DGX 수동 실측, 한글 열기, 본인 실제 행사, 동료 윈도우 사용 | 전부 | — |
+| K 실측·사용 | 실공급자 수동 실측(당시 DGX), 한글 열기, 본인 실제 행사, 동료 윈도우 사용 | 전부 | — |
 
 권장 공개 순서(모듈별 플래그): 예산표 → 계획서 → 협조 공문 → 장소 확보 → 시나리오 → 보도자료. 6종을 모두 확인한 뒤 `IMPLEMENTED_STAGE=2`로 올리고 동료에게 배포한다.
 
@@ -1073,7 +1065,7 @@ A 계약 ─┬─ B 산출물 저장소 ─┐
 | 4 | 학교 서식 규칙을 보도자료·시나리오에 어떻게 적용하는가 | 6-3 프로필대로 한다. 공문 본문은 전면 적용, 계획서·예산표는 '끝.'만 묶음 설정, 보도자료는 기사체 날짜 허용·'끝.' 안 봄, 시나리오는 진행표 표 안에서만 24시각제 | 그대로 두면 쓸모없는 '주의'가 쏟아져 실제 오류가 묻힌다 |
 | 5 | 양식 묶음이 출력 골격을 덮어쓰는 것(4-1 `skeleton/`)을 결정 19("사용자는 덧붙이기만, 전문 수정 불가")의 예외로 허용하는가 | 허용하되 **절 제목·순서만** 바꾸게 한다. 지침 본문은 여전히 고칠 수 없다. 등록 때 필수 고정 블록 표식과 그 제목이 있는지 코드로 검사하고 없으면 저장을 막는다. 승인되면 decisions.md 19번에 이 예외를 덧붙인다 | 부서마다 계획서 절 이름·순서가 다르다(개요를 표로/줄로 등). 막으면 묶음이 견본 서식만 바꿀 수 있다 |
 | 6 | 재작성 상한 1회와 '사소하면 통과' 검토 지침을 고정하는가 | 고정한다. 점검표형 엄격 검토는 재작성 트리거가 아니라 참고 의견으로만 쓴다 | 결정 17 확인(decisions.md 6장의 "필요한 재작성 횟수" 항목을 닫을 수 있음) |
-| 7 | thinking 켬을 허용하는가 | 기본은 끈다. 짧은 문서(공문·계획서·보도자료)에서만 '정밀 모드'로 고를 수 있게 하고 시나리오는 막는다. 정밀 모드는 요청 단위 `timeout_s` 600으로 보내고, 같은 DGX의 PC당 동시 2개 안에서 돈다 | DGX를 함께 쓰는 다른 사람에게도 부하가 간다 |
+| 7 | thinking 켬을 허용하는가 | **철회(2026-11-20, 대표 지시)**: 정밀 모드를 없앴다. thinking을 켜는 선택지는 두지 않는다 | — |
 | 8 | 양식 묶음을 설정 폴더(개인)에 두고 zip으로 공유하는가. 견본은 정제본만 저장하는가 | 그렇게 한다. 올린 견본은 서식만 남기고 본문·작성자 메타데이터를 지운 정제본만 저장한다(4-3) | 행사 루트에 두거나 원본을 저장하면 실제 결재 문서의 본문·작성자 실명이 공유 폴더·zip·내보낸 HWPX로 퍼진다(결정 18) |
 | 9 | SCHEMA_VERSION 2(예산 비목·산출근거, 진행 항목의 구획·비고·소속·주제)를 언제 올리는가 | 1단계 패치(A0: 읽지 못한 행사를 "앱 업데이트 필요"로 보여 줌)를 먼저 배포하고, 2단계 배포 때 올리면서 동료에게 동시 업데이트를 안내한다 | 지금 옛 앱은 새 버전 파일을 오류 표시 없이 목록에서 뺀다(`events/store.py:139-142`). 공유 폴더에서 행사가 이유 없이 사라진 것처럼 보인다 |
 | 10 | 실제 자료를 `_local`에 넣어 줄 수 있는가: (a) 본인 부서의 최근 계획서(안)·내부결재 기안·협조 공문 2~3건, (b) 실제 장소 사용 신청서 1건 또는 예약 화면 캡처와 자주 쓰는 강의실·세미나실의 관리부서·신청 기한, (c) 대외홍보팀 현행 보도자료 양식과 최근 행사 보도 1~2건 | 받으면 양식 묶음 예시·골격·`venue_rules_extra` 예시를 맞추고, 계획서 '끝.' 기본값(지금은 끔)을 확정한다. 받기 전에는 이 문서의 골격으로 시작한다 | 조사 자료는 대부분 다른 부서·연도 문서였다. 신청서 서식, 강의실 대여 절차, 행사형 보도자료 실례는 찾지 못했다 |
@@ -1092,7 +1084,7 @@ A 계약 ─┬─ B 산출물 저장소 ─┐
 | 23 | PC에 설치된 한컴 글꼴을 PDF 렌더에 참조해도 되는가 | 재배포는 하지 않는다. 사용자 PC 글꼴 경로를 참조하는 선택 기능으로 두고, 사용 조건을 확인하기 전에는 끈다 | 없으면 PDF 줄바꿈이 한글과 다를 수 있다 |
 | 24 | 진행 표시 방식 | 1초 폴링. 스트리밍은 품질 확인 뒤 필요하면 추가한다 | 공급자 계층에 스트리밍이 없다 |
 | 25 | 장소 확보의 협조 공문 부분도 검토·재작성할 것인가 | 하지 않는다(결정 17 목록 그대로). 코드 검사만 한다 | 결정 17 목록에 장소 확보가 없다 |
-| 26 | 검토만 thinking 켬 모델로 하는 혼합 구성을 시험할 것인가 | 코드 규칙(오전·오후 등)을 먼저 넣고, 구현 중 문서 몇 개로 추가 실측한다 | 시험하지 않았다 |
+| 26 | 검토만 thinking 켬 모델로 하는 혼합 구성을 시험할 것인가 | **철회(2026-11-20)**: 정밀 모드를 없애 시험하지 않는다 | — |
 
 ## 11. 확인하지 못한 것
 
@@ -1107,12 +1099,12 @@ A 계약 ─┬─ B 산출물 저장소 ─┐
 | 윈도우에서 kordoc·Chromium 인쇄가 도는지 | README의 OS 표기와 순수 JS 의존만으로 추정 | 동료 PC |
 | PDF 인쇄를 Python Playwright로 해도 실측(Node Playwright)과 같은 결과인지, 인쇄 소요 시간 | 같은 Chromium이라 같을 것으로 추정 | F |
 | 전자결재 본문 입력창이 HWPX를 직접 받는지, 평문 붙여 넣기에서 번호·들여쓰기가 유지되는지 | 받지 않는다고 추정, 시험하지 않음 | K(본인 실제 행사) |
-| 검토 응답을 `json_schema`(strict)로 받을 때 DGX의 파싱 성공률 | 구조화 출력은 예산 제안(`step4`)에서만 확인 | K |
+| 검토 응답을 `json_schema`(strict)로 받을 때 공급자별 파싱 성공률(당시 기록은 DGX) | 구조화 출력은 예산 제안(`step4`)에서만 확인 | K |
 | OpenAI(strict)·Gemini(`responseSchema`) API가 검토 스키마의 `maxLength`·`additionalProperties`를 받는지 | 시험하지 않음 | H(FakeTransport 단위 시험 + 수동 1회 호출) |
-| HTTP 공급자에서 작업을 취소하면 DGX가 생성을 멈추는지 | 시험하지 않음. 계속 생성해 슬롯을 점유할 수 있다고 추정 | K(`/health` live.connections) |
+| HTTP 공급자에서 작업을 취소하면 서버가 생성을 멈추는지(당시 DGX 기준 질문) | 시험하지 않음. 계속 생성해 슬롯을 점유할 수 있다고 추정 | K(`/health` live.connections) |
 | 고정 블록 방식에서의 실제 품질·소요(표식 유지율, 시나리오 소요 단축, 기본 골격 축소로 인한 계획서 소요 변화) | 실측은 표식 없는 골격과 배경·고려사항·기대효과 절이 든 계획서 골격으로 했음 | K |
 | 실제 양식 묶음 골격과 행사 5건 이상에서의 품질 | 실측 표본은 지어낸 행사 2건 × 조건당 1~3회 | K |
-| 다른 사용자가 DGX를 함께 쓸 때의 속도 | 실측 당시 부하를 따로 재지 않았음. 5스트림을 넘으면 서버가 줄을 세우는 것만 확인 | K |
+| (당시 DGX 기준, 2026-11-20 기본이 클로드 CLI로 바뀌어 해당 적음) 다른 사용자가 DGX를 함께 쓸 때의 속도 | 실측 당시 부하를 따로 재지 않았음. 5스트림을 넘으면 서버가 줄을 세우는 것만 확인 | K |
 | 일반 강의실·세미나실 대여 절차와 기한 | 규정에서 찾지 못함. 부서별 등록값(`venue_rules_extra`)으로 받게 함 | 질문 10 |
 | 체육관 규정의 '학생복지부' 현 명칭과 해송홀의 비전임교원 경유처 | 규정 문구만 확인(3-1-17 제10조 1호, 3-1-16 제4조 '전임교원') | 관리부서 확인 |
 | 장소 사용 신청서의 실제 서식·입력 화면 | 규정에 별표 없음, 자료에서도 찾지 못함 | 질문 10 |

@@ -12,7 +12,7 @@ lookup이 그 패키지를 한 번 가져온 뒤 다시 찾는다. 패키지가 
 | FACTS | (event, folder, inputs) → 사실 묶음(ReportFacts) | context.build_context → DocContext.report_facts·BlockContext.report_facts |
 | FACT_PROSE | (facts, part) → {'@fact:<이름>': 해시} — 지침 값(AI)에 쓴 사실 부분의 해시 | 생성 스냅숏 prose_hashes, refill '산출물 바뀜 해소' |
 | ARTIFACT_FACT_KEYS | {읽는 산출물 id 또는 '@roster': '@fact:<이름>'} | refill '산출물 바뀜 해소' — 그 산출물 값이 AI에 간 사실 키 |
-| VALUES | (event, inputs, base_rows, *, part, facts, options, today, external) → (지침 값 dict, 사실 구획 [(제목, 본문)]) | prompting.values.build_values |
+| VALUES | (event, inputs, base_rows, *, part, facts, options, today) → (지침 값 dict, 사실 구획 [(제목, 본문)]) | prompting.values.build_values |
 | SECTIONS | (event, inputs, *, part, facts, options) → 구획 키 set | prompting.values.select_sections |
 | BLOCKS | (BlockContext) → (블록 dict, 주의 Finding 목록) — 모든 part의 블록을 함께 | blocks.generators.build_blocks |
 | BLOCK_DATES | (BlockContext) → 블록이 쓰는 날짜 목록 | blocks.generators.block_dates |

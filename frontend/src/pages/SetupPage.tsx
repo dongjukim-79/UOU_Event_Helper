@@ -1,8 +1,45 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, errorMessage, providerSecretName, type Profile, type ProviderConfig, type SettingsView } from '../api'
+import {
+  api,
+  CLI_PROVIDER_KINDS,
+  errorMessage,
+  isCliKind,
+  PROVIDER_KIND_LABELS,
+  providerSecretName,
+  type Profile,
+  type ProviderConfig,
+  type ProviderKind,
+  type SettingsView,
+} from '../api'
 import { ErrorBox, InfoBox, newId } from '../components'
-import { blankProvider, kindNeedsKey, normalizeProvider, ProviderFields } from '../ProviderEditor'
+import { blankProvider, kindNeedsKey, normalizeProvider, ProviderCheckButton, ProviderFields } from '../ProviderEditor'
+
+// 구독 CLI 셋 — 클로드가 기본(D1), 코덱스·제미나이는 대등한 선택지. 자동으로 넘기지 않는다.
+const CLI_IDS: Record<string, { id: string; name: string }> = {
+  cli_claude: { id: 'claude', name: '클로드' },
+  cli_codex: { id: 'codex', name: '코덱스' },
+  cli_gemini: { id: 'gemini', name: '제미나이' },
+}
+
+type Choice = ProviderKind | 'advanced'
+
+/** 고른 종류의 공급자 — 이미 설정에 있으면 그것, 없으면 새 기본값. */
+function providerFor(kind: ProviderKind, existing: ProviderConfig[]): ProviderConfig {
+  const cli = CLI_IDS[kind]
+  if (cli) {
+    const found = existing.find((p) => p.id === cli.id && p.kind === kind) ?? existing.find((p) => p.kind === kind)
+    return found ?? { ...blankProvider(cli.id, kind), name: cli.name }
+  }
+  return existing.find((p) => p.kind === kind) ?? blankProvider(newId('p'), kind)
+}
+
+/** 처음 고를 공급자 — 설정의 전역 기본(새 설정이면 구독 CLI 클로드), 없으면 클로드. */
+function initialProvider(view: SettingsView): ProviderConfig {
+  const s = view.settings
+  const def = s.providers.find((p) => p.id === s.default_provider) ?? s.providers[0]
+  return def ?? providerFor('cli_claude', [])
+}
 
 export default function SetupPage({ view, onDone }: { view: SettingsView; onDone: () => Promise<void> }) {
   const navigate = useNavigate()
@@ -10,13 +47,18 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
   const [root, setRoot] = useState(s.events_root ?? '')
   const [createRoot, setCreateRoot] = useState(true)
   const [profile, setProfile] = useState<Profile>(s.profile)
-  const [addProvider, setAddProvider] = useState(s.providers.length === 0)
-  const [provider, setProvider] = useState<ProviderConfig>(() => blankProvider(newId('p')))
+  const [provider, setProvider] = useState<ProviderConfig>(() => initialProvider(view))
+  const [choice, setChoice] = useState<Choice>(() => (isCliKind(provider.kind) ? provider.kind : 'advanced'))
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const setP = (patch: Partial<Profile>) => setProfile({ ...profile, ...patch })
+  const choose = (c: Choice) => {
+    setChoice(c)
+    setKey('')
+    setProvider(providerFor(c === 'advanced' ? 'api_anthropic' : c, s.providers))
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -26,22 +68,25 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
       return
     }
     const p = normalizeProvider(provider)
-    if (addProvider && p.kind === 'openai_compat' && !p.base_url) {
-      setError('온프레미스 공급자는 주소가 필요합니다. 나중에 등록하려면 "공급자 등록"을 끄세요.')
+    if (p.kind === 'openai_compat' && !p.base_url) {
+      setError('OpenAI 호환 API 주소를 입력하세요. 주소가 없으면 구독 CLI(클로드·코덱스·제미나이)를 고르세요.')
       return
     }
     setBusy(true)
     try {
-      const providers = addProvider ? [...s.providers, { ...p, name: p.name || '기본 공급자' }] : s.providers
+      const named = { ...p, name: p.name || CLI_IDS[p.kind]?.name || p.id }
+      const providers = s.providers.some((x) => x.id === named.id)
+        ? s.providers.map((x) => (x.id === named.id ? named : x))
+        : [...s.providers, named]
       // 루트 폴더를 먼저 정해(필요하면 만들어) 서버가 펼친 전체 경로를 받는다.
       const rooted = await api.setupEventsRoot(root.trim(), createRoot)
       await api.putSettings({
         ...rooted.settings,
         profile,
         providers,
-        default_provider: rooted.settings.default_provider ?? (addProvider ? p.id : null),
+        default_provider: named.id, // 처음 실행에서 고른 공급자가 전역 기본
       })
-      if (addProvider && key && kindNeedsKey(p.kind) !== 'none') {
+      if (key && kindNeedsKey(p.kind) !== 'none') {
         await api.putSecret(providerSecretName(p.id), key)
       }
       setKey('')
@@ -57,7 +102,7 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
   return (
     <form className="page narrow" onSubmit={(e) => void submit(e)}>
       <h1>처음 실행</h1>
-      <p className="muted">행사 폴더를 둘 곳과 문서에 쓸 내 정보를 정합니다. 모두 설정 화면에서 나중에 바꿀 수 있습니다.</p>
+      <p className="muted">행사 폴더를 둘 곳, 문서에 쓸 내 정보, AI 공급자를 정합니다. 모두 설정 화면에서 나중에 바꿀 수 있습니다.</p>
       {error && <ErrorBox message={error} />}
 
       <section className="card">
@@ -82,7 +127,7 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
 
       <section className="card">
         <h2>2. 내 정보 (프로필)</h2>
-        <p className="small muted">문서의 담당자 칸에 씁니다. 외부 모델로 보낼 때는 가립니다.</p>
+        <p className="small muted">문서의 담당자 칸에 씁니다.</p>
         <div className="grid-2">
           <label htmlFor="setup-name">
             이름
@@ -104,15 +149,26 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
       </section>
 
       <section className="card">
-        <h2>3. 모델 공급자</h2>
-        <label className="check">
-          <input type="checkbox" checked={addProvider} onChange={(e) => setAddProvider(e.target.checked)} />
-          지금 공급자 하나 등록하기
-        </label>
-        {!addProvider && (
-          <InfoBox>건너뛰어도 됩니다. 1단계의 일정표는 모델 없이 동작하고, 공급자는 설정 화면에서 나중에 등록할 수 있습니다.</InfoBox>
-        )}
-        {addProvider && (
+        <h2>3. AI 공급자</h2>
+        <p className="small muted">
+          기본은 이 PC에 설치한 구독 CLI <strong>클로드</strong>입니다. 코덱스·제미나이도 같은 자리의 선택지입니다. 아래 [연결 시험]이 설치·판 번호·로그인을 짧은 실제
+          호출로 확인합니다.
+        </p>
+        <fieldset className="radio-row">
+          <legend className="sr-only">공급자 종류</legend>
+          {CLI_PROVIDER_KINDS.map((k) => (
+            <label key={k} className="check">
+              <input type="radio" name="setup-kind" checked={choice === k} onChange={() => choose(k)} />
+              {PROVIDER_KIND_LABELS[k]}
+            </label>
+          ))}
+          <label className="check">
+            <input type="radio" name="setup-kind" checked={choice === 'advanced'} onChange={() => choose('advanced')} />
+            고급·옵션 (API 키 · OpenAI 호환 API 주소)
+          </label>
+        </fieldset>
+
+        {choice === 'advanced' ? (
           <>
             <ProviderFields value={provider} onChange={setProvider} />
             {kindNeedsKey(provider.kind) !== 'none' && (
@@ -121,9 +177,26 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
                 <input id="setup-key" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
               </label>
             )}
-            <p className="small muted">연결 시험은 저장한 뒤 설정 화면에서 할 수 있습니다.</p>
+            <p className="small muted">API 키 공급자의 연결 시험은 키를 저장한 뒤 설정 화면에서 할 수 있습니다.</p>
           </>
+        ) : (
+          <p className="small muted">
+            {provider.name || CLI_IDS[provider.kind]?.name} CLI는 키를 넣지 않습니다. 설치하고 구독 계정으로 로그인만 해 두면 됩니다.
+          </p>
         )}
+
+        {(isCliKind(provider.kind) || provider.kind === 'openai_compat') && (
+          <ProviderCheckButton
+            key={`${provider.id}:${provider.kind}`}
+            provider={provider}
+            useSaved={false}
+            autoRun={isCliKind(provider.kind)}
+          />
+        )}
+        <InfoBox>
+          연결 시험이 실패해도 시작할 수 있습니다. 일정표 등 AI 없이 되는 기능은 그대로 쓰고, 설치·로그인을 마친 뒤 설정 &gt; 모델 공급자에서 [연결 시험]을 다시
+          누르세요. 다른 CLI나 고급·옵션 API도 그곳에서 추가할 수 있습니다.
+        </InfoBox>
       </section>
 
       <div className="actions">

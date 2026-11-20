@@ -4,26 +4,22 @@
 //          [대표 시안](PosterCurrent: PNG·문구 표·[말로 고치기]·[HTML 고치기]) ·
 //          [판형](PosterFormats: 판형별 PNG·PDF·HTML 묶음·맞춤 걸음·검사 목록·판형 고정·문구 덮어쓰기·[출력])
 // 오른쪽 검사 판. AI HTML은 띄우지 않는다(질문 33) — HTML은 글자 칸에만, 미리보기는 서버 PNG.
-// 외부로 나가는 자유 글에 행사 사실이 섞이면 서버가 422 promo_fact_leak으로 멈추고, 화면은 그 칸을 짚는다(2-6).
+// AI로 보내는 자유 글에 행사 사실이 섞이면 서버가 422 promo_fact_leak으로 멈추고, 화면은 그 칸을 짚는다(2-6).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   api,
   errorMessage,
   isJobBusy,
-  isMaskCheckError,
   isPromoConflict,
   isPromoFactLeak,
   isPromoNoVariant,
-  maskCandidatesOf,
   type JobView,
-  type MaskCheckView,
   type PromoInputs,
   type PromoVariant,
   type PromoView,
 } from '../../api'
 import { Badge, ErrorBox, InfoBox } from '../../components'
 import { ChangeBand } from '../../components/ChangeBand'
-import MaskConfirm from '../doc/MaskConfirm'
 import {
   PromoColumns,
   PromoFileList,
@@ -123,7 +119,6 @@ export default function PosterPage({ eventId }: { eventId: string }) {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [leak, setLeak] = useState<{ message: string; fields: Partial<Record<LeakField, string[]>> } | null>(null)
-  const [mask, setMask] = useState<{ view: MaskCheckView; retry: () => void } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const clearProblems = () => {
@@ -152,12 +147,12 @@ export default function PosterPage({ eventId }: { eventId: string }) {
     }
   }
 
-  /** 작업 시작(202). 422 promo_fact_leak은 칸을 짚고, mask_check는 확인 판을 띄운 뒤 다시 보낸다. */
-  const startJob = async (what: Pending, call: (namesConfirmed: boolean) => Promise<JobView>, namesConfirmed = false): Promise<boolean> => {
+  /** 작업 시작(202). 422 promo_fact_leak은 칸을 짚는다. */
+  const startJob = async (what: Pending, call: () => Promise<JobView>): Promise<boolean> => {
     clearProblems()
     setBusy(true)
     try {
-      const j = await call(namesConfirmed)
+      const j = await call()
       pendingRef.current = what
       setPending(what)
       job.start(j)
@@ -166,12 +161,6 @@ export default function PosterPage({ eventId }: { eventId: string }) {
     } catch (e) {
       if (isPromoFactLeak(e)) {
         setLeak({ message: errorMessage(e), fields: leakFields(errorMessage(e)) })
-      } else if (isMaskCheckError(e)) {
-        const cands = maskCandidatesOf(e) ?? []
-        setMask({
-          view: { external: true, provider_id: null, provider_name: '학외 공급자', candidates: cands, masked: [] },
-          retry: () => void startJob(what, call, true),
-        })
       } else if (isJobBusy(e)) {
         setActionError('이 포스터 작업이 이미 돌고 있습니다. 끝난 뒤 다시 하세요.')
         void load.reload()
@@ -189,12 +178,12 @@ export default function PosterPage({ eventId }: { eventId: string }) {
   const generate = async () => {
     if (!draft) return
     if (dirty && !(await saveInputs())) return
-    await startJob({ what: 'variants' }, (nc) => api.posterVariants(eventId, { count: draft.variants, names_confirmed: nc }))
+    await startJob({ what: 'variants' }, () => api.posterVariants(eventId, { count: draft.variants }))
   }
   const revise = (request: string) =>
-    startJob({ what: 'revise', request }, (nc) => api.posterRevise(eventId, { request, names_confirmed: nc }))
+    startJob({ what: 'revise', request }, () => api.posterRevise(eventId, { request }))
   const formatAi = (fid: string) => {
-    void startJob({ what: 'format_ai', fid }, (nc) => api.posterFormatAi(eventId, fid, { names_confirmed: nc }))
+    void startJob({ what: 'format_ai', fid }, () => api.posterFormatAi(eventId, fid))
   }
   const render = (formats: string[], outputs: Array<'png' | 'pdf' | 'html'>) => {
     void startJob({ what: 'render', formats }, () => api.renderPoster(eventId, { formats, outputs }))
@@ -278,25 +267,12 @@ export default function PosterPage({ eventId }: { eventId: string }) {
           {running && pending?.what === 'variants' && <p className="small muted p4p-live">시안을 하나씩 만드는 중입니다. 끝난 시안은 [시안] 탭에 바로 나타납니다.</p>}
           {leak && (
             <div className="notice notice-error p4p-leak" role="alert">
-              <strong>외부 AI로 보내지 않았습니다.</strong> {leak.message}
+              <strong>AI로 보내지 않았습니다.</strong> {leak.message}
               <p className="small">날짜·시각·장소·행사명·연락처는 앱이 표식 자리에 끼웁니다. 짚은 칸에서 지운 뒤 다시 하세요.</p>
             </div>
           )}
           {actionError && <ErrorBox message={actionError} />}
           {notice && <InfoBox>{notice}</InfoBox>}
-          {mask && (
-            <MaskConfirm
-              eventId={eventId}
-              view={mask.view}
-              what="포스터 시안"
-              onCancel={() => setMask(null)}
-              onProceed={() => {
-                const r = mask.retry
-                setMask(null)
-                r()
-              }}
-            />
-          )}
           <PromoColumns
             left={
               wide ? (

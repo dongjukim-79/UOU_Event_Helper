@@ -2,13 +2,14 @@
 
 `docs/decisions.md`의 결정을 전제로 한다. 1단계는 뒤의 모든 모듈이 올라갈 바탕이며, 사용자가 직접 쓸 수 있는 산출물은 D-day 일정표 하나다.
 
+> **개정(2026-11-20, 대표 지시 — `decisions.md` 5장 'LLM 공급자 개편')**: 기본 공급자는 구독 CLI '클로드'(`cli_claude`)이고 코덱스·제미나이 CLI는 대등한 선택지, API 형태는 고급·옵션이다. 학내/학외(`locality`) 구분과 가림·복원(`masking.py`), 모듈의 외부 허용 선언을 없앴다. 이 문서의 6장·9장·12장은 그에 맞게 고쳤다.
+
 ## 1. 1단계가 끝나면 되는 것
 
 1. 앱을 띄우고 행사를 만든다. 기본정보를 입력하면 행사 폴더와 `event.json`이 생긴다.
 2. 행사 화면에서 D-day 일정표를 본다. 오늘 할 일과 기한이 지난 일이 맨 위에 나온다.
 3. 설정에서 모델 공급자를 등록하고 연결 시험을 한다. 전역 기본과 모듈별 지정을 고른다.
 4. 내부 기능으로 다음이 동작한다(2단계부터 화면에 드러남):
-   - 외부 모델 호출 시 개인정보 가림·복원
    - 생성 문서와 `event.json`의 사실 대조
    - 모듈 등록부(모듈이 자기 입력·허용 모델·일정을 선언)
    - 기본정보 변경 시 영향받는 산출물 표시
@@ -31,11 +32,11 @@ backend/                    Python 3.12, FastAPI
       manifest.py           모듈 선언 형식
     llm/
       base.py               공급자 공통 인터페이스
-      openai_compat.py      온프레미스(OpenAI 호환 HTTP)
-      cli.py                claude / codex / gemini CLI 하위 프로세스
+      openai_compat.py      OpenAI 호환 API 주소(고급·옵션)
+      cli.py                claude / codex / gemini CLI 하위 프로세스(기본: claude)
       api.py                개인 API 키 (Anthropic / OpenAI / Gemini)
-      router.py             전역 기본 + 모듈별 지정 → 공급자 선택, 외부 허용 검사
-      masking.py            가림·복원
+      router.py             전역 기본 + 모듈별 지정 → 공급자 선택
+      guide.py              연결 점검 실패 때 설치·로그인 안내와 다른 선택지
       queue.py              생성 작업 줄 세우기(동시 실행 수 제한)
     checks/
       facts.py              사실 대조
@@ -125,8 +126,7 @@ ModuleManifest(
     requires=["title", "starts_at", "venue.name", "purpose"],   # 없으면 생성 버튼이 막히고 무엇이 빠졌는지 표시
     uses=["program", "budget", "audience"],                      # 바뀌면 '기본정보 바뀜' 판정에 씀
     reads_artifacts=["budget_table"],                           # 다른 모듈 산출물, 있으면 씀
-    external_model_allowed=True,                                 # decisions.md 9·14번
-    handles_personal_data=False,                                 # True면 외부 호출 전 가림 필수
+    handles_personal_data=False,                                 # 개인정보 보존·삭제 화면에 쓰임(AI 전송과 무관)
     schedule=[ScheduleTask(key="plan", title="계획(안) 작성·내부결재", offset_days=-40)],
 )
 ```
@@ -140,48 +140,34 @@ ModuleManifest(
 ```python
 class Provider(Protocol):
     id: str
-    locality: Literal["onprem", "external"]
     async def generate(self, req: GenRequest) -> GenResult: ...
     async def check(self) -> ProviderStatus: ...       # 설정 화면의 연결 시험
 
-GenRequest:  system, messages, json_schema (선택), temperature, max_tokens, timeout
+GenRequest:  system, messages(글·이미지), json_schema (선택), temperature, max_tokens, timeout
 GenResult:   text, parsed (json_schema를 줬을 때), model, usage, elapsed
 ```
 
-### 구현 3종
+### 구현 3종 (2026-11-20 개정: CLI가 기본, API·OpenAI 호환은 고급·옵션)
 
 | 종류 | 방식 | 차이를 흡수하는 곳 |
 |---|---|---|
-| `openai_compat` | `httpx`로 `POST {base_url}/chat/completions`, Bearer 토큰 | 옵션 `disable_thinking: true` → `chat_template_kwargs.enable_thinking=false`. 구조화 출력은 `response_format`. 본인 기본(DGX)은 생각 모드가 기본 켜짐이라 설정값으로 끈다 |
+| `openai_compat` | `httpx`로 `POST {base_url}/chat/completions`, Bearer 토큰 | 옵션 `disable_thinking: true` → `chat_template_kwargs.enable_thinking=false`. 구조화 출력은 `response_format`. 생각 모드를 켜는 서버는 설정값으로 끈다. 고급·옵션이며 학내 서버를 뜻하지 않는다 |
 | `cli` | `claude -p --output-format json`, `codex exec`, `gemini -p`를 하위 프로세스로 | 도구 사용 금지 옵션, 작업 폴더는 빈 임시 폴더. 구조화 출력은 claude는 지시·스키마를 표준 입력에 넣고 결과에서 JSON을 찾는다(윈도우 `.cmd`의 cmd.exe 재해석을 피하려고 명령줄에 두지 않음), codex `--output-schema`, gemini는 지원이 없어 결과 문자열에서 JSON을 찾는다 |
 | `api` | `httpx`로 각 사의 HTTP API를 직접 호출(SDK 의존 없음) | 인증 헤더, 생각 모드 끄기, 구조화 출력 방식이 각자 다르다 |
 
-CLI와 API는 모두 `locality="external"`이다. `openai_compat`는 주소(`base_url`의 호스트)가 학내(`ulsan.ac.kr`)·tailnet(`100.64.0.0/10`, `*.ts.net`)·사설망·이 PC(`localhost` 등)일 때만 `"onprem"`이고, 그 밖의 주소(예: 학외 OpenAI 호환 서비스)는 `"external"`로 보아 가림과 외부 금지 검사를 한다. 사용자가 직접 바꿀 수 없고, 화면에는 판정 결과만 보여 준다.
+모든 공급자를 똑같이 다룬다. 주소로 학내/학외를 판정하지 않고, 공급자에 따라 입력을 가리거나 막지 않는다(2026-11-20 대표 지시). 모든 공급자가 이미지 입력을 받는다: 클로드 CLI는 `-p --input-format stream-json --output-format stream-json --verbose`로 표준 입력에 그림(base64), 코덱스는 `codex exec -i <파일>`, 제미나이는 프롬프트의 `@경로` + `--include-directories`, API는 각 API의 이미지 형식. 임시 그림 파일은 작업 뒤 지운다. 기본 제한 시간은 CLI 300초, API 180초.
+
+연결 시험(설정 [연결 시험]과 처음 실행 화면): CLI는 설치(`which`) → 판 번호(`--version`) → 짧은 실제 호출로 로그인 여부까지 확인하고, 실패하면 설치·로그인 방법과 다른 CLI·API 선택지를 안내한다(`ProviderStatus`의 `installed`·`version`·`logged_in`·`guide`·`alternatives`).
 
 ### 라우터
 
 1. 모듈별 지정이 있으면 그 공급자, 없으면 전역 기본.
-2. 모듈이 `external_model_allowed=False`인데 공급자가 external이면 막고 이유를 표시한다.
-3. 공급자가 external이고 요청에 개인정보가 들어갈 수 있으면(`handles_personal_data=True`이거나 명단이 문맥에 있으면) 가림 단계를 거친다.
-4. 생성 작업은 `queue.py`를 지난다. 공급자별 동시 실행 수를 설정값으로 둔다(DGX 기본 2, CLI 1, API 3).
+2. 생성 작업은 `queue.py`를 지난다. 공급자별 동시 실행 수를 설정값으로 둔다(CLI 1, API 3).
+3. 공급자가 실패해도 다른 공급자로 자동으로 넘기지 않는다.
 
-### 가림·복원
+### 가림·복원 — 없앰(2026-11-20, 대표 지시)
 
-외부 공급자로 나가는 모든 요청이 지나는 한 곳이다.
-
-| 대상 | 찾는 방법 | 바꾸는 값 |
-|---|---|---|
-| 이름 | 행사의 명단(3단계부터)과 사용자 프로필의 이름을 사전으로 정확히 일치 | `[이름1]` |
-| 휴대전화·유선전화 | `01[016789]-?\d{3,4}-?\d{4}`, `0\d{1,2}-\d{3,4}-\d{4}` | `[전화1]` |
-| 이메일 | 일반 이메일 형태 | `[메일1]` |
-| 차량번호 | `(\d{2,3}|[가-힣]{2}\d{2})[가-힣]\d{4}` | `[차량1]` |
-| 주민등록번호 | `\d{6}-[1-4]\d{6}` | `[주민번호]` (복원하지 않음) |
-
-- 같은 값은 한 요청 안에서 같은 기호를 쓴다. 응답이 오면 기호를 원래 값으로 되돌린다.
-- 보내기 직전에 원래 값이 하나라도 남아 있으면 보내지 않고 오류를 낸다(이중 확인).
-- 응답에 없는 기호(예: `[이름7]`)가 나오면 그대로 두고 사실 대조에서 표시한다.
-- 무엇을 몇 개 가렸는지 산출물 `meta.json`에 기록한다(값은 기록하지 않음).
-- 이름 사전 방식이라 명단에 없는 이름은 가려지지 않는다. 사용자가 자유 입력란에 다른 사람 이름을 적으면 그대로 나간다. 설정 화면에 이 점을 적어 둔다.
+행사 AI 입력에 가릴 개인정보·중요정보가 없다는 대표 판단에 따라 가림·복원 단계를 없앴다. 이름을 문서에 넣는 일은 코드가 표식으로 끼우는 품질 장치로 남는다(`app/privacy/name_match.py`의 이름 찾기는 명단 삭제·검사 문구 지우기처럼 AI와 무관한 곳에서 쓴다).
 
 ## 7. 사실 대조
 
@@ -249,9 +235,10 @@ CLI와 API는 모두 `locality="external"`이다. `openai_compat`는 주소(`bas
 ```
 settings.json
   events_root          행사 루트 경로
-  profile              이름·부서·전화 (문서용, 외부 전송 시 가림 대상)
-  providers[]          id, kind, base_url, model, options, concurrency, locality(자동)
-  default_provider     전역 기본
+  schema_version       설정 파일 판 번호(지금 2). 옛 판을 읽으면 LLM 설정만 기본으로 바꿔 저장
+  profile              이름·부서·전화 (문서용)
+  providers[]          id, name, kind, base_url, model, options, concurrency, timeout_s (기본: claude / cli_claude)
+  default_provider     전역 기본 (기본: claude)
   module_providers{}   모듈별 지정
   engines              주차 엔진 경로 (3단계)
   holidays_extra[]     사용자가 추가한 휴일
@@ -276,6 +263,7 @@ settings.json
 | GET / PUT | `/api/settings` | 설정 (비밀값 제외) |
 | PUT / DELETE | `/api/secrets/{name}` | 비밀값 저장·삭제 |
 | POST | `/api/providers/{id}/check` | 연결 시험 |
+| POST | `/api/providers/check` | 저장 전 공급자 설정 연결 시험(처음 실행 화면용, 2026-11-20) |
 | GET | `/api/brand/fonts.css` | 윤고딕 `@font-face`(400=YDYGO135, 600=YDYGO155, 700=YDYGO165). 폴더·파일이 없으면 빈 CSS(200) |
 | GET | `/api/brand/fonts/{name}` | 서체 파일. 위 세 이름만 허용(그 밖·경로 조작은 404), `font/ttf`, 하루 캐시 |
 
@@ -283,7 +271,7 @@ settings.json
 
 ## 11. 화면 (1단계분)
 
-1. **처음 실행**: 행사 루트 고르기, 프로필 입력, 모델 공급자 하나 등록.
+1. **처음 실행**: 행사 루트 고르기, 프로필 입력, 기본 클로드 CLI 연결 시험(안 되면 설치·로그인 안내와 다른 선택지).
 2. **행사 목록**: 행사명, 날짜, D-day, 다음 할 일.
 3. **행사 만들기·기본정보**: 4장의 항목. 프로그램과 예산 항목은 표 입력. 저장하면 합계·요일을 바로 보여준다.
 4. **행사 화면**: 위에 "오늘 할 일·기한 지남", 아래에 D-day 일정표(목록형). 오른쪽에 켜진 모듈 카드(2단계부터 채워짐).
@@ -296,16 +284,15 @@ settings.json
 | 대상 | 시험 |
 |---|---|
 | event.json | 읽기·쓰기 왕복, 버전 변환, `revision` 충돌 |
-| 가림 | 전화·이메일·차량번호·이름 각 형태, 복원 왕복, 원래 값이 남으면 전송 거부 |
 | 사실 대조 | 틀린 요일, 틀린 합계, 빠진 장소, 근거 없는 날짜·금액을 일부러 넣은 문서 |
 | 일정 | 주말·공휴일 당김, 행사일 변경 시 재계산, 직접 바꾼 날짜 보존 |
-| 라우터 | 외부 금지 모듈 + 외부 공급자 → 거부, 모듈별 지정 우선 |
-| 공급자 | 가짜 서버로 요청 형식 확인. 실제 DGX 연결은 수동 시험 1회 |
+| 라우터 | 모듈별 지정 우선, 전역 기본, 자동 넘김 없음 |
+| 공급자 | 가짜 서버·가짜 CLI로 요청 형식(글·이미지) 확인. 실제 CLI 연결은 수동 시험 1회 |
 | 설치 | 맥·윈도우에서 설치 스크립트 → 실행 → 행사 하나 만들기 |
 
 ## 13. 이 단계에서 하지 않는 것
 
 - 문서 생성 화면, 양식 묶음, HWPX 변환 (2단계)
-- 명단·개인정보 폴더 사용 (3단계) — 가림은 프로필 이름과 형태 검사로만 시험
+- 명단·개인정보 폴더 사용 (3단계)
 - 엔진 연동 (3단계)
 - 인스톨러(.dmg/.exe) — 1단계는 스크립트 설치. 패키징은 동료 배포 전에 따로 정한다

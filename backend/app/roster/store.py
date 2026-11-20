@@ -29,7 +29,7 @@ ONSITE_LABEL = "현장 서명부"
 # 화면에서 고치면 edited에 들어가는 필드(재가져오기가 덮어쓰지 않음, 2-4 규칙 2)
 EDITABLE_FIELDS = ("category", "name", "name_en", "affiliation", "position", "phone", "email", "car_plate",
                    "seat", "attendance", "intro_group", "precedence", "tags", "nameplate", "plate_text",
-                   "consent", "send_affiliation", "note", "checked_in")
+                   "consent", "note", "checked_in")
 # 서버가 관리하는 필드 — 화면이 보낸 값은 무시하고 저장된 값을 쓴다
 SERVER_FIELDS = ("sources", "source_keys", "source_values", "edited", "seat_changed_at")
 
@@ -62,7 +62,7 @@ def read(folder: Path) -> RosterFile:
 
 
 def read_optional(folder: Path) -> RosterFile | None:
-    """가림·바뀜 판정용. 명단 파일이 없으면 None. 깨졌으면 RosterInvalid를 그대로 올린다
+    """이름 사전·바뀜 판정용. 명단 파일이 없으면 None. 깨졌으면 RosterInvalid를 그대로 올린다
     (명단 이름을 빼고 외부로 보내는 것보다 작업을 멈추는 쪽이 안전하다)."""
     if not privacy.roster_path(folder).exists():
         return None

@@ -6,7 +6,7 @@
   시작하면 본교, 아니면 외부(추정 규칙).
 - 순위: Guest.rank는 '높을수록 먼저'라 그룹 안 순서를 뒤집어 넣는다(그룹 안 n명이면 첫 사람 n, 마지막 1).
 - 다시 보내기: guest_no가 있는 사람은 그 번호를 유지하고 시나리오에서 정한 role(인사말씀·축사)을 덮지 않는다.
-  새 사람만 빈 번호를 받는다. '외부 AI에 소속도 보냄'(send_affiliation)도 명단 값을 옮긴다(질문 6).
+  새 사람만 빈 번호를 받는다.
   명단에서 빠진(또는 불참으로 바뀐) 내빈의 번호·행은 지우지 않는다
   — 번호가 다시 매겨지면 이미 만든 대본의 〔내빈:n〕이 다른 사람을 가리킨다.
 """
@@ -62,8 +62,7 @@ def link(roster: RosterFile, inputs: ScenarioInputs, names: PrivateNames) -> Sce
                 next_no += 1
                 out.new_numbers.append(a.guest_no)
             g = by_no.get(a.guest_no)
-            data = {"affiliation": a.affiliation, "position": a.position, "group": group, "rank": n - pos,
-                    "send_affiliation": a.send_affiliation}
+            data = {"affiliation": a.affiliation, "position": a.position, "group": group, "rank": n - pos}
             if g is None:
                 g = Guest(no=a.guest_no, **data)
                 inputs.guests.append(g)

@@ -1,7 +1,7 @@
 // 만족도 [결과] 탭(stage5-design 3-3 집계·주관식·출력, 질문 26·27).
 // - 집계 표·막대 그래프는 코드가 그린다(SVG 요소를 React로 — HTML을 끼워 넣지 않음)
 // - 100점 환산식은 사람이 고른다(기본 평균÷5×100, 다른 식 (평균−1)÷4×100). 고른 식은 summary.json에 남는다
-// - 주관식 원문은 화면 상태에만 둔다(no-store). [요약 만들기]는 온프레미스 공급자만(외부면 서버가 막음), 사람이 고쳐 확정
+// - 주관식 원문은 화면 상태에만 둔다(no-store). [요약 만들기]는 설정에서 고른 AI 공급자로, 사람이 고쳐 확정
 // - 확정 때 이름·연락처가 남아 있으면 서버가 422로 막는다(summary.json은 7단계 결과보고가 읽음)
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -466,19 +466,14 @@ function FreeTextPanel({
 
       <h4 className="s5b-h4">요약(좋았던 점 / 개선할 점)</h4>
       <p className="small muted">
-        [요약 만들기]는 원문의 이름·전화·이메일을 가린 뒤 <strong>학내(온프레미스) AI</strong>로만 보냅니다. 외부 AI만 있으면 만들지 않습니다. 결과는
-        초안이고 사람이 고쳐 [요약 확정]을 눌러야 결과보고에 들어갑니다.
+        [요약 만들기]는 주관식 원문을 설정에서 고른 AI 공급자로 보내 요약합니다. 결과는 초안이고 사람이 고쳐 [요약 확정]을 눌러야 결과보고에
+        들어갑니다. 확정할 때 이름·연락처가 남아 있으면 막습니다.
       </p>
       <div className="row-gap wrap">
         <button type="button" className="secondary" disabled={busy !== null || running || total === 0} onClick={() => void summarize()}>
           {busy === 'summarize' ? '시작하는 중…' : '요약 만들기'}
         </button>
         {view?.draft_at && <span className="small muted">초안 {formatStamp(view.draft_at)}</span>}
-        {view && Object.keys(view.masked_counts).length > 0 && (
-          <span className="small muted">
-            가린 것: {Object.entries(view.masked_counts).map(([k, n]) => `${k} ${n}`).join(' · ')}
-          </span>
-        )}
       </div>
       {showJob && <AttendeeJobLine state={job} />}
       <label>

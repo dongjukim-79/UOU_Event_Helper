@@ -21,7 +21,6 @@ from app.llm.base import GenRequest
 from app.llm.queue import ProviderQueue
 from app.pipeline.context import DocContext
 from app.pipeline.generate import PipelineError, resolve_provider
-from app.pipeline.names import mask_names
 from app.prompting import BUDGET_SUGGEST_SCHEMA, PromptError, assemble, build_values
 
 CHECK = "[확인 필요]"
@@ -30,18 +29,17 @@ SUGGEST_MAX_TOKENS = 1500
 
 
 class SuggestPrepared:
-    def __init__(self, ctx: DocContext, request: GenRequest, settings, provider, names: list[str]):
+    def __init__(self, ctx: DocContext, request: GenRequest, settings, provider):
         self.ctx = ctx
         self.request = request
         self.settings = settings
         self.provider = provider
-        self.names = names
 
 
 def prepare_suggest(ctx: DocContext, extra_instruction: str = "") -> SuggestPrepared:
     if not ctx.event.title:
         raise PipelineError("행사명이 비어 있습니다")
-    settings, provider = resolve_provider(ctx.settings, "budget_table", False)
+    settings, provider = resolve_provider(ctx.settings, "budget_table")
     try:
         values = build_values("budget_table", ctx.event, ctx.inputs, options=ctx.options)
         p = assemble("budget_table", "suggest", values, bundle_guide=ctx.bundle.guide("budget_table"),
@@ -52,7 +50,7 @@ def prepare_suggest(ctx: DocContext, extra_instruction: str = "") -> SuggestPrep
     req = GenRequest(system=p.system, messages=p.messages(), json_schema=BUDGET_SUGGEST_SCHEMA,
                      temperature=m.temperature if m.temperature is not None else SUGGEST_TEMPERATURE,
                      max_tokens=m.max_tokens or SUGGEST_MAX_TOKENS, module_id="budget_table")
-    return SuggestPrepared(ctx, req, settings, provider, mask_names(ctx.event, ctx.names, ctx.roster))
+    return SuggestPrepared(ctx, req, settings, provider)
 
 
 def _limit_for(item: BudgetItem, limits: dict[str, int]) -> int | None:
@@ -110,7 +108,7 @@ def tidy(raw: Any, existing: list[BudgetItem], limits: dict[str, int]) -> Budget
 
 async def run_suggest(prep: SuggestPrepared, job: JobContext, queue: ProviderQueue) -> BudgetSuggestion:
     job.set_state("drafting", "예산 항목 제안 받는 중")
-    res = await llm_router.generate(prep.settings, "budget_table", prep.request, names=prep.names, queue=queue)
+    res = await llm_router.generate(prep.settings, "budget_table", prep.request, queue=queue)
     job.release_slot()
     job.set_state("checking", "제안 다듬는 중")
     return tidy(res.parsed if res.parsed is not None else res.text, prep.ctx.event.budget.items,

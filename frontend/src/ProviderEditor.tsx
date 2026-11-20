@@ -1,16 +1,18 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   api,
+  API_PROVIDER_KINDS,
+  CLI_PROVIDER_KINDS,
+  defaultTimeoutFor,
   errorMessage,
-  localityOf,
+  isCliKind,
   PROVIDER_KIND_LABELS,
-  PROVIDER_KINDS,
   providerSecretName,
   type ProviderConfig,
   type ProviderKind,
   type ProviderStatus,
 } from './api'
-import { Badge, LocalityBadge } from './components'
+import { Badge } from './components'
 
 export function kindNeedsKey(kind: ProviderKind): 'required' | 'optional' | 'none' {
   if (kind.startsWith('api_')) return 'required'
@@ -18,17 +20,53 @@ export function kindNeedsKey(kind: ProviderKind): 'required' | 'optional' | 'non
   return 'none'
 }
 
-export function blankProvider(id: string): ProviderConfig {
+/** 새 공급자 초기값 — 구독 CLI 클로드(기본, D1), 동시 1, 300초(D8). */
+export function blankProvider(id: string, kind: ProviderKind = 'cli_claude'): ProviderConfig {
   return {
     id,
     name: '',
-    kind: 'openai_compat',
+    kind,
     base_url: '',
     model: '',
-    options: { disable_thinking: true },
-    concurrency: 2,
-    timeout_s: 180,
+    options: kind === 'openai_compat' ? { disable_thinking: true } : {},
+    concurrency: defaultConcurrencyFor(kind),
+    timeout_s: defaultTimeoutFor(kind),
   }
+}
+
+/** 종류별 동시 실행 수 기본값 — 구독 CLI 1, OpenAI 호환 주소 2, API 키 3. */
+export function defaultConcurrencyFor(kind: ProviderKind): number {
+  return isCliKind(kind) ? 1 : kind === 'openai_compat' ? 2 : 3
+}
+
+/** 종류를 바꿀 때 — 동시 실행 수는 새 종류의 기본값, 제한 시간은 옛 종류의 기본값 그대로였을 때만 새 기본값으로. */
+export function switchKind(p: ProviderConfig, kind: ProviderKind): ProviderConfig {
+  const timeout_s = p.timeout_s === defaultTimeoutFor(p.kind) ? defaultTimeoutFor(kind) : p.timeout_s
+  const options =
+    kind === 'openai_compat' && !('disable_thinking' in p.options) ? { ...p.options, disable_thinking: true } : p.options
+  return { ...p, kind, concurrency: defaultConcurrencyFor(kind), timeout_s, options }
+}
+
+/** 종류 고르기 칸의 선택지 — 구독 CLI 셋(대등한 선택지)과 '고급·옵션' API 넷. */
+export function ProviderKindOptions() {
+  return (
+    <>
+      <optgroup label="구독 CLI (클로드가 기본)">
+        {CLI_PROVIDER_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {PROVIDER_KIND_LABELS[k]}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="고급·옵션 (API)">
+        {API_PROVIDER_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {PROVIDER_KIND_LABELS[k]}
+          </option>
+        ))}
+      </optgroup>
+    </>
+  )
 }
 
 /** 빈 문자열을 null로 바꿔 저장 형태를 맞춘다. */
@@ -41,8 +79,6 @@ export function normalizeProvider(p: ProviderConfig): ProviderConfig {
   }
 }
 
-export const EXTERNAL_NAME_NOTICE = '이름은 명단·프로필에 있는 것만 가려집니다. 자유 입력란에 적은 다른 사람 이름은 그대로 나갑니다.'
-
 interface FieldsProps {
   value: ProviderConfig
   onChange: (p: ProviderConfig) => void
@@ -52,8 +88,7 @@ interface FieldsProps {
 export function ProviderFields({ value, onChange }: FieldsProps) {
   const uid = useId()
   const set = (patch: Partial<ProviderConfig>) => onChange({ ...value, ...patch })
-  const locality = localityOf(value)
-  const isCli = value.kind.startsWith('cli_')
+  const isCli = isCliKind(value.kind)
   const isApi = value.kind.startsWith('api_')
 
   return (
@@ -61,36 +96,19 @@ export function ProviderFields({ value, onChange }: FieldsProps) {
       <div className="grid-2">
         <label htmlFor={`${uid}-name`}>
           표시 이름
-          <input id={`${uid}-name`} value={value.name} onChange={(e) => set({ name: e.target.value })} placeholder="예: 내 온프레미스 모델" />
+          <input id={`${uid}-name`} value={value.name} onChange={(e) => set({ name: e.target.value })} placeholder="예: 클로드" />
         </label>
         <label htmlFor={`${uid}-kind`}>
           종류
           <select
             id={`${uid}-kind`}
             value={value.kind}
-            onChange={(e) => {
-              const kind = e.target.value as ProviderKind
-              set({ kind, concurrency: kind === 'openai_compat' ? 2 : kind.startsWith('cli_') ? 1 : 3 })
-            }}
+            onChange={(e) => onChange(switchKind(value, e.target.value as ProviderKind))}
           >
-            {PROVIDER_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {PROVIDER_KIND_LABELS[k]}
-              </option>
-            ))}
+            <ProviderKindOptions />
           </select>
         </label>
       </div>
-      <p className="row-gap">
-        <LocalityBadge locality={locality} />
-        <span className="muted small">
-          {locality === 'external'
-            ? '학외로 요청이 나갑니다. 보내기 전에 개인정보를 가립니다.'
-            : '주소가 학내·tailnet·사설망이면 온프레미스로 봅니다. 그 밖의 주소는 학외로 보고 개인정보를 가립니다. 주소로 자동 판정되며 바꿀 수 없습니다.'}
-        </span>
-      </p>
-      {locality === 'external' && <p className="small warn-text">{EXTERNAL_NAME_NOTICE}</p>}
-
       {!isCli && (
         <label htmlFor={`${uid}-url`}>
           주소 {value.kind === 'openai_compat' ? '(필수)' : '(선택 — 비우면 공식 주소)'}
@@ -98,7 +116,7 @@ export function ProviderFields({ value, onChange }: FieldsProps) {
             id={`${uid}-url`}
             value={value.base_url ?? ''}
             onChange={(e) => set({ base_url: e.target.value })}
-            placeholder={value.kind === 'openai_compat' ? 'http://서버주소:포트/v1' : ''}
+            placeholder={value.kind === 'openai_compat' ? 'https://주소/v1' : ''}
             required={value.kind === 'openai_compat'}
             inputMode="url"
           />
@@ -118,8 +136,9 @@ export function ProviderFields({ value, onChange }: FieldsProps) {
           생각 모드 끄기 (응답이 빨라집니다)
         </label>
       )}
-      {isCli && <p className="small muted">이 PC에 해당 CLI가 설치되고 로그인돼 있어야 합니다. 키를 따로 넣지 않습니다.</p>}
-      {isApi && <p className="small muted">API 키는 아래 키 칸에서 따로 저장합니다(설정 파일에는 남지 않습니다).</p>}
+      {isCli && <p className="small muted">이 PC에 해당 CLI가 설치되고 구독 계정으로 로그인돼 있어야 합니다. 키를 따로 넣지 않습니다. [연결 시험]으로 설치·판 번호·로그인을 확인합니다.</p>}
+      {isApi && <p className="small muted">고급·옵션: API 키는 아래 키 칸에서 따로 저장합니다(설정 파일에는 남지 않습니다). 사용량만큼 요금이 듭니다.</p>}
+      {value.kind === 'openai_compat' && <p className="small muted">고급·옵션: OpenAI 호환 API를 내는 주소라면 어디든 씁니다.</p>}
       <div className="grid-2">
         <label htmlFor={`${uid}-conc`}>
           동시 실행 수
@@ -140,7 +159,7 @@ export function ProviderFields({ value, onChange }: FieldsProps) {
             min={5}
             step={5}
             value={value.timeout_s}
-            onChange={(e) => set({ timeout_s: Math.max(5, Number(e.target.value) || 180) })}
+            onChange={(e) => set({ timeout_s: Math.max(5, Number(e.target.value) || defaultTimeoutFor(value.kind)) })}
           />
         </label>
       </div>
@@ -225,38 +244,102 @@ export function ProviderKeyField({ providerId, kind, present, onChanged }: KeyPr
   )
 }
 
-/** 연결 시험 버튼 — 저장된 공급자만 시험할 수 있다. */
-export function ProviderCheckButton({ providerId, disabled, disabledReason }: { providerId: string; disabled?: boolean; disabledReason?: string }) {
+/** 점검 결과 — 설치·판 번호·로그인, 실패면 설치·로그인 방법과 다른 선택지(D7). */
+export function ProviderStatusView({ status }: { status: ProviderStatus }) {
+  const guide = status.guide ?? []
+  const alts = status.alternatives ?? []
+  const yesNo = (v: boolean | null | undefined, yes: string, no: string) =>
+    v == null ? null : v ? <Badge tone="ok">{yes}</Badge> : <Badge tone="danger">{no}</Badge>
+  return (
+    <div className="provider-status">
+      <p className="small">
+        {status.ok ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">실패</Badge>} {status.detail}
+        {status.model && <> · 모델 {status.model}</>}
+        {status.elapsed_s != null && <> · {status.elapsed_s.toFixed(1)}초</>}
+      </p>
+      {(status.installed != null || status.version || status.logged_in != null) && (
+        <p className="small row-gap wrap">
+          {yesNo(status.installed, '설치됨', '설치 안 됨')}
+          {status.version && <span className="muted">판 {status.version}</span>}
+          {yesNo(status.logged_in, '로그인됨', '로그인 필요')}
+        </p>
+      )}
+      {!status.ok && guide.length > 0 && (
+        <ul className="small plain-list">
+          {guide.map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+      )}
+      {!status.ok && alts.length > 0 && (
+        <>
+          <p className="small muted">다른 선택지</p>
+          <ul className="small plain-list muted">
+            {alts.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+/**
+ * 연결 시험 버튼(D7) — 설치·판 번호·로그인을 짧은 실제 호출로 확인한다.
+ * 저장된 공급자는 저장된 설정으로(POST /api/providers/{id}/check), 저장 전이거나 고치는 중이면
+ * 지금 칸의 값으로(POST /api/providers/check) 시험한다. 키는 같은 id로 저장된 것을 쓴다.
+ */
+export function ProviderCheckButton({
+  provider,
+  useSaved,
+  disabled,
+  disabledReason,
+  onResult,
+  autoRun = false,
+}: {
+  provider: ProviderConfig
+  useSaved: boolean
+  disabled?: boolean
+  disabledReason?: string
+  onResult?: (s: ProviderStatus) => void
+  /** 처음 그릴 때 한 번 저절로 시험한다(처음 실행 화면). */
+  autoRun?: boolean
+}) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<ProviderStatus | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const ran = useRef(false)
 
   const run = async () => {
     setBusy(true)
     setStatus(null)
     setErr(null)
     try {
-      setStatus(await api.checkProvider(providerId))
+      const st = useSaved ? await api.checkProvider(provider.id) : await api.checkProviderConfig(normalizeProvider(provider))
+      setStatus(st)
+      onResult?.(st)
     } catch (e) {
       setErr(errorMessage(e))
     } finally {
       setBusy(false)
     }
   }
+  useEffect(() => {
+    if (!autoRun || ran.current) return
+    ran.current = true
+    void run()
+    // 처음 한 번만 — run은 그릴 때마다 새로 만들어지므로 의존성에 넣지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun])
 
   return (
     <div className="check-result" aria-live="polite">
       <button type="button" onClick={() => void run()} disabled={busy || disabled}>
-        {busy ? '시험 중…' : '연결 시험'}
+        {busy ? '시험 중… (최대 1분 30초)' : '연결 시험'}
       </button>
       {disabled && disabledReason && <span className="small muted"> {disabledReason}</span>}
-      {status && (
-        <p className="small">
-          {status.ok ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">실패</Badge>} {status.detail}
-          {status.model && <> · 모델 {status.model}</>}
-          {status.elapsed_s != null && <> · {status.elapsed_s.toFixed(1)}초</>}
-        </p>
-      )}
+      {status && <ProviderStatusView status={status} />}
       {err && (
         <p className="small error-text" role="alert">
           {err}

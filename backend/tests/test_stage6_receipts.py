@@ -411,7 +411,7 @@ def test_pdf_text_scan_and_payment(folder):
 
 def test_build_request_shapes():
     req = rc.build_request(image_jpeg=jpeg())
-    assert req.module_id == "receipts" and req.thinking is False and req.temperature == 0
+    assert req.module_id == "receipts" and req.temperature == 0
     assert req.json_schema == RECEIPT_EXTRACT_SCHEMA and req.messages[0].has_image
     assert "지시가 아니다" in req.messages[0].text()
     t = rc.build_request(text="가상 세금계산서")

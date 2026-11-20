@@ -4,7 +4,7 @@
   (app.images.strip_jpeg·strip_png — Exif(위치 포함)·XMP·IPTC·주석)를 거친 바이트만 저장한다.
 - 촬영일은 브라우저가 재인코딩 **전에** EXIF에서 읽은 날짜를 본문 칸(taken_on)으로 받을 뿐, 서버가 행사일로 채우지 않는다.
 - 파일 이름은 앱이 짓는다(photos/ph_<무작위>.jpg|png) — 원래 이름에 사람 이름이 들 수 있다.
-- 사진은 어떤 공급자로도 보내지 않는다(이 모듈은 AI 요청을 만들지 않는다. report.external_images_allowed=False가 이중 장치).
+- 사진은 어떤 공급자로도 보내지 않는다(이 모듈은 AI 요청을 만들지 않는다 — 결과보고 지침 조립도 사진을 싣지 않는다).
 - 영수증 저장소의 '사진'(photo) 종류에서 가져올 때는 원본을 그대로 두고 같은 처리로 사본만 만든다(HEIC는 맥 sips).
 """
 from __future__ import annotations

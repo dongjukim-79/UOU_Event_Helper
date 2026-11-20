@@ -1,5 +1,5 @@
 // 문서 화면 /events/:id/docs/:module (설계 7-3 2·4).
-// 위: 생성 도구(추가 지침·정밀 모드·다시 만들기·표 다시 채우기)와 진행 표시
+// 위: 생성 도구(추가 지침·다시 만들기·표 다시 채우기)와 진행 표시
 // 왼쪽: 문서별 입력(접이식), 원고 미리보기·편집 탭, (예산표) AI 항목 제안
 // 오른쪽: 검사 결과(누르면 그 줄로), AI 검토 의견, 내보내기, 생성 이력
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -10,9 +10,7 @@ import {
   copyText,
   DOC_MODULE_LABELS,
   errorMessage,
-  isMaskCheckError,
   jobStatusText,
-  maskViewFromError,
   venueDeadlineText,
   type DocModuleId,
   type DocView,
@@ -21,7 +19,6 @@ import {
   type GenerationRecord,
   type GenerationText,
   type JobView,
-  type MaskCheckView,
   type ModuleView,
 } from '../api'
 import { Badge, ErrorBox, InfoBox } from '../components'
@@ -31,7 +28,6 @@ import { useJob } from '../hooks/useJob'
 import BudgetSuggest from './doc/BudgetSuggest'
 import ExportPanel from './doc/ExportPanel'
 import InputsForm from './doc/InputsForm'
-import MaskConfirm from './doc/MaskConfirm'
 import PdfPreview from './doc/PdfPreview'
 import { generationLabel, isDiscardedRewrite, isDocModule, latestAiGeneration, refillKeyLabel, seconds, shortStamp } from './doc/util'
 import './doc/doc.css'
@@ -80,11 +76,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
 
   // 생성
   const [extra, setExtra] = useState('')
-  const [precise, setPrecise] = useState(false)
   const [replaceCurrent, setReplaceCurrent] = useState(false)
-  const [mask, setMask] = useState<MaskCheckView | null>(null)
-  // 마지막으로 받은 학외 판정. 확인 뒤 422 mask_check가 오면 응답에 실린 후보를 여기에 얹어 바로 다시 묻는다.
-  const lastMask = useRef<MaskCheckView | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionMsg, setActionMsg] = useState<string | null>(null)
@@ -159,7 +151,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   }, [dirty])
 
   // 문서 생성에 AI를 쓰는가. 예산표는 매니페스트상 uses_llm(항목 제안용)이지만 문서는 코드가 만든다
-  // (백엔드 prepare가 정밀 모드면 422) — 추가 지침·정밀 모드·학외 전송 확인을 띄우지 않는다.
+  // — 추가 지침을 띄우지 않는다.
   const usesAi = module !== 'budget_table' && (modInfo ? modInfo.uses_llm : true)
   const label = modInfo?.name || DOC_MODULE_LABELS[module]
 
@@ -194,37 +186,9 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
     setJobId(v.id)
   }
 
-  const generate = (confirmed: boolean) =>
+  const generate = () =>
     act(async () => {
-      const usePrecise = precise && module !== 'scenario'
-      if (usesAi && !confirmed) {
-        const mc = await api.maskCheck(eventId, module, { extra_instruction: extra, precise: usePrecise })
-        lastMask.current = mc
-        if (mc.external) {
-          setMask(mc)
-          return
-        }
-      }
-      try {
-        const v = await api.generateDoc(eventId, module, {
-          extra_instruction: extra,
-          precise: usePrecise,
-          replace_current: replaceCurrent,
-          names_confirmed: confirmed,
-        })
-        startJob(v)
-      } catch (e) {
-        // 확인 사이에 이름이 새로 생겼다 — 다시 묻는다
-        if (isMaskCheckError(e)) {
-          const mc = await maskViewFromError(e, lastMask.current, () =>
-            api.maskCheck(eventId, module, { extra_instruction: extra, precise: usePrecise }),
-          )
-          lastMask.current = mc
-          setMask(mc)
-          return
-        }
-        throw e
-      }
+      startJob(await api.generateDoc(eventId, module, { extra_instruction: extra, replace_current: replaceCurrent }))
     })
 
   const exportDoc = async (formats: Array<'hwpx' | 'pdf'>) => {
@@ -375,7 +339,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
           busy={busy}
           blocked={{ refill: dirty ? '원고를 먼저 저장하세요' : null, reexport: dirty ? '원고를 먼저 저장하세요' : null }}
           actions={{
-            regenerate: () => void generate(false),
+            regenerate: () => void generate(),
             refill: () => void refill(),
             reexport: () => void act(() => exportDoc(['hwpx', 'pdf'])),
           }}
@@ -385,57 +349,37 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
       {/* ---- 생성 도구 ---- */}
       <section className="card doc-toolbar" aria-labelledby="gen-h">
         <h2 id="gen-h">{hasDoc ? '다시 만들기' : '만들기'}</h2>
-        {mask ? (
-          <MaskConfirm
-            eventId={eventId}
-            view={mask}
-            what={`${label} 생성`}
-            onCancel={() => setMask(null)}
-            onProceed={() => {
-              setMask(null)
-              void generate(true)
-            }}
-          />
-        ) : (
-          <>
-            {usesAi && (
-              <div className="row-gap wrap">
-                <label htmlFor="gen-extra" className="doc-grow">
-                  추가 지침 한 줄 (이번 생성에만)
-                  <input id="gen-extra" value={extra} maxLength={500} onChange={(e) => setExtra(e.target.value)} placeholder={EXTRA_PLACEHOLDER[module] ?? '예: 문장을 더 짧게 써 주세요'} />
-                </label>
-              </div>
-            )}
-            <div className="doc-options">
-              {usesAi && module !== 'scenario' && (
-                <label className="check">
-                  <input type="checkbox" checked={precise} onChange={(e) => setPrecise(e.target.checked)} />
-                  정밀 모드 (더 큰 모델, 오래 걸림)
-                </label>
-              )}
-              {usesAi && module === 'scenario' && <p className="hint">시나리오는 정밀 모드를 쓰지 않습니다.</p>}
-              {hasDoc && doc.user_edited && (
-                <label className="check">
-                  <input type="checkbox" checked={replaceCurrent} onChange={(e) => setReplaceCurrent(e.target.checked)} />
-                  직접 고친 현재본도 새 생성본으로 바꾸기
-                </label>
-              )}
-            </div>
-            {hasDoc && doc.user_edited && !replaceCurrent && (
-              <p className="hint">직접 고친 원고는 그대로 두고, 새 생성본은 '새 생성본 있음'으로 알려 드립니다.</p>
-            )}
+        <>
+          {usesAi && (
             <div className="row-gap wrap">
-              <button type="button" disabled={busy} onClick={() => void generate(false)}>
-                {hasDoc ? '다시 만들기' : '만들기'}
-              </button>
-              {hasDoc && (
-                <button type="button" className="secondary" disabled={busy || dirty} onClick={() => void refill()} title={dirty ? '원고를 먼저 저장하세요' : undefined}>
-                  표 다시 채우기
-                </button>
-              )}
+              <label htmlFor="gen-extra" className="doc-grow">
+                추가 지침 한 줄 (이번 생성에만)
+                <input id="gen-extra" value={extra} maxLength={500} onChange={(e) => setExtra(e.target.value)} placeholder={EXTRA_PLACEHOLDER[module] ?? '예: 문장을 더 짧게 써 주세요'} />
+              </label>
             </div>
-          </>
-        )}
+          )}
+          <div className="doc-options">
+            {hasDoc && doc.user_edited && (
+              <label className="check">
+                <input type="checkbox" checked={replaceCurrent} onChange={(e) => setReplaceCurrent(e.target.checked)} />
+                직접 고친 현재본도 새 생성본으로 바꾸기
+              </label>
+            )}
+          </div>
+          {hasDoc && doc.user_edited && !replaceCurrent && (
+            <p className="hint">직접 고친 원고는 그대로 두고, 새 생성본은 '새 생성본 있음'으로 알려 드립니다.</p>
+          )}
+          <div className="row-gap wrap">
+            <button type="button" disabled={busy} onClick={() => void generate()}>
+              {hasDoc ? '다시 만들기' : '만들기'}
+            </button>
+            {hasDoc && (
+              <button type="button" className="secondary" disabled={busy || dirty} onClick={() => void refill()} title={dirty ? '원고를 먼저 저장하세요' : undefined}>
+                표 다시 채우기
+              </button>
+            )}
+          </div>
+        </>
         {job && (jobActive || job.state !== 'done') && (
           <div className="doc-progress" role="status" aria-live="polite">
             {jobActive && <span className="doc-spinner" aria-hidden="true" />}

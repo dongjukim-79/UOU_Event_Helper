@@ -53,7 +53,7 @@ from app.contracts import (
 )
 from app.jobs import JobContext
 from app.jobs.manager import view_kind
-from app.llm.masking import Masker, MaskLeak, name_pattern
+from app.privacy.name_match import name_pattern
 from app.modules import registry
 from app.modules.manifest import DocKind, ModuleManifest, ScheduleTask
 from app.privacy import patterns
@@ -127,7 +127,7 @@ def test_stage3_modules_closed_by_default_and_open_by_flag(monkeypatch):
 
 def test_module_view_has_doc_kind_and_screen():
     v = ModuleView(id="x", name="x", stage=1, description="", implemented=True,
-                   external_model_allowed=True, handles_personal_data=False, uses_llm=False, provider_id=None)
+                   handles_personal_data=False, uses_llm=False, provider_id=None)
     assert v.doc_kind is None and v.screen is None   # 옛 응답 모양으로도 만들어진다
 
 
@@ -315,21 +315,14 @@ def test_print_seating_parking_notice_privacy_defaults():
     assert rec.method == "삭제" and "가상" not in rec.model_dump_json()
 
 
-# ---- 공용 형태 정규식·가림(2-4·2-5) --------------------------------------------------------
-
-def test_masking_uses_shared_patterns():
-    from app.llm import masking
-    assert masking._PATTERNS is patterns.PATTERNS
-
+# ---- 공용 형태 정규식·이름 정규식(2-4·2-5) --------------------------------------------------------
 
 def test_car_pattern_accepts_one_to_three_leading_digits():
     for front in ("1", "12", "123"):
         v = plate(front, "가", "0001")
-        m = Masker()
-        assert m.mask(f"차량 {v} 입니다") == "차량 [차량1] 입니다"
-    m = Masker()
+        assert patterns.CAR_RE.search(f"차량 {v} 입니다")
     long_digits = plate("1234", "가", "0001")   # 앞 숫자 4자리는 번호판이 아니다
-    assert m.mask(long_digits) == long_digits
+    assert not patterns.CAR_RE.search(long_digits)
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -356,28 +349,6 @@ def test_sensitive_value_shapes():
     assert not patterns.looks_like_rrn("가상01")
 
 
-def test_spaced_hangul_name_is_masked_and_clean():
-    m = Masker(["가상육"])
-    out = m.mask("가 상 육 님, 가상육 님, 가상 육 님")
-    assert out == "[이름1] 님, [이름1] 님, [이름1] 님"
-    m.assert_clean(out)
-    assert m.unmask(out) == "가 상 육 님, 가 상 육 님, 가 상 육 님"   # 처음 본 원래 값으로 되돌린다
-    # 사전 이름에 공백이 있어도 같은 이름으로 본다
-    m2 = Masker(["가상 칠"])
-    assert m2.mask("가상칠 님") == "[이름1] 님"
-
-
-def test_assert_clean_catches_spaced_name_leak():
-    m = Masker(["가상육"])
-    m.mask("가상육")
-    with pytest.raises(MaskLeak):
-        m.assert_clean("[이름1] 그리고 가 상 육")
-    # 한 번도 가리지 않은 가림기도 사전 이름의 띄어 쓴 형을 알아본다
-    with pytest.raises(MaskLeak) as e:
-        Masker(["가상팔"]).assert_clean("가 상팔 님")
-    assert "가상팔" not in str(e.value)
-
-
 def test_name_pattern_longest_first_and_english_exact():
     pat = name_pattern(["가상", "가상육", "Gasang Yuk", "가", ""])
     assert pat.fullmatch("가상육") and pat.fullmatch("가 상 육") and pat.fullmatch("가상")
@@ -387,15 +358,15 @@ def test_name_pattern_longest_first_and_english_exact():
     assert name_pattern([]) is None and name_pattern(["가"]) is None
 
 
-def test_thousand_names_masking_time():
+def test_thousand_names_pattern_time():
+    """명단 지우기(privacy.redact)가 쓰는 이름 정규식 — 1,000명이어도 빠르다."""
     names = [f"가상{i:03d}"[:2] + chr(0xAC00 + i) + chr(0xAC00 + (i * 7) % 11172) for i in range(1000)]
     text = ("행사 안내 문안입니다. " * 200) + " ".join(names[::50])
     t0 = time.perf_counter()
-    m = Masker(names)
-    out = m.mask(text)
-    m.assert_clean(out)
+    pat = name_pattern(names)
+    found = pat.findall(text)
     elapsed = time.perf_counter() - t0
-    assert m.counts.get("이름") == len(names[::50])
+    assert len(found) == len(names[::50])
     assert elapsed < 2.0, elapsed
 
 

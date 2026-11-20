@@ -7,10 +7,10 @@
    private/outputs/receipts/recog/<rc_id>.jpg에 둔다(개인정보 삭제 범위, 확정·제외 때 지움). 서버 재인코딩은 HEIC만,
    맥 OS 내장 sips로 한다(긴 변 > 1,600일 때만 -Z 1600 — 재실측 R8). 윈도우 HEIC는 '높은 호환성'·JPEG 다시 올리기 안내.
    지급용 영수증(payment_receipt)은 올리기부터 받지 않는다(S11).
-2. 인식(recognize_one): **온프레미스 공급자만**(receipts.onprem_only — 라우터가 외부 공급자를 거부, S9). 사진은 파생본을
-   이미지 부분으로, 텍스트 레이어 PDF는 pypdf로 뽑은 글을 글 모델로(질문 27 — 앱 kordoc은 pdfjs-dist 없이 PDF를 못 읽어
+2. 인식(recognize_one): 모듈별 지정 또는 전역 기본 공급자(2026-11-20 D3·D5 — 모든 공급자가 이미지 입력을 받는다).
+   사진은 파생본을 이미지 부분으로, 텍스트 레이어 PDF는 pypdf로 뽑은 글을 글 모델로(질문 27 — 앱 kordoc은 pdfjs-dist 없이 PDF를 못 읽어
    pypdf를 씀, 재실측 R7). 스캔 PDF(글 없음)는 인식하지 않고 사람 입력. PDF 글에 주민번호 형태가 보이면 모델로 보내지
-   않는다(S11). 생각 끔·temperature 0·json_schema strict(RECEIPT_EXTRACT_SCHEMA).
+   않는다(S11). temperature 0·json_schema strict(RECEIPT_EXTRACT_SCHEMA).
 3. 저장 전 형태 검사(S10): 상호·품목 글에서 전화·메일·주민번호·카드번호 형태를 지우고, 번호 칸에 그런 형태가 오면 비운다.
    카드는 끝 4자리만(계약 검증기). 소지자·대표자 이름·현금영수증 식별번호·배달 주소 칸은 계약에 없다.
 4. 검사(check_values, 6-3): 오류에 **한 칸이라도** 걸린 인식 결과는 doc_type 말고 모든 칸을 ai_rejected로 비운다(기록
@@ -20,7 +20,7 @@
 6. 원본 지우기(originals·delete_originals): 영수증·증빙 원본은 회계 기록이라 개인정보 전체 삭제에 들지 않고 사람이 지울
    때까지 남는다. 필요 없는 원본은 사람이 확인해 지우고 삭제 기록(값 없음)을 남긴다(2-7).
 
-이 모듈은 AI 요청에 영수증 이미지·글을 온프레미스 공급자로만 보낸다(라우터 resolve·check_images가 한 번 더 막는다).
+영수증 이미지·글은 고른 공급자로 보낸다(학내/학외 구분 없음, D3). 지급용 영수증(S11)은 모델에 보내지도 앱에 두지도 않는다.
 2026-11-20: 외부 회계 시스템 연동(초안 기록과의 짝짓기·파일 없는 연동 건·지출 서류 대조)은 뺐다.
 """
 from __future__ import annotations
@@ -856,7 +856,7 @@ def build_request(*, image_jpeg: bytes | None = None, text: str | None = None) -
         content = [TextPart(text=f"{PDF_NOTE}\n\n〔PDF 글〕\n{body}\n〔PDF 글 끝〕")]
     return GenRequest(system=system_prompt(), messages=[Message(role="user", content=content)],
                       json_schema=RECEIPT_EXTRACT_SCHEMA, temperature=TEMPERATURE, max_tokens=MAX_TOKENS,
-                      module_id=MODULE, thinking=False)
+                      module_id=MODULE)
 
 
 def parse_extract(parsed: Any, text: str = "") -> ReceiptExtract | None:
@@ -996,7 +996,7 @@ async def run_recognition(settings: Settings, folder: Path, event_id: str, ids: 
         res = None
         if isinstance(plan, RecogPlan):
             req = build_request(image_jpeg=plan.image) if plan.method == "vision" else build_request(text=plan.text)
-            res = await llm_router.generate(settings, MODULE, req, queue=queue)   # 외부 공급자면 여기서도 거부(S9)
+            res = await llm_router.generate(settings, MODULE, req, queue=queue)
         if job.cancel_requested:
             break
 

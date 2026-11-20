@@ -28,7 +28,7 @@ TEXT_MAX = 2000
 ERROR_CODE_RE = re.compile(r"^[a-z_]{1,40}$")
 SID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$")
 
-NOTICE = ("요청은 요청자 구분 번호와 함께 관리자의 구글 시트(국외)에 보관되고, 학내 서버 AI로 분류됩니다. 시트의 요청 글은 "
+NOTICE = ("요청은 요청자 구분 번호와 함께 관리자의 구글 시트(국외)에 보관되고, 관리자가 고른 AI로 분류됩니다. 시트의 요청 글은 "
           "관리자가 가져가면 지워지고 상태 행은 최종 처리 90일 뒤 지워집니다. 관리자 PC의 원문은 최종 처리 1년 뒤 지워집니다. "
           "채택된 내용만 요약해 개발 이슈로 옮깁니다. 사람 이름·연락처·실제 행사명은 적지 마세요 — '○○ 설명회'처럼 현상만 "
           "적어 주세요.")
@@ -84,7 +84,7 @@ def _event_people(folder: Path) -> list[str]:
 
 
 def pc_names(settings: Settings) -> list[str]:
-    """이 PC 행사 폴더 전체의 명단 이름(참석자 성명·영문 성명, 내빈·사회자, 행사별 가림 사전). 폴더가 없으면 빈 목록."""
+    """이 PC 행사 폴더 전체의 명단 이름(참석자 성명·영문 성명, 내빈·사회자, 행사별 이름 사전). 폴더가 없으면 빈 목록."""
     root = settings.events_root
     if not root or not Path(root).is_dir():
         return []
@@ -100,7 +100,7 @@ def pc_names(settings: Settings) -> list[str]:
 
 
 def pc_event_titles(settings: Settings) -> list[str]:
-    """이 PC 행사 이름(관리자 쪽 가림·이슈 게이트의 '행사명'). 4자 이상만."""
+    """이 PC 행사 이름(관리자 쪽 이슈 게이트의 '행사명'). 4자 이상만."""
     root = settings.events_root
     if not root or not Path(root).is_dir():
         return []

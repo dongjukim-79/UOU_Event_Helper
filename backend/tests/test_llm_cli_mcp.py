@@ -249,13 +249,13 @@ async def test_check_reports_mcp_status(monkeypatch):
     monkeypatch.setattr(CLIProvider, "_run", fake_run)
     monkeypatch.setattr(cli_mod.shutil, "which", lambda name: f"/fake/bin/{name}")
     _probe(monkeypatch, HELP_OK)
-    st = await CLIProvider(ProviderConfig(id="x", kind="cli_codex")).check()
+    st = await CLIProvider(ProviderConfig(id="x", kind="cli_codex")).check(live=False)
     assert st.ok and "사용자 MCP 서버 끔" in st.detail
     _probe(monkeypatch, HELP_OLD)
-    st = await CLIProvider(ProviderConfig(id="x", kind="cli_gemini")).check()
+    st = await CLIProvider(ProviderConfig(id="x", kind="cli_gemini")).check(live=False)
     assert st.ok and "사용자 MCP 서버가 함께 뜰 수 있습니다" in st.detail
     accounting_on(monkeypatch, "receipts")
-    st = await CLIProvider(ProviderConfig(id="x", kind="cli_gemini")).check()
+    st = await CLIProvider(ProviderConfig(id="x", kind="cli_gemini")).check(live=False)
     assert st.ok
 
 

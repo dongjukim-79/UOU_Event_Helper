@@ -1,7 +1,7 @@
 // 4단계 화면 갈래 B(현수막·배너·안내 표시판·진행 슬라이드)끼리 함께 쓰는 작은 도우미.
 // 공용 부품(common.tsx)은 포스터 갈래와 함께 쓰므로 고치지 않고, B 화면만 쓰는 것을 여기에 둔다.
 import { useEffect, useState, type DragEvent } from 'react'
-import { ApiError, errorMessage, isJobBusy, type NameCandidate } from '../../api'
+import { errorMessage, isJobBusy } from '../../api'
 import './stage4B.css'
 
 /** 목록에서 i번째를 to 자리로 옮긴 새 배열(끌어서 순서·위/아래 단추). */
@@ -17,12 +17,6 @@ export function moveTo<T>(list: T[], from: number, to: number): T[] {
 export function startErrorText(e: unknown): string {
   if (isJobBusy(e)) return '이 화면의 다른 작업이 아직 돌고 있습니다. 끝난 뒤 다시 누르세요.'
   return errorMessage(e)
-}
-
-/** 422 mask_check(외부 AI로 보내기 전 이름 후보 확인)의 후보 목록. 아니면 null. */
-export function maskCandidates(e: unknown): NameCandidate[] | null {
-  if (!(e instanceof ApiError) || e.status !== 422 || e.code !== 'mask_check') return null
-  return Array.isArray(e.detail) ? (e.detail as NameCandidate[]) : []
 }
 
 /**

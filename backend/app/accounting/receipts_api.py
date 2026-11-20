@@ -8,7 +8,7 @@
 | GET | /api/events/{id}/accounting/receipts | AccountingView(module receipts, records = ReceiptRecord 목록, 지적) |
 | POST | /api/events/{id}/accounting/receipts/files | multipart: kind(증빙 종류, 기본 other_receipt = 영수증류), files(원본 여러 장), recog_<n>(n번째 원본의 인식용 파생본 JPEG) → {records, same_file} |
 | GET | /api/events/{id}/accounting/receipts/files/{rc_id} | 원본(inline, S13). ?recog=1이면 인식용 파생본(확인 화면 — HEIC 원본은 브라우저가 못 그림) |
-| POST | /api/events/{id}/accounting/receipts/recognize | {ids} → 202 JobView(kind accounting, 온프레미스 공급자 줄). 외부 공급자·공급자 없음이면 시작 전 409 provider |
+| POST | /api/events/{id}/accounting/receipts/recognize | {ids} → 202 JobView(kind accounting, 영수증 인식 공급자 줄). 공급자 없음이면 시작 전 409 provider |
 | PUT | /api/events/{id}/accounting/receipts/records/{rc_id} | ReceiptUpdate(확정 값·종류·개인카드·제외·다시 열기) → ReceiptRecord |
 | GET | /api/events/{id}/accounting/receipts/originals | 원본이 남아 있는 기록(+ 기록 없는 receipts/ 파일) 목록 — OriginalItem |
 | POST | /api/events/{id}/accounting/receipts/originals/delete | {ids, confirm: true} → 원본 실제 삭제 + 삭제 기록 → {deleted} |
@@ -210,23 +210,19 @@ def put_record(request: Request, response: Response, event_id: str, rc_id: str,
 
 # ---- 인식 -------------------------------------------------------------------------------------
 
-def _onprem_provider(settings: Settings) -> ProviderConfig:
-    """영수증 인식 공급자. 외부(학외)·이미지를 못 보내는 공급자면 작업을 시작하기 전에 막는다(S9, 질문 24).
-    router.resolve가 onprem_only로 외부를 거부하고, 여기서 locality·종류를 한 번 더 본다."""
+def _provider(settings: Settings) -> ProviderConfig:
+    """영수증 인식 공급자(모듈별 지정 또는 전역 기본). 2026-11-20 D3·D5: 모든 공급자가 이미지 입력을 받으므로
+    공급자 종류로 막지 않는다. 공급자가 정해지지 않았으면 작업을 시작하기 전에 409 provider."""
     try:
-        config = llm_router.resolve(settings, rc.MODULE)
+        return llm_router.resolve(settings, rc.MODULE)
     except ProviderError as e:
         raise ApiError(409, "provider", f"{e} — 칸은 직접 넣을 수 있습니다.") from e
-    if config.locality != "onprem" or config.kind != "openai_compat":
-        raise ApiError(409, "provider", "영수증 인식은 온프레미스(학내) OpenAI 호환 공급자로만 합니다. 설정에서 영수증 인식 모듈의 "
-                                        "공급자를 온프레미스로 지정하거나 칸을 직접 넣으세요.")
-    return config
 
 
 @router.post(BASE + "/recognize", response_model=JobView, status_code=202)
 async def post_recognize(request: Request, event_id: str, body: RecognizeRequest = Body(...)) -> JobView:
     settings, event, folder = await asyncio.to_thread(_open, request, event_id)
-    config = _onprem_provider(settings)
+    config = _provider(settings)
     ids = await asyncio.to_thread(_guard, rc.recognizable_ids, folder, body.ids)
     ctx = await asyncio.to_thread(_context, request, settings, event, folder)
     manager = get_manager(request)

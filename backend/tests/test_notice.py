@@ -442,15 +442,17 @@ async def test_generate_notice_end_to_end_without_roster_values(env, notice_on):
     inp = _inp_seat()
     inp.arrive_by = "13:50"
     eid, folder = await _setup(env, inp)
-    env.settings(default_provider="claude")       # 외부 공급자 — 그래도 명단 값은 요청에 없어야 한다
-    done = await env.run(eid, "notice", {"names_confirmed": True})
+    env.settings(default_provider="claude")       # 구독 CLI — 가림이 없어도(D4) 명단 값은 구조상 요청에 없다
+    done = await env.run(eid, "notice")
     assert done["state"] == "done"
     calls = env.calls("notice")
     assert [c[1] for c in calls] == ["draft"]      # 검토·재작성 없음
     req = calls[0][2]
     sent = "\n".join([req.system, *(m.content for m in req.messages)])
+    import re
     for s in SECRETS:
-        assert s not in sent, s
+        # '가상사'는 행사 재원 '가상사업비'(행사 사실)와 겹치므로 낱말 경계로 본다
+        assert not re.search(re.escape(s) + r"(?![가-힣])", sent), s
     assert req.temperature == 0.4 and req.max_tokens == 1200
     doc = await env.doc(eid, "notice")
     md = doc["markdown"]

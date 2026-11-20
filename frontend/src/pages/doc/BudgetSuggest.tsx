@@ -1,25 +1,21 @@
 // 예산표 문서의 [AI 항목 제안]: 제안 작업을 돌려 받은 항목을 골라 행사 기본정보 예산(event.json)에 넣는다.
 // 제안은 저장되지 않는다(GET 결과만). 넣을 때는 읽은 revision으로 저장해 남의 수정과 겹치면 409로 막는다.
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ApiError,
   api,
   errorMessage,
-  isMaskCheckError,
-  maskViewFromError,
   jobStatusText,
   type BudgetItem,
   type BudgetSuggestion,
   type Event,
   type EventInput,
   type JobView,
-  type MaskCheckView,
 } from '../../api'
 import { ErrorBox, InfoBox } from '../../components'
 import { useJob } from '../../hooks/useJob'
 import { formatWon } from '../../format'
-import MaskConfirm from './MaskConfirm'
 
 export interface BudgetSuggestProps {
   eventId: string
@@ -35,8 +31,6 @@ function toInput(ev: Event): EventInput {
 
 export default function BudgetSuggest({ eventId, onInserted }: BudgetSuggestProps) {
   const [extra, setExtra] = useState('')
-  const [mask, setMask] = useState<MaskCheckView | null>(null)
-  const lastMask = useRef<MaskCheckView | null>(null) // 422 mask_check의 후보를 얹을 직전 학외 판정
   const [jobId, setJobId] = useState<string | null>(null)
   const [initial, setInitial] = useState<JobView | null>(null)
   const [result, setResult] = useState<BudgetSuggestion | null>(null)
@@ -58,35 +52,17 @@ export default function BudgetSuggest({ eventId, onInserted }: BudgetSuggestProp
     },
   })
 
-  const submit = async (confirmed: boolean) => {
+  const submit = async () => {
     setBusy(true)
     setErr(null)
     setDone(null)
     setResult(null)
     try {
-      if (!confirmed) {
-        const mc = await api.maskCheck(eventId, 'budget_table', { extra_instruction: extra })
-        lastMask.current = mc
-        if (mc.external) {
-          setMask(mc)
-          return
-        }
-      }
-      const v = await api.suggestBudget(eventId, { extra_instruction: extra, names_confirmed: confirmed })
+      const v = await api.suggestBudget(eventId, { extra_instruction: extra })
       setInitial(v)
       setJobId(v.id)
     } catch (e) {
-      if (isMaskCheckError(e)) {
-        try {
-          const mc = await maskViewFromError(e, lastMask.current, () =>
-            api.maskCheck(eventId, 'budget_table', { extra_instruction: extra }),
-          )
-          lastMask.current = mc
-          setMask(mc)
-        } catch (e2) {
-          setErr(errorMessage(e2))
-        }
-      } else setErr(errorMessage(e))
+      setErr(errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -124,28 +100,15 @@ export default function BudgetSuggest({ eventId, onInserted }: BudgetSuggestProp
         행사 내용으로 예산 항목을 제안받아 골라 넣습니다. 넣은 항목은{' '}
         <Link to={`/events/${encodeURIComponent(eventId)}/edit`}>기본정보 수정</Link>에서 비목·산출근거를 고칠 수 있습니다.
       </p>
-      {mask ? (
-        <MaskConfirm
-          eventId={eventId}
-          view={mask}
-          what="예산 항목 제안"
-          onCancel={() => setMask(null)}
-          onProceed={() => {
-            setMask(null)
-            void submit(true)
-          }}
-        />
-      ) : (
         <div className="row-gap wrap">
           <label htmlFor="bs-extra" className="doc-grow">
             추가 지침 (선택)
             <input id="bs-extra" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="예: 다과는 1인 5천 원 이하" />
           </label>
-          <button type="button" disabled={busy || active} onClick={() => void submit(false)}>
+          <button type="button" disabled={busy || active} onClick={() => void submit()}>
             항목 제안받기
           </button>
         </div>
-      )}
       {job && active && (
         <div className="doc-progress" role="status">
           <span className="doc-spinner" aria-hidden="true" />

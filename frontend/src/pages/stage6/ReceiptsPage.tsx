@@ -1,7 +1,7 @@
 // 영수증 화면 /events/:id/accounting/receipts(stage6-design 7-3 3·3-2).
 // 탭: [올리기] 끌어 놓기·종류 고르기·인식용 파생본·[인식] · [확인] 왼쪽 원본 확대 | 오른쪽 칸(금액·날짜 맨 위,
 // 칸마다 '모델이 읽음/비움/사람', 비운 칸 강조)·검사 · [목록] 종류·상태·합계·원본 지우기(확인 대화 뒤).
-// 인식은 온프레미스 공급자만(질문 24) — 외부면 서버가 시작 전에 409 provider. 영수증 값은 화면 상태에만 둔다.
+// 인식은 설정에서 고른 공급자로(그림 입력) — 공급자가 정해지지 않았으면 서버가 시작 전에 409 provider. 영수증 값은 화면 상태에만 둔다.
 import { useCallback, useRef, useState } from 'react'
 import { api, type JobView, type ReceiptRecord, type ReceiptsView } from '../../api'
 import { Badge } from '../../components'

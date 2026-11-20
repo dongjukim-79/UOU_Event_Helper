@@ -13,9 +13,9 @@ from app.llm import router
 from app.llm.base import GenRequest, GenResult, Message, ProviderConfig, ProviderError
 from app.llm.queue import ProviderQueue, lane_key
 
-DGX = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1",
+COMPAT = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1",
                      model="m", concurrency=2)
-DGX_PRECISE = ProviderConfig(id="dgx-precise", kind="openai_compat", base_url="http://10.0.0.5:8000/v1/",
+COMPAT_SLASH = ProviderConfig(id="dgx-precise", kind="openai_compat", base_url="http://10.0.0.5:8000/v1/",
                              model="m", concurrency=2, timeout_s=600)
 ONE = ProviderConfig(id="one", kind="openai_compat", base_url="http://10.0.0.6:8000/v1",
                      model="m", concurrency=1)
@@ -61,8 +61,8 @@ async def until(cond, timeout=2.0):
 # ---- 줄(ProviderQueue) ------------------------------------------------------------
 
 def test_lane_key_is_base_url_and_model():
-    assert lane_key(DGX) == lane_key(DGX_PRECISE)          # 끝 '/' 차이는 같은 서버
-    assert lane_key(DGX) != lane_key(DGX.model_copy(update={"model": "other"}))
+    assert lane_key(COMPAT) == lane_key(COMPAT_SLASH)          # 끝 '/' 차이는 같은 서버
+    assert lane_key(COMPAT) != lane_key(COMPAT.model_copy(update={"model": "other"}))
     cli = ProviderConfig(id="c", kind="cli_claude")
     assert lane_key(cli) == ("cli_claude", "")
 
@@ -100,9 +100,9 @@ async def test_queue_cancel_waiter_leaves_line():
 
 async def test_queue_shared_between_profiles_on_same_server():
     q = ProviderQueue()
-    a, b = q.take(DGX), q.take(DGX_PRECISE)
-    c = q.take(DGX)
-    assert a.granted and b.granted and c.position == 1   # 정밀 모드 프로필도 같은 2자리를 나눠 씀
+    a, b = q.take(COMPAT), q.take(COMPAT_SLASH)
+    c = q.take(COMPAT)
+    assert a.granted and b.granted and c.position == 1   # 주소 끝 '/'만 다른 프로필도 같은 2자리를 나눠 씀
 
 
 async def test_queue_concurrency_raise_wakes_waiters():
@@ -146,7 +146,7 @@ async def test_state_transitions_and_result():
         ctx.set_generation("g_1")
         return {"ok": True}
 
-    v = m.submit("ev1", "plan", body, provider=DGX)
+    v = m.submit("ev1", "plan", body, provider=COMPAT)
     assert v.state == "queued" and v.provider_id == "dgx"
     await m.drain()
     done = m.get(v.id)
@@ -177,7 +177,7 @@ async def test_failures_are_reported():
     async def crash(ctx):
         raise RuntimeError("뜻밖")
 
-    a = m.submit("ev", "plan", provider_fail, provider=DGX)
+    a = m.submit("ev", "plan", provider_fail, provider=COMPAT)
     b = m.submit("ev", "press", crash, depends_on=[])
     await m.drain()
     assert m.get(a.id).state == "failed" and m.get(a.id).error == "AI 서버에 연결할 수 없습니다"
@@ -219,7 +219,6 @@ async def test_slot_held_across_steps_via_router(monkeypatch):
             return GenResult(text="ok")
 
     monkeypatch.setattr(router, "make_provider", lambda c, s: Fake(c))
-    monkeypatch.setattr(router, "_manifest", lambda mid: None)
     s = Settings(providers=[ONE], default_provider="one")
 
     def body(name):
@@ -329,10 +328,10 @@ async def test_depends_on_waits_for_plan():
     async def dep_body(ctx: JobContext):
         started.append((ctx.module_id, m.get(plan.id).state))
 
-    plan = m.submit("ev", "plan", plan_gate.body(), provider=DGX)
-    coop = m.submit("ev", "coop_letter", dep_body, provider=DGX)   # reads_artifacts=['plan']에서 끌어냄
-    venue = m.submit("ev", "venue", dep_body, provider=DGX)        # 기다리지 않음
-    other = m.submit("ev2", "press", dep_body, provider=DGX)       # 다른 행사의 계획서는 상관없음
+    plan = m.submit("ev", "plan", plan_gate.body(), provider=COMPAT)
+    coop = m.submit("ev", "coop_letter", dep_body, provider=COMPAT)   # reads_artifacts=['plan']에서 끌어냄
+    venue = m.submit("ev", "venue", dep_body, provider=COMPAT)        # 기다리지 않음
+    other = m.submit("ev2", "press", dep_body, provider=COMPAT)       # 다른 행사의 계획서는 상관없음
     assert coop.depends_on == [plan.id] and coop.state == "blocked"
     assert venue.depends_on == [] and other.depends_on == []
     await asyncio.sleep(0.02)
@@ -391,7 +390,7 @@ async def test_server_waiting_only_while_ai_running():
 
     m = make_manager(server_probe=probe)
     g = Gate()
-    v = m.submit("ev", "plan", g.body(), provider=DGX)
+    v = m.submit("ev", "plan", g.body(), provider=COMPAT)
     await g.started.wait()
     assert (await m.get_live(v.id)).server_waiting == 3
     assert m.get(v.id).server_waiting == 3
@@ -435,7 +434,7 @@ def test_works_across_event_loops():
     assert asyncio.run(round_("stuck")).state == "done"    # 중복으로 막히지 않는다
 
 
-# ---- DGX /health ----------------------------------------------------------------
+# ---- OpenAI 호환 서버 /health ----------------------------------------------------------------
 
 def test_health_url_and_parse():
     assert health_url("http://10.0.0.5:8000/v1/") == "http://10.0.0.5:8000/health"
@@ -455,23 +454,25 @@ async def test_health_probe_caches_and_skips_unsupported():
 
     now = [0.0]
     probe = HealthProbe(transport=httpx.MockTransport(handler), clock=lambda: now[0])
-    assert await probe(DGX) == 4
-    assert await probe(DGX_PRECISE) == 4          # 같은 서버는 잠깐 재사용
+    assert await probe(COMPAT) == 4
+    assert await probe(COMPAT_SLASH) == 4          # 같은 서버는 잠깐 재사용
     now[0] = 5.0
-    assert await probe(DGX) == 4
+    assert await probe(COMPAT) == 4
     assert hits == ["http://10.0.0.5:8000/health"] * 2
     assert await probe(ProviderConfig(id="c", kind="cli_claude")) is None
+    assert await probe(ProviderConfig(id="a", kind="api_openai")) is None and len(hits) == 2
+    # 학내/학외 구분이 없다(D3) — 어느 주소의 OpenAI 호환 서버든 /health를 읽는다
     ext = ProviderConfig(id="x", kind="openai_compat", base_url="https://api.example.com/v1")
-    assert await probe(ext) is None and len(hits) == 2
+    assert await probe(ext) == 4 and hits[-1] == "https://api.example.com/health"
 
 
 async def test_health_probe_failure_is_none():
     def boom(request):
         raise httpx.ConnectError("끊김")
 
-    assert await HealthProbe(transport=httpx.MockTransport(boom))(DGX) is None
+    assert await HealthProbe(transport=httpx.MockTransport(boom))(COMPAT) is None
     bad = HealthProbe(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="not json")))
-    assert await bad(DGX) is None
+    assert await bad(COMPAT) is None
 
 
 async def test_cancel_running_keeps_conflict_until_body_stops():
@@ -542,17 +543,17 @@ async def test_llm_time_counts_overlap_once():
     m = make_manager(queue=q)
 
     async def call():
-        async with q.slot(DGX):
+        async with q.slot(COMPAT):
             await asyncio.sleep(0.1)
 
     async def body(ctx: JobContext):
         await asyncio.gather(call(), call(), call())
         mid = ctx.llm_s
-        async with q.slot(DGX):
+        async with q.slot(COMPAT):
             await asyncio.sleep(0.05)
         return mid
 
-    a = m.submit("ev", "plan", body, provider=DGX)
+    a = m.submit("ev", "plan", body, provider=COMPAT)
     await m.drain()
     t = m.timings(a.id)
     assert 0.09 <= m.result(a.id) < 0.2
@@ -563,8 +564,8 @@ async def test_blocked_wait_counts_as_queue_wait():
     """선행 대기도 앱 안 대기(queue_wait_s)로 센다: elapsed_s = queue_wait_s + llm_s + 코드 처리."""
     m = make_manager()
     g = Gate()
-    plan = m.submit("ev", "plan", g.body(), provider=DGX)
-    press = m.submit("ev", "press", Gate().body(), provider=DGX)
+    plan = m.submit("ev", "plan", g.body(), provider=COMPAT)
+    press = m.submit("ev", "press", Gate().body(), provider=COMPAT)
     await asyncio.sleep(0.1)
     for j in (press,):
         assert m.get(j.id).state == "blocked"

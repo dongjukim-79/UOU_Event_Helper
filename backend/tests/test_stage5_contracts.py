@@ -85,8 +85,9 @@ def test_stage5_declarations():
     for m in (rp, es, sv):
         assert m.stage == 5 and m.screen == "attendee" and m.handles_personal_data is True
     assert rp.uses_llm is False                                   # 질문 23
-    assert es.uses_llm is False and es.external_model_allowed is False   # 서명 이미지는 어디에도(2-11)
-    assert sv.uses_llm is True and sv.external_model_allowed is False    # 질문 25·26: 온프레미스만
+    assert es.uses_llm is False                                   # 서명 이미지는 어디에도(2-11) — AI 요청 자체가 없다
+    assert sv.uses_llm is True                                    # 주관식 요약(질문 26) — 모든 공급자(D3)
+    assert not hasattr(es, "external_model_allowed")              # 학내/학외 구분 칸 없음(D3)
     assert es.roster_fields == ["name", "affiliation", "position", "attendance", "precedence", "checked_in"]
     assert set(registry.ROSTER_MODULES) >= {"recruit_page", "esign", "survey"}
     assert registry.ATTENDEE_PAGE_MODULES == ("recruit_page", "esign", "survey")

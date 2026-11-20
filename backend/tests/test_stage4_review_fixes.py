@@ -44,7 +44,7 @@ from app.promo.sanitize import sanitize, sanitize_css, sanitize_style_attr, toke
 
 from promo_poster_support import (   # noqa: E402 — tests/ 경로(conftest)
     GOOD, PHONE, TRUNCATED, VENUE, FakeJob, external_settings, fake_checker, good_inputs, install, make_event,
-    onprem_settings, write_inputs,
+    compat_settings, write_inputs,
 )
 
 EVIL = "evil.example.com"
@@ -55,7 +55,7 @@ def _chosen(tmp_path, monkeypatch, reply: str = GOOD):
     _, event, folder = make_event(tmp_path)
     write_inputs(folder, good_inputs())
     install(monkeypatch, [reply])
-    p = gen.prepare(event, folder, "poster", onprem_settings(), mode="draft", count=1)
+    p = gen.prepare(event, folder, "poster", compat_settings(), mode="draft", count=1)
     p.checker = fake_checker()
     out = asyncio.run(gen.run(p, FakeJob(), None))
     ps.choose(event, folder, "poster", out.variant_ids[0], values=pv.fact_values(event, good_inputs()))
@@ -77,8 +77,7 @@ def test_revise_checks_current_text_for_fact_leak(tmp_path, monkeypatch):
     _edit_current(event, folder, "지금 신청하세요", f"{VENUE}에서 만나요")
     log, _ = install(monkeypatch, [GOOD])
     with pytest.raises(pv.FactLeakError) as ei:
-        gen.prepare(event, folder, "poster", external_settings(), mode="revise", request="제목을 더 크게",
-                    names_confirmed=True)
+        gen.prepare(event, folder, "poster", external_settings(), mode="revise", request="제목을 더 크게")
     assert ("대표 시안 문구", "장소") in ei.value.leak.items
     assert not log        # 아무것도 보내지 않았다
 
@@ -87,20 +86,16 @@ def test_revise_checks_current_text_for_dates(tmp_path, monkeypatch):
     event, folder, _ = _chosen(tmp_path, monkeypatch)
     _edit_current(event, folder, "지금 신청하세요", "12월 10일에 만나요")
     with pytest.raises(pv.FactLeakError) as ei:
-        gen.prepare(event, folder, "poster", onprem_settings(), mode="revise", request="제목을 더 크게")
+        gen.prepare(event, folder, "poster", compat_settings(), mode="revise", request="제목을 더 크게")
     assert any(k == "날짜" for _, k in ei.value.leak.items)
 
 
-def test_revise_name_gate_sees_current_text(tmp_path, monkeypatch):
+def test_revise_has_no_name_gate(tmp_path, monkeypatch):
+    """D4: 이름 후보 확인(mask_check)이 없다 — 어느 공급자든 이름처럼 보이는 글을 묻지 않고 보낸다."""
     event, folder, _ = _chosen(tmp_path, monkeypatch)
     _edit_current(event, folder, "지금 신청하세요", "가상인 교수 특강")
-    with pytest.raises(gen.PromoError) as ei:
-        gen.prepare(event, folder, "poster", external_settings(), mode="revise", request="제목을 더 크게")
-    assert ei.value.code == "mask_check" and "가상인" in ei.value.message
-    # 확인하면 보낸다(온프레미스는 묻지 않는다)
-    gen.prepare(event, folder, "poster", external_settings(), mode="revise", request="제목을 더 크게",
-                names_confirmed=True)
-    gen.prepare(event, folder, "poster", onprem_settings(), mode="revise", request="제목을 더 크게")
+    gen.prepare(event, folder, "poster", external_settings(), mode="revise", request="제목을 더 크게")
+    gen.prepare(event, folder, "poster", compat_settings(), mode="revise", request="제목을 더 크게")
 
 
 def test_html_outgoing_texts_skip_css_and_markers():
@@ -180,7 +175,7 @@ def test_sanitize_fuzz_idempotent_no_external():
 
 def test_bundle_html_has_resource_csp_and_fs_scale(tmp_path, monkeypatch):
     event, folder, _ = _chosen(tmp_path, monkeypatch)
-    s = onprem_settings()
+    s = compat_settings()
     plans = cv.plan_formats(event, folder, "poster", ["a4_p"], settings=s, inputs=good_inputs())
     font = R.fonts_for_outputs(s)[0]
     page = zipfile.ZipFile(io.BytesIO(cv.html_bundle(plans[0].built, font, settings=s, fs_scale=0.78))) \
@@ -198,7 +193,7 @@ def test_static_findings_survive_render_record(tmp_path, monkeypatch):
     meta = ps.read_meta(folder, "poster")
     before = poster_api.view_findings(event, folder, "poster", inputs, meta)
     assert any(f.kind == "표식" for f in before) and any(f.kind == "교명" for f in before)
-    plans = cv.plan_formats(event, folder, "poster", ["a4_p"], settings=onprem_settings(), inputs=inputs)
+    plans = cv.plan_formats(event, folder, "poster", ["a4_p"], settings=compat_settings(), inputs=inputs)
     assert any(f.kind == "표식" for f in plans[0].static)
     # 렌더 결과만으로 meta.findings를 바꿔도(옛 기록 포함) 화면에는 정적 위반이 남는다
     ps.record_render(event, folder, "poster", results=[], exports=[], findings=[], moves={})
@@ -213,7 +208,7 @@ def test_override_digits_are_reported(tmp_path, monkeypatch):
     view = poster_api.view_findings(event, folder, "poster", inputs, ps.read_meta(folder, "poster"))
     hit = [f for f in view if "문구 덮어쓰기" in f.message]
     assert hit and hit[0].kind == "표식" and "A4 가로" in hit[0].message
-    plans = cv.plan_formats(event, folder, "poster", ["a4_l"], settings=onprem_settings(), inputs=inputs)
+    plans = cv.plan_formats(event, folder, "poster", ["a4_l"], settings=compat_settings(), inputs=inputs)
     assert any("문구 덮어쓰기" in f.message for f in plans[0].static)
     assert cc.override_findings({"cta#0": "{{신청}} 지금 신청"}, "A4 가로") == []
 
@@ -469,7 +464,7 @@ def test_partial_failure_is_reported_in_step(tmp_path, monkeypatch):
     _, event, folder = make_event(tmp_path)
     write_inputs(folder, good_inputs())
     install(monkeypatch, [GOOD, TRUNCATED, TRUNCATED])
-    p = gen.prepare(event, folder, "poster", onprem_settings(), mode="draft", count=2)
+    p = gen.prepare(event, folder, "poster", compat_settings(), mode="draft", count=2)
     p.checker = fake_checker()
     job = FakeJob()
     out = asyncio.run(gen.run(p, job, None))

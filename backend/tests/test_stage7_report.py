@@ -910,16 +910,16 @@ def test_unbulleted_effect_sentence_is_checked_like_item():
     assert _kinds(ok).get("항목 기호", 0) == 0
 
 
-def test_external_prompt_program_has_titles_and_times_only():
+def test_prompt_program_has_affiliation_topic_but_no_owner():
+    """D4: '외부 공급자면 순서 제목만' 축소는 없앴다 — 진행 순서는 발표 소속·주제까지, 담당은 늘 뺀다."""
     ev = event(program=[{"start": "14:00", "end": "14:30", "title": "연구 발표", "affiliation": "가상대학교 가상연구실",
                          "topic": "가상 주제 비공개", "owner": "가상실명갑"}])
     f = make_facts()
-    _, ext_blocks = rprompt.report_values(ev, ReportInputs(), [], facts=f, external=True)
-    text = "\n".join(b for _, b in ext_blocks)
+    _, blocks = rprompt.report_values(ev, ReportInputs(), [], facts=f)
+    text = "\n".join(b for _, b in blocks)
     assert "연구 발표" in text and "14:00~14:30" in text
-    assert "가상연구실" not in text and "가상 주제 비공개" not in text and "가상실명갑" not in text
-    _, on_blocks = rprompt.report_values(ev, ReportInputs(), [], facts=f, external=False)
-    assert "가상연구실" in "\n".join(b for _, b in on_blocks)
+    assert "가상연구실" in text and "가상 주제 비공개" in text
+    assert "가상실명갑" not in text
 
 
 def test_retro_skip_turns_off_memo_confirm(tmp_path, metas):

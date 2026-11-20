@@ -18,7 +18,7 @@ import unicodedata
 from collections.abc import Iterable
 
 from app.contracts import Finding
-from app.llm.masking import name_pattern
+from app.privacy.name_match import name_pattern
 from app.pipeline.names import NOT_NAMES, TITLES, find_candidates
 from app.privacy.patterns import (
     CAR_RE, CARD_RE, EMAIL_RE, PHONE_AREA_RE, PHONE_BARE_RE, PHONE_INTL_RE, PHONE_MOBILE_RE, RRN_RE,

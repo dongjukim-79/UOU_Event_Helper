@@ -160,7 +160,7 @@ def render(text: str, values: Mapping[str, object], *, where: str = "",
 
     - 글에 나온 자리표시자 중 값이 없거나 None인 것이 있으면 MissingPlaceholderError.
     - 쓰지 않는 값이 남는 것은 허용한다(공통 값 묶음을 그대로 넘길 수 있게).
-    - value_filter(가림 등)를 모든 값에 먼저 적용한다. 그다음 표식 괄호를 바꾼다(sanitize_value).
+    - value_filter(값 거르개 — 지금은 쓰는 곳이 없다)를 모든 값에 먼저 적용한다. 그다음 표식 괄호를 바꾼다(sanitize_value).
       `raw`에 든 이름(조립기가 만든 골격 등)은 필터·괄호 바꿈을 건너뛴다.
     - `keep_markers`에 든 이름(검토·재작성의 원고 등)은 필터는 적용하되 괄호 바꿈만 건너뛴다 —
       원고 속 진짜 표식(〔표:개요〕 등)이 [표:개요]로 바뀌어 재작성본에서 사라지지 않게 한다.

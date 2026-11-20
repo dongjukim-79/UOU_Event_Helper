@@ -503,7 +503,6 @@ function ScenarioFields({
                   <th>구분</th>
                   <th>소개 순위</th>
                   <th>역할</th>
-                  <th title="학외 AI에는 기본으로 직위만 보내고 소속은 표식으로 바꿉니다">외부 AI에 소속</th>
                   <th>
                     <span className="sr-only">빼기</span>
                   </th>
@@ -537,17 +536,6 @@ function ScenarioFields({
                         <option>축사</option>
                       </select>
                     </td>
-                    <td data-label="외부 AI에 소속">
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          aria-label={`내빈 ${g.no} 외부 AI에 소속도 보냄`}
-                          checked={!!g.send_affiliation}
-                          onChange={(e) => upd(i, { send_affiliation: e.target.checked })}
-                        />
-                        <span>보냄</span>
-                      </label>
-                    </td>
                     <td className="row-remove">
                       <button type="button" className="secondary small-btn" onClick={() => p({ guests: v.guests.filter((_, j) => j !== i) })}>
                         빼기
@@ -560,13 +548,10 @@ function ScenarioFields({
           </div>
         )}
         <p className="hint">소개 순위는 높을수록 먼저 소개합니다.</p>
-        <p className="hint">
-          학외 AI로 만들 때는 내빈의 직위만 보내고 소속은 표식으로 바꿔 끼웁니다. [보냄]을 켠 내빈만 소속도 보냅니다. 명단에서 가져온 내빈은 명단의 설정을 따릅니다.
-        </p>
         <button
           type="button"
           className="secondary small-btn"
-          onClick={() => p({ guests: [...v.guests, { no: nextNo, affiliation: '', position: '', group: '', rank: 0, role: '없음', send_affiliation: false }] })}
+          onClick={() => p({ guests: [...v.guests, { no: nextNo, affiliation: '', position: '', group: '', rank: 0, role: '없음' }] })}
         >
           내빈 추가
         </button>

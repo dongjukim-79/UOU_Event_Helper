@@ -1,7 +1,7 @@
 """5단계 검토 결함 회귀 시험(2026-11-18). 값은 모두 지어낸 것이다(가상NN·example.com).
 
 웹 앱(Code.gs) 쪽 결함은 node 하네스 backend/tests/gas/test_review.js가 맡고, 여기는 로컬 쪽:
-대기자 연락처 파기·파기 기록 순서·전자서명 가져오기 meta·관리 열쇠 읽기 오류·주관식 가림 순서·만족도 파일 재가져오기·
+대기자 연락처 파기·파기 기록 순서·전자서명 가져오기 meta·관리 열쇠 읽기 오류·주관식 원문 자르기·만족도 파일 재가져오기·
 웹 앱 신청 취소 행·성명+소속만 맞은 새 접수·구분 평균 3명 규칙·담당자 대조 대표·응답률 분모·자동 상한 바뀜 판정·
 공개 토큰 교체 실패·기존 열쇠 덮어쓰기·확인 전 운영 기록·작업 취소 쓰기 관문·웹 앱 저장 공간·프런트 고침.
 """
@@ -127,17 +127,11 @@ async def test_esign_key_read_error_is_not_reported_as_missing(client, app, monk
 
 
 # =============================================================================
-# 주관식 가림 순서(후보 11)
+# 주관식 원문 자르기(후보 11 — 가림은 D4로 없앴고 글자 상한만 남는다)
 # =============================================================================
 
-def test_build_messages_masks_before_truncating():
-    from app.llm.masking import Masker
-    m = Masker(["가상인물"])
-    phone_tail = "가" * 287 + " 연락 01012345678"
-    name_tail = "나" * 296 + " 가상인물님"
-    out = ss.build_messages([("t1", phone_tail), ("t1", name_tail)], {"t1": "의견"}, m)
-    assert "010123456" not in out and "가상인" not in out
-    m.assert_clean(out)
+def test_build_messages_truncates_each_item():
+    out = ss.build_messages([("t1", "가" * 400), ("t1", "나" * 296 + " 가상인물님")], {"t1": "의견"})
     body = [ln for ln in out.splitlines() if ln[:2] in ("1.", "2.")]
     assert all(len(ln.split(". ", 1)[1]) <= ss.ITEM_MAX for ln in body)
 

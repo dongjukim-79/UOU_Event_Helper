@@ -21,7 +21,7 @@ from app.jobs.api import manager_for
 from app.main import HEADER, create_app
 from app.promo import banner as bn
 from app.promo import store as ps
-from promo_poster_support import GOOD, fake_checker, good_inputs, install, make_event, onprem_settings
+from promo_poster_support import GOOD, fake_checker, good_inputs, install, make_event, compat_settings
 from tests.test_stage4_poster_api import EVENT, INPUTS, _fake_render, mem_keyring  # noqa: F401 — 픽스처
 
 TOKEN = "test-token-0123456789"
@@ -53,7 +53,7 @@ def app(tmp_path):
     cfg.mkdir()
     root = tmp_path / "events"
     root.mkdir()
-    s = onprem_settings()
+    s = compat_settings()
     s.events_root = str(root)
     settings_mod.save(s, cfg)
     a = create_app(config_dir=cfg, token=TOKEN, port=8765, frontend_dist=cfg / "no-dist")

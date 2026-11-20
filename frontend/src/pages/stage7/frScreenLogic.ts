@@ -130,11 +130,3 @@ export function itemPatchOf(i: InboxItemRow, e: ItemEdit): InboxItemPatch | null
   if (e.blocksRelease !== orig.blocksRelease) p.blocks_release = e.blocksRelease
   return p
 }
-
-/** 가림 횟수 한 줄('전화 1 · 이름 2'). 0은 뺀다. */
-export function maskedText(m: Record<string, number>): string {
-  return Object.entries(m)
-    .filter(([, n]) => n > 0)
-    .map(([k, n]) => `${k} ${n}`)
-    .join(' · ')
-}

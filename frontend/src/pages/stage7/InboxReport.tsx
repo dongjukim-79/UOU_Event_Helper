@@ -1,7 +1,7 @@
 // 요청함 — 분석과 분석 보고서(docs/stage7-design.md 3-3-4~3-3-7·5-3, 화면 갈래 A).
 // 보고서는 코드가 짓는 표다(AI 서술 없음). v1 기본 흐름: 요청 표 → 요청마다 상태·답(저장 = 보냄) → 채택한 요청의 이슈 초안.
-// - [분석]: 학내(온프레미스) AI로 1건씩. 진행 'n/N 분석'·[중지](끝난 요청 결과만 남음). (선택) 묶기
-// - 주입 표시·요약 실패·종류 불일치·가림 횟수는 '주의' 표와 줄 표시로. 요청 원문·AI 요약은 글자로만(S18)
+// - [분석]: 설정에서 고른 AI 공급자로 1건씩. 진행 'n/N 분석'·[중지](끝난 요청 결과만 남음). (선택) 묶기
+// - 주입 표시·요약 실패·종류 불일치는 '주의' 표와 줄 표시로. 요청 원문·AI 요약은 글자로만(S18)
 // - 상태·답 저장은 그 자리에서 요청함에 보낸다. 보내지 못한 것만 [보내지 못한 상태 다시 보내기]
 // - 답·요약 고침은 게이트(다른 요청 글·요청자 번호·개인정보 형태)에 걸리면 422 gate — 위치를 보인다
 // - 이슈 번호는 동료에게 보이지 않는다
@@ -24,7 +24,7 @@ import {
 import { Badge } from '../../components'
 import { useLoad } from '../stage3/common'
 import { formatAt, PlainText, Stage7Error, Stage7JobLine, useStage7Job } from './common'
-import { adoptable, filterItems, isFlagged, itemEditOf, itemPatchOf, maskedText, parseIssueNo, unpushedCount, type ItemFilter } from './frScreenLogic'
+import { adoptable, filterItems, isFlagged, itemEditOf, itemPatchOf, parseIssueNo, unpushedCount, type ItemFilter } from './frScreenLogic'
 import { IssueDraftPanel } from './InboxIssueDraft'
 
 const AI_KIND_LABELS: Record<string, string> = {
@@ -117,7 +117,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
     <>
       <section className="card" aria-labelledby="ib-an-h">
         <h2 id="ib-an-h">분석</h2>
-        {!aiAvailable && <p className="small muted">학내(온프레미스) AI 공급자가 설정에 없어 분석 없이 코드 표(가린 원문·사람이 고른 종류·모듈)만 보입니다.</p>}
+        {!aiAvailable && <p className="small muted">AI 공급자가 설정에 없어 분석 없이 코드 표(원문·사람이 고른 종류·모듈)만 보입니다.</p>}
         <div className="row-gap wrap">
           <button type="button" disabled={!aiAvailable || job.active} onClick={() => void analyze()}>
             {job.active ? '분석하는 중…' : '분석'}
@@ -129,7 +129,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
             <input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> 이미 분석한 요청도 다시
           </label>
         </div>
-        <p className="small muted">요청 원문은 학내 서버 AI에만 갑니다. AI는 분류·중립 요약만 하고 우선순위·답·이슈는 정하지 않습니다.</p>
+        <p className="small muted">요청 원문은 설정에서 고른 AI 공급자로 갑니다. AI는 분류·중립 요약만 하고 우선순위·답·이슈는 정하지 않습니다.</p>
         {r?.head.cluster_hint && <p className="small">{r.head.cluster_hint}</p>}
         <Stage7JobLine state={job} />
         {analyzeError ? <Stage7Error error={analyzeError} what="분석" /> : null}
@@ -310,7 +310,6 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
 function ItemRowView({ i, open, onToggle }: { i: InboxItemRow; open: boolean; onToggle: () => void }) {
   const flagged = isFlagged(i)
   const stateLabel = SUMMARY_STATE_LABELS[i.summary_state] ?? i.summary_state
-  const masked = maskedText(i.masked_counts)
   return (
     <tr className={`${open ? 's7ib-open' : ''}${flagged ? ' s7ib-flag' : ''}`}>
       <td className="small nowrap">
@@ -345,7 +344,7 @@ function ItemRowView({ i, open, onToggle }: { i: InboxItemRow; open: boolean; on
       <td className="small">{i.difficulty ?? '—'}</td>
       <td className="small">
         {i.injection && <Badge tone="danger">주입 표시</Badge>} {i.personal_info && <Badge tone="warn">개인정보 의심</Badge>}{' '}
-        {i.needs_clarification && <Badge tone="plain">되물을 것</Badge>} {masked && <span className="muted">가림 {masked}</span>}
+        {i.needs_clarification && <Badge tone="plain">되물을 것</Badge>}
         {i.blocks_release && <Badge tone="danger">공개 막음</Badge>}
       </td>
       <td>
@@ -439,12 +438,6 @@ function ItemEditor({
             <dd>
               고른 것 {item.module_hint ?? '—'} · AI {item.ai_module ?? '—'}
             </dd>
-            {maskedText(item.masked_counts) && (
-              <>
-                <dt>가림</dt>
-                <dd>{maskedText(item.masked_counts)}</dd>
-              </>
-            )}
           </dl>
           {item.needs_clarification && item.clarification_question && (
             <p className="small">

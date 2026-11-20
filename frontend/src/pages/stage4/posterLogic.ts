@@ -50,7 +50,7 @@ export function sameInputs(a: PromoInputs | null | undefined, b: PromoInputs | n
 
 /**
  * 이전 행사에서 가져온 입력을 지금 초안에 얹는다. 저장은 하지 않는다(사용자가 확인한 뒤 [입력 저장]).
- * - 행사 성격 한 줄은 다시 확인받는다(brief_confirmed=false) — 다른 행사의 설명이 외부로 그대로 나가지 않게
+ * - 행사 성격 한 줄은 다시 확인받는다(brief_confirmed=false) — 다른 행사의 설명이 AI로 그대로 가지 않게
  * - 시그니처는 이 행사의 것을 지킨다(주관 부서가 다를 수 있음)
  */
 export function mergeImported(cur: PromoInputs, imported: Record<string, unknown>): PromoInputs {
@@ -76,7 +76,7 @@ export function mergeImported(cur: PromoInputs, imported: Record<string, unknown
 
 // ---- 422 promo_fact_leak ---------------------------------------------------------------
 
-/** 외부로 나가는 자유 글 칸(values.outgoing_texts 이름) → 화면 칸 이름. */
+/** AI로 보내는 자유 글 칸(values.outgoing_texts 이름) → 화면 칸 이름. */
 export const LEAK_FIELDS = {
   '행사 성격 한 줄': 'brief',
   '머리 문구': 'headline',

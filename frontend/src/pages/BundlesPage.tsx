@@ -13,8 +13,6 @@ import {
   DOC_MODULES,
   downloadFile,
   errorMessage,
-  isMaskCheckError,
-  maskViewFromError,
   isJobFinished,
   jobStatusText,
   type BundleDetail,
@@ -23,7 +21,6 @@ import {
   type BundleView,
   type DocModuleId,
   type KindUploadResult,
-  type MaskCheckView,
   type SkeletonView,
   type TrialView,
 } from '../api'
@@ -1320,7 +1317,7 @@ function GuidePanel({
       <h3>추가 지침</h3>
       <label htmlFor={id}>
         <span className="small muted" style={{ fontWeight: 400 }}>
-          앱 지침 뒤에 덧붙입니다(앱 지침 본문은 고칠 수 없습니다). 외부 공급자로 보낼 때는 여기 쓴 이름도 확인합니다. 실명·전화번호는 쓰지 마세요.
+          앱 지침 뒤에 덧붙입니다(앱 지침 본문은 고칠 수 없습니다). 묶음은 여러 행사가 함께 쓰므로 실명·전화번호는 쓰지 마세요.
         </span>
         <textarea
           id={id}
@@ -1356,11 +1353,8 @@ function TrialPanel({ bundleId, module }: { bundleId: string; module: DocModuleI
   const [extra, setExtra] = useState('')
   const [jobId, setJobId] = useState<string | null>(null)
   const [trial, setTrial] = useState<TrialView | null>(null)
-  const [mask, setMask] = useState<MaskCheckView | null>(null)
-  const lastMask = useRef<MaskCheckView | null>(null) // 422 mask_check의 후보를 얹을 직전 학외 판정
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [external, setExternal] = useState<string | null>(null)
   const id = `tr-${module}`
 
   const { job, active, cancel, cancelling, error: pollError } = useJob(jobId, null, {
@@ -1372,37 +1366,15 @@ function TrialPanel({ bundleId, module }: { bundleId: string; module: DocModuleI
     },
   })
 
-  const start = async (confirmed: boolean) => {
+  const start = async () => {
     setBusy(true)
     setError(null)
     try {
-      const body = { extra_instruction: extra.trim() || undefined }
-      if (!confirmed) {
-        const mc = await api.bundleTryMaskCheck(bundleId, module, body)
-        lastMask.current = mc
-        setExternal(mc.external ? mc.provider_name || mc.provider_id || '외부 공급자' : null)
-        if (mc.external && mc.candidates.length > 0) {
-          setMask(mc)
-          return
-        }
-      }
-      setMask(null)
       setTrial(null)
-      const v = await api.bundleTry(bundleId, module, { ...body, names_confirmed: confirmed })
+      const v = await api.bundleTry(bundleId, module, { extra_instruction: extra.trim() || undefined })
       setJobId(v.id)
     } catch (e) {
-      if (isMaskCheckError(e)) {
-        // 서버가 이름 확인을 요구하면 응답에 실린 후보로(없으면 다시 받아) 묻는다
-        try {
-          const mc = await maskViewFromError(e, lastMask.current, () =>
-            api.bundleTryMaskCheck(bundleId, module, { extra_instruction: extra.trim() || undefined }),
-          )
-          lastMask.current = mc
-          setMask(mc)
-        } catch (e2) {
-          setError(errorMessage(e2))
-        }
-      } else setError(errorMessage(e))
+      setError(errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -1429,8 +1401,8 @@ function TrialPanel({ bundleId, module }: { bundleId: string; module: DocModuleI
         <input id={id} value={extra} maxLength={2000} disabled={active} onChange={(e) => setExtra(e.target.value)} />
       </label>
       <div className="row-gap wrap">
-        <button type="button" disabled={busy || active || !!mask} onClick={() => void start(false)}>
-          {active ? '만드는 중…' : busy ? '확인하는 중…' : '시험 생성'}
+        <button type="button" disabled={busy || active} onClick={() => void start()}>
+          {active ? '만드는 중…' : busy ? '보내는 중…' : '시험 생성'}
         </button>
         {active && (
           <button type="button" className="secondary" disabled={cancelling} onClick={() => void cancel()}>
@@ -1438,35 +1410,6 @@ function TrialPanel({ bundleId, module }: { bundleId: string; module: DocModuleI
           </button>
         )}
       </div>
-      {external && !mask && (job || busy) && <p className="small muted">외부 공급자 '{external}'로 보냅니다.</p>}
-
-      {mask && (
-        <div className="notice notice-error" role="alert">
-          <strong>외부 공급자 '{mask.provider_name || mask.provider_id}'로 보낼 글에 사람 이름으로 보이는 말이 있습니다.</strong>
-          <p className="small">추가 지침·묶음 지침·골격에서 찾았습니다. 실명이면 고친 뒤 다시 시도하세요.</p>
-          <ul className="small">
-            {mask.candidates.map((c, i) => (
-              <li key={i}>
-                <strong>
-                  {c.name}
-                  {c.title && ` ${c.title}`}
-                </strong>{' '}
-                — {c.source}
-                {c.excerpt && <span className="muted"> · “{c.excerpt}”</span>}
-              </li>
-            ))}
-          </ul>
-          <div className="notice-actions row-gap wrap">
-            <button type="button" className="secondary" onClick={() => setMask(null)}>
-              돌아가 고치기
-            </button>
-            <button type="button" className="danger" disabled={busy} onClick={() => void start(true)}>
-              실명이 아님 — 그대로 보내기
-            </button>
-          </div>
-        </div>
-      )}
-
       {job && (
         <p className="small" role="status" aria-live="polite">
           {job.state === 'done' ? <Badge tone="ok">끝</Badge> : job.state === 'failed' ? <Badge tone="danger">실패</Badge> : job.state === 'cancelled' ? <Badge>취소됨</Badge> : <Badge tone="info">진행 중</Badge>}{' '}

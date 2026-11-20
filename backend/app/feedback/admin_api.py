@@ -9,7 +9,7 @@
 | DELETE /api/requests/admin/colleagues/{label}          | 그 동료만 끊기(op=tokens revoke) |
 | POST   /api/requests/admin/pull                        | 웹 앱 가져오기(op=export → 검사 → 로컬 → op=clear) |
 | POST   /api/requests/admin/import-file                 | `.uoufr.json` 가져오기({content, label} — 라벨은 관리자가 고른 동료) |
-| POST   /api/requests/admin/analyze                     | 202 JobView(kind feedback, @global) — 온프레미스만, {cluster, fr_ids, redo} |
+| POST   /api/requests/admin/analyze                     | 202 JobView(kind feedback, @global) — 요청함 모듈 공급자, {cluster, fr_ids, redo} |
 | GET    /api/requests/admin/report                      | 분석 보고서 표(코드가 짓는다) |
 | PATCH  /api/requests/admin/items/{fr_id}               | 상태·답(게이트) 저장 → 그 자리에서 op=reply(실패하면 reply_pushed=false) · 이슈 번호·요약 고침 |
 | POST   /api/requests/admin/push-status                 | 보내지 못한 상태만 다시 보내기 |
@@ -148,7 +148,7 @@ async def admin_check(request: Request) -> AdminCheck:
     s = load_settings(request)
     fr = s.feature_requests
     out = AdminCheck(key_saved=False, url_kind=gc.classify_url(fr.inbox_admin_url), show_admin=fr.show_admin,
-                     issue_repo=fr.issue_repo, ai_available=an.onprem_available(s))
+                     issue_repo=fr.issue_repo, ai_available=an.ai_available(s))
     try:
         key = secret_store.get_secret(secret_store.frinbox_key())
     except secret_store.SecretStoreError as e:
@@ -460,7 +460,7 @@ async def analyze(request: Request, body: AnalyzeBody | None = None) -> JobView:
     body = body or AnalyzeBody()
     s = load_settings(request)
     try:
-        provider = an.resolve_onprem(s)
+        provider = an.resolve_provider(s)
     except an.AnalyzeError as e:
         raise ApiError(e.status, e.code, e.message) from e
     store = _store(request)
@@ -472,13 +472,11 @@ async def analyze(request: Request, body: AnalyzeBody | None = None) -> JobView:
     if not recs and not body.cluster:
         raise ApiError(422, "invalid", "분석할 요청이 없습니다(이미 분석했거나 원문이 비었습니다).")
     labels = sorted({c.label for c in cols} | {r.label for r in store.records()})
-    md = an.MaskDict(names=pc.pc_names(s) + [c.name for c in cols] + ([s.profile.name] if s.profile.name else []),
-                     titles=pc.pc_event_titles(s))
     modules = [(m.id, m.name) for m in registry.all_modules()]
     m = get_manager(request)
 
     async def body_fn(ctx):
-        return await an.run_job(ctx, store=store, settings=s, recs=recs, md=md, modules=modules, labels=labels,
+        return await an.run_job(ctx, store=store, settings=s, recs=recs, modules=modules, labels=labels,
                                 cluster=body.cluster, queue=m.queue)
 
     try:
@@ -493,7 +491,7 @@ def report(request: Request) -> rp.ReportView:
     _require_admin()
     s = load_settings(request)
     try:
-        view = rp.build(_store(request), ai_available=an.onprem_available(s),
+        view = rp.build(_store(request), ai_available=an.ai_available(s),
                         module_stage={m.id: m.stage for m in registry.all_modules()})
     except ib.InboxError as e:
         raise _inbox_error(e) from e

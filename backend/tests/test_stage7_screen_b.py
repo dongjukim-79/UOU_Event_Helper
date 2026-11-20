@@ -167,11 +167,11 @@ def test_report_export_photo_confirm_uses_dialog_not_window_confirm():
     assert "window.confirm" not in _code(REPORT)
 
 
-def test_report_generate_asks_needs_confirm_and_mask_check():
+def test_report_generate_asks_needs_confirm_without_name_check():
     code = _code(DOCTAB)
     assert "facts?.needs_confirm.length" in code and "setPendingGen(aiPart)" in code
-    assert "api.maskCheck(eventId, MODULE" in code and "<MaskConfirm" in code
-    assert "names_confirmed: namesConfirmed" in code
+    # D4(2026-11-20): 이름 후보 확인(mask-check)을 없앴다
+    assert "maskCheck" not in code and "MaskConfirm" not in code and "names_confirmed" not in code
     assert "api.generateReport(eventId, aiPart" in code
 
 

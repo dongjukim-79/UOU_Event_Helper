@@ -25,7 +25,6 @@ from app.events.store import EventStore
 from app.llm import router
 from app.llm.base import GenRequest, GenResult, Message, ProviderConfig, ProviderError
 from app.llm.cli import CLIProvider, check_cmd_args
-from app.llm.masking import Masker, MaskLeak
 from app.llm.queue import ProviderQueue
 from app.main import COOKIE, HEADER, create_app
 from app.schedule.holidays import holidays
@@ -115,16 +114,15 @@ def made(monkeypatch):
         return p
 
     monkeypatch.setattr(router, "make_provider", _make)
-    monkeypatch.setattr(router, "_manifest", lambda mid: None)
     return out
 
 
-ONPREM = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1")
-EXTERNAL = ProviderConfig(id="ext", kind="api_openai", model="m")
+COMPAT = ProviderConfig(id="dgx", kind="openai_compat", base_url="http://10.0.0.5:8000/v1")
+API_OPENAI = ProviderConfig(id="ext", kind="api_openai", model="m")
 
 
 def _settings(default="dgx", *providers) -> Settings:
-    return Settings(providers=list(providers) or [ONPREM, EXTERNAL], default_provider=default,
+    return Settings(providers=list(providers) or [COMPAT, API_OPENAI], default_provider=default,
                     profile=Profile(name="김교직"))
 
 
@@ -160,83 +158,18 @@ def test_cmd_args_rejected_on_windows_batch():
     check_cmd_args(["/usr/bin/claude.cmd", "a&b"], platform="darwin")
 
 
-@pytest.mark.parametrize("url,loc", [
-    ("https://api.openai.com/v1", "external"),
-    ("https://openrouter.ai/api/v1", "external"),
-    ("http://8.8.8.8:8000/v1", "external"),
-    ("not a url", "external"),
-    (None, "external"),
-    ("http://10.1.2.3:8000/v1", "onprem"),
-    ("http://192.168.0.10/v1", "onprem"),
-    ("http://172.20.0.1/v1", "onprem"),
-    ("http://100.101.102.103:8000/v1", "onprem"),   # tailnet
-    ("http://127.0.0.1:8000/v1", "onprem"),
-    ("http://localhost:8000/v1", "onprem"),
-    ("http://dgx.tail1234.ts.net:8000/v1", "onprem"),
-    ("https://llm.ulsan.ac.kr/v1", "onprem"),
-    ("https://ulsan.ac.kr.evil.example/v1", "external"),
-])
-def test_openai_compat_locality_by_host(url, loc):
-    assert ProviderConfig(id="x", kind="openai_compat", base_url=url).locality == loc
-
-
-async def test_openai_compat_public_url_is_masked_and_blocked(made, monkeypatch):
+async def test_openai_compat_public_url_sends_as_is(made):
+    """D2·D3·D4: openai_compat는 'OpenAI 호환 API 주소'일 뿐 — 주소로 학내/학외를 가리지 않고 가리지도 막지도 않는다."""
     public = ProviderConfig(id="pub", kind="openai_compat", base_url="https://api.openai.com/v1")
     s = _settings("pub", public)
-    await router.generate(s, None, _req("홍길동 052-259-0000", system="담당 홍길동"), names=["홍길동"],
+    schema = {"type": "object", "properties": {"who": {"type": "string", "enum": ["홍길동"]}}}
+    await router.generate(s, None, _req("홍길동 052-259-0000", system="담당 홍길동", json_schema=schema),
                           secret_getter=lambda pid: None, queue=ProviderQueue())
     sent = made[0].seen[0]
-    assert "홍길동" not in sent.system + sent.messages[0].content
-    assert "052-259-0000" not in sent.messages[0].content
-
-    from app.modules.manifest import ModuleManifest
-    monkeypatch.setattr(router, "_manifest",
-                        lambda mid: ModuleManifest(id="budget", name="예산표", stage=2, external_model_allowed=False))
-    with pytest.raises(ProviderError, match="외부 AI 모델 사용이 허용되지 않습니다"):
-        router.resolve(s, "budget")
-
-
-async def test_json_schema_is_masked_before_sending(made):
-    schema = {"type": "object", "description": "담당자 홍길동 010-0000-0000",
-              "properties": {"who": {"type": "string", "enum": ["홍길동", "김철수"]}}}
-    await router.generate(_settings("ext"), None, _req("명단 정리"), names=["홍길동", "김철수"],
-                          secret_getter=lambda pid: None, queue=ProviderQueue())
-    await router.generate(_settings("ext"), None, _req("명단 정리", json_schema=schema), names=["홍길동", "김철수"],
-                          secret_getter=lambda pid: None, queue=ProviderQueue())
-    sent = json.dumps(made[1].seen[0].json_schema, ensure_ascii=False)
-    for raw in ("홍길동", "김철수", "010-0000-0000"):
-        assert raw not in sent
-    assert set(made[1].seen[0].json_schema["properties"]) == {"who"}   # 키는 그대로
-
-
-async def test_json_schema_key_leak_refused(made):
-    schema = {"type": "object", "properties": {"홍길동": {"type": "string"}}}
-    with pytest.raises(MaskLeak):
-        await router.generate(_settings("ext"), None, _req("x", json_schema=schema), names=["홍길동"],
-                              secret_getter=lambda pid: None, queue=ProviderQueue())
-    assert made[0].seen == []
-
-
-def test_bracketed_phone_is_masked():
-    m = Masker([])
-    out = m.mask("연락처 [전화01012345678] 입니다")
-    assert "01012345678" not in out
-    m.assert_clean(out)
-    with pytest.raises(MaskLeak):
-        Masker([]).assert_clean("연락처 [전화01012345678] 입니다")
-
-
-async def test_parsed_dict_keys_unmasked(monkeypatch):
-    def _make(config, secret):
-        p = EchoProvider(config)
-        p.reply = GenResult(text="{}", parsed={"[이름1]": "사회", "목록": [{"[이름2]": "[이름1]"}]})
-        return p
-
-    monkeypatch.setattr(router, "make_provider", _make)
-    monkeypatch.setattr(router, "_manifest", lambda mid: None)
-    out = await router.generate(_settings("ext"), None, _req("홍길동 김철수"), names=["홍길동", "김철수"],
-                                secret_getter=lambda pid: None, queue=ProviderQueue())
-    assert out.parsed == {"홍길동": "사회", "목록": [{"김철수": "홍길동"}]}
+    assert "홍길동" in sent.system and "052-259-0000" in sent.messages[0].content
+    assert sent.json_schema == schema
+    assert router.resolve(s, "budget_table").id == "pub"
+    assert not hasattr(public, "locality")
 
 
 # ---- 인증 (CSRF) --------------------------------------------------------------------

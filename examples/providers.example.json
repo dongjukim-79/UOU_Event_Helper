@@ -1,19 +1,10 @@
 {
-  "_comment": "settings.json 의 공급자 부분 예시. 키·토큰은 여기 넣지 않는다(설정 화면에서 입력하면 운영체제 보안 저장소에 저장된다). <...> 는 자기 값으로 바꾼다.",
+  "_comment": "settings.json 의 LLM 설정 부분 예시(2026-11-20 개편). 기본은 구독 CLI '클로드'(cli_claude)이고, 코덱스·제미나이 CLI는 대등한 선택지다(자동 넘김 없음). api_* 와 openai_compat 는 고급·옵션이다. 키·토큰은 여기 넣지 않는다(설정 화면에서 입력하면 운영체제 보안 저장소에 저장된다). <...> 는 자기 값으로 바꾼다.",
+  "schema_version": 2,
   "providers": [
     {
-      "id": "onprem",
-      "name": "온프레미스 (OpenAI 호환)",
-      "kind": "openai_compat",
-      "base_url": "http://<온프레미스 주소>/v1",
-      "model": "<모델 이름>",
-      "options": { "disable_thinking": true },
-      "concurrency": 2,
-      "timeout_s": 180.0
-    },
-    {
-      "id": "my-claude-cli",
-      "name": "내 Claude CLI",
+      "id": "claude",
+      "name": "클로드",
       "kind": "cli_claude",
       "base_url": null,
       "model": null,
@@ -22,8 +13,8 @@
       "timeout_s": 300.0
     },
     {
-      "id": "my-codex-cli",
-      "name": "내 Codex CLI",
+      "id": "codex",
+      "name": "코덱스",
       "kind": "cli_codex",
       "base_url": null,
       "model": null,
@@ -32,8 +23,8 @@
       "timeout_s": 300.0
     },
     {
-      "id": "my-gemini-cli",
-      "name": "내 Gemini CLI",
+      "id": "gemini",
+      "name": "제미나이",
       "kind": "cli_gemini",
       "base_url": null,
       "model": null,
@@ -43,17 +34,27 @@
     },
     {
       "id": "my-openai-key",
-      "name": "내 OpenAI API 키",
+      "name": "OpenAI API 키 (옵션)",
       "kind": "api_openai",
       "base_url": null,
       "model": "<모델 이름>",
       "options": {},
       "concurrency": 3,
       "timeout_s": 180.0
+    },
+    {
+      "id": "my-compat-api",
+      "name": "OpenAI 호환 API 주소 (옵션)",
+      "kind": "openai_compat",
+      "base_url": "https://<API 주소>/v1",
+      "model": "<모델 이름>",
+      "options": {},
+      "concurrency": 2,
+      "timeout_s": 180.0
     }
   ],
-  "default_provider": "onprem",
+  "default_provider": "claude",
   "module_providers": {
-    "plan": "my-claude-cli"
+    "plan": "codex"
   }
 }

@@ -337,8 +337,9 @@ def test_modules_list(client):
     assert r.status_code == 200
     mods = r.json()
     assert any(m["id"] == "schedule" for m in mods)
-    # 공급자를 등록하지 않았으므로 아무 모듈도 공급자가 없다
-    assert all(m["provider_id"] is None for m in mods)
+    # 설정 파일이 없으면 기본 공급자 '클로드' CLI(D1·D9) — AI를 쓰는 모듈은 claude, 안 쓰는 모듈은 None
+    assert all(m["provider_id"] == ("claude" if m["uses_llm"] else None) for m in mods)
+    assert all("external_model_allowed" not in m for m in mods)   # 학내/학외 구분 없음(D3)
 
 
 def test_provider_check_unknown(client):
@@ -367,6 +368,29 @@ def test_provider_check_uses_router(client, cfg, root, monkeypatch, mem_keyring)
     assert seen == {"id": "local", "secret": "k-test"}
 
 
+def test_unsaved_provider_check(client, monkeypatch, mem_keyring):
+    """처음 실행 화면·공급자 추가 중: 저장하지 않은 설정을 점검한다(D7)."""
+    from app.llm import router as llm_router
+    from app.llm.base import ProviderStatus
+
+    seen = {}
+
+    async def fake_check(config, secret):
+        seen["kind"], seen["secret"], seen["timeout"] = config.kind, secret, config.timeout_s
+        return ProviderStatus(ok=False, detail="로그인이 필요합니다", kind=config.kind, installed=True,
+                              version="0.155.0", logged_in=False, guide=["로그인: codex login"],
+                              alternatives=["다른 구독 CLI"])
+
+    monkeypatch.setattr(llm_router, "check_provider", fake_check)
+    r = client.post("/api/providers/check", json={"id": "cx", "kind": "cli_codex"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert seen == {"kind": "cli_codex", "secret": None, "timeout": 300.0}
+    assert body["installed"] is True and body["logged_in"] is False and body["version"] == "0.155.0"
+    assert body["guide"] == ["로그인: codex login"] and body["alternatives"] == ["다른 구독 CLI"]
+    assert client.post("/api/providers/check", json={"id": "x", "kind": "없는종류"}).status_code == 422
+
+
 def test_schedule_unknown_task(client):
     eid = client.post("/api/events", json=EVENT).json()["event"]["id"]
     r = client.patch(f"/api/events/{eid}/schedule/없는업무", json={"status": "완료"})
@@ -379,14 +403,9 @@ def test_modules_provider_resolved(client, cfg, root):
     settings_mod.save(s, cfg)
     mods = client.get("/api/modules").json()
     llm = [m for m in mods if m["uses_llm"]]
-    # 5단계 survey는 외부 모델 금지(온프레미스만, docs/stage5-design.md 질문 26) — 학외 공급자 'local'이면 None
-    from app.modules import registry
-    # 6단계 receipts도 온프레미스만(onprem_only, docs/stage6-design.md 질문 24·S9)
-    onprem_only = {m["id"] for m in llm
-                   if not registry.get(m["id"]).external_model_allowed or registry.get(m["id"]).onprem_only}
-    # 7단계 feature_inbox(요청 분석)도 온프레미스만(docs/stage7-design.md S10)
-    assert onprem_only == {"survey", "receipts", "feature_inbox"}
-    assert llm and all(m["provider_id"] == ("local" if m["id"] not in onprem_only else None) for m in llm)
+    # 학내/학외 구분이 없으므로(D3) survey·receipts·feature_inbox를 포함해 모든 AI 모듈이 전역 기본 공급자를 쓴다
+    assert {"survey", "receipts", "feature_inbox"} <= {m["id"] for m in llm}
+    assert llm and all(m["provider_id"] == "local" for m in llm)
 
 
 # ---- 실행 보조 -------------------------------------------------------------------

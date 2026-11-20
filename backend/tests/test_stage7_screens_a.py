@@ -198,7 +198,7 @@ def test_report_drawn_as_text_and_save_is_push():
     assert "saved.push_error" in code and "api.pushInboxStatus()" in code
     # 이슈 초안은 채택한 것만 단추가 열린다
     assert "disabled={!adoptable(item.status)}" in code and "disabled={g.decision !== '채택'}" in code
-    # 분석은 온프레미스가 있을 때만, 끝나면 보고서를 다시 읽는다
+    # 분석은 AI 공급자가 정해져 있을 때만(ai_available), 끝나면 보고서를 다시 읽는다
     assert "disabled={!aiAvailable || job.active}" in code and "useStage7Job(() => void report.reload())" in code
 
 

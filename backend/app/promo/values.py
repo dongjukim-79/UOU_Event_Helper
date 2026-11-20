@@ -5,13 +5,16 @@
 1. **코드가 끼우는 사실 값**(`fact_values`·`program_html`) — 표식 `{{행사명}}` 등에 렌더 직전 끼운다.
    날짜는 `2026. 12. 10.(목)`, 시각은 24시각제(decisions.md 5장 서식 규칙). 영문 교명은 `University of Ulsan`.
    AI에는 보내지 않는다.
-2. **외부 공급자로 보내는 값**(`prompt_values`) — 행사 성격 한 줄(사용자가 확인한 것), 사용자 문구 초안·콘셉트,
+2. **AI에 보내는 값**(`prompt_values`) — 행사 성격 한 줄(사용자가 확인한 것), 사용자 문구 초안·콘셉트,
    표식 이름과 **값 길이(글자 수)**, 판형 비율, 토큰·테마 허용 짝(규칙). 행사명·summary·대상 원문, 일시·장소·
    주최·문의·식순, 예산 합계·재원, 발표자 이름은 넣지 않는다(2-6 표).
 
 그리고 보내기 전 **사실 원문 검사**(`check_fact_leak`): 보내는 자유 글(행사 성격·머리 문구·부제·콘셉트·말로 고치기
 요청)에 날짜·시각 패턴, `venue.name`·`event.title` 원문, 전화·메일 형태가 있으면 보내지 않고 422
-`promo_fact_leak`으로 멈춘다(라우터 가림은 이름·전화·메일만 가리고 날짜·장소는 그대로 내보낸다, masking.py).
+`promo_fact_leak`으로 멈춘다. 목적은 개인정보 가림이 아니라 품질이다 — 날짜·장소·행사명·문의처는 코드가 표식
+(`{{일시}}`·`{{장소}}`·`{{문의}}` 등)으로 끼우므로, AI가 자유 글의 사실을 옮겨 쓰면 표식과 겹치거나 틀린 사실이
+시안에 박힌다(docs/decisions.md 5장 '사실 원문 검사는 관문이 아니라 홍보물 규칙', 학내 공급자에서도 막던 규칙).
+2026-11-20 D4로 가림·이름 후보 확인을 없앤 뒤에도 그대로 둔다.
 """
 from __future__ import annotations
 
@@ -201,7 +204,7 @@ class FactLeak:
     @property
     def message(self) -> str:
         listed = ", ".join(f"{f}({k})" for f, k in self.items[:8])
-        return ("외부 AI로 보낼 글에 행사 사실(날짜·시각·장소·행사명·연락처)이 들어 있습니다: " + listed +
+        return ("AI로 보낼 글에 행사 사실(날짜·시각·장소·행사명·연락처)이 들어 있습니다: " + listed +
                 " — 사실은 앱이 표식으로 끼우니 이 칸에서는 지우고 다시 하세요.")
 
 
@@ -246,7 +249,7 @@ def check_fact_leak(texts: list[tuple[str, str]], event: Event) -> None:
 
 
 def outgoing_texts(inputs: PromoInputs, *, request: str = "") -> list[tuple[str, str]]:
-    """외부로 나가는 자유 글 칸(2-6 '보냄' 첫 두 줄)."""
+    """AI로 보내는 자유 글 칸(2-6 '보냄' 첫 두 줄)."""
     out = [("행사 성격 한 줄", inputs.brief), ("머리 문구", inputs.headline), ("부제", inputs.subtitle),
            ("콘셉트 지시", inputs.concept)]
     if request:
@@ -302,7 +305,7 @@ def _html_text_parts(text: str) -> list[str]:
     return [x for x in p.parts if x.strip()]
 
 
-# ---- 2. 외부로 보내는 값 묶음(2-6) --------------------------------------------------------------
+# ---- 2. AI에 보내는 값 묶음(2-6) --------------------------------------------------------------
 
 def _ratio_text(fmt: PromoFormat) -> str:
     """'세로 1:1.41(A4 세로)' — 비율만. 절대 단위를 주지 않는다(2-5 실측: 지침의 mm가 산출로 번졌다)."""

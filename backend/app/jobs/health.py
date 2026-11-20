@@ -1,7 +1,8 @@
-"""DGX 서버 쪽 대기 수 — OpenAI 호환 서버의 `/health` 응답에서 `live.waiting`을 읽는다(stage2-design 7-4).
+"""서버 쪽 대기 수 — OpenAI 호환 서버의 `/health` 응답에서 `live.waiting`을 읽는다(stage2-design 7-4).
 
 지원하지 않는 서버이거나 읽지 못하면 None(화면에 표시 안 함). 화면이 1초마다 폴링하므로
-같은 서버는 잠깐 동안 결과를 재사용한다. 학외 주소는 조회하지 않는다.
+같은 서버는 잠깐 동안 결과를 재사용한다. openai_compat 공급자(주소가 있는 것)만 조회한다 —
+학내/학외 구분은 없다(2026-11-20 D3). `/health`를 모르는 서버는 404 등으로 None이 된다.
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ def parse_waiting(data: Any) -> int | None:
 
 
 def supports(config: ProviderConfig) -> bool:
-    return config.kind == "openai_compat" and bool(config.base_url) and config.locality == "onprem"
+    return config.kind == "openai_compat" and bool(config.base_url)
 
 
 class HealthProbe:

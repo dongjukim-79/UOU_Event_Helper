@@ -18,7 +18,7 @@ from app.promo.sanitize import sanitize
 from app.prompting import assemble
 from promo_poster_support import (
     BAD, GOOD, PHONE, TITLE, TRUNCATED, VENUE, FakeJob, external_settings, fake_checker, good_inputs, install,
-    make_event, onprem_settings, write_inputs,
+    make_event, compat_settings, write_inputs,
 )
 
 
@@ -245,7 +245,7 @@ def test_export_names_and_path_escape(ev):
 
 def _prep(event, folder, settings=None, **kw):
     checker = kw.pop("checker", None) or fake_checker()
-    p = gen.prepare(event, folder, "poster", settings or onprem_settings(), **kw)
+    p = gen.prepare(event, folder, "poster", settings or compat_settings(), **kw)
     p.checker = checker
     return p
 
@@ -254,7 +254,7 @@ def test_prepare_requires_confirmed_brief(ev):
     _, event, folder = ev
     write_inputs(folder, good_inputs(brief_confirmed=False))
     with pytest.raises(gen.PromoError) as e:
-        gen.prepare(event, folder, "poster", onprem_settings())
+        gen.prepare(event, folder, "poster", compat_settings())
     assert "행사 성격" in e.value.message
 
 
@@ -262,17 +262,15 @@ def test_prepare_fact_leak_422(ev):
     _, event, folder = ev
     write_inputs(folder, good_inputs(headline="12월 10일에 만나요"))
     with pytest.raises(pv.FactLeakError):
-        gen.prepare(event, folder, "poster", onprem_settings())
+        gen.prepare(event, folder, "poster", compat_settings())
 
 
-def test_prepare_mask_check_for_external(ev):
+def test_prepare_has_no_mask_check(ev):
+    """D4: 이름 후보 확인(422 mask_check)이 없다 — 어느 공급자로도 그대로 준비된다."""
     _, event, folder = ev
     write_inputs(folder, good_inputs(concept="가상홍길 교수님 발표를 크게"))
-    with pytest.raises(gen.PromoError) as e:
-        gen.prepare(event, folder, "poster", external_settings())
-    assert e.value.code == "mask_check" and e.value.detail
-    p = gen.prepare(event, folder, "poster", external_settings(), names_confirmed=True)
-    assert p.provider.locality == "external"
+    p = gen.prepare(event, folder, "poster", external_settings())
+    assert p.provider.id == "ext"
 
 
 def test_run_three_variants_sequential(monkeypatch, ev):
@@ -285,7 +283,7 @@ def test_run_three_variants_sequential(monkeypatch, ev):
     assert len(out.variant_ids) == 3 and not out.failed
     assert state["max"] == 1                              # 번호표 하나, 순차(질문 7)
     for req in log:
-        assert req.thinking is False and req.max_tokens == 9000 and req.temperature == 0.8
+        assert req.max_tokens == 9000 and req.temperature == 0.8
         assert TITLE not in req.system + req.messages[0].content
     meta = ps.read_meta(folder, "poster")
     assert [v.concept for v in meta.variants] == ["단색 면 강조", "타이포 중심", "띠 구성"]
@@ -382,7 +380,7 @@ def test_revise_request_fact_leak(ev):
     _, event, folder = ev
     write_inputs(folder, good_inputs())
     with pytest.raises(pv.FactLeakError):
-        gen.prepare(event, folder, "poster", onprem_settings(), mode="revise", request=f"{VENUE}를 크게")
+        gen.prepare(event, folder, "poster", compat_settings(), mode="revise", request=f"{VENUE}를 크게")
 
 
 def test_format_ai_pins_format(monkeypatch, ev):
@@ -404,7 +402,7 @@ def test_format_ai_needs_chosen(ev):
     _, event, folder = ev
     write_inputs(folder, good_inputs())
     with pytest.raises(gen.PromoError) as e:
-        gen.prepare(event, folder, "poster", onprem_settings(), mode="format_ai", format_id="w16x9")
+        gen.prepare(event, folder, "poster", compat_settings(), mode="format_ai", format_id="w16x9")
     assert e.value.code == "promo_no_variant" and e.value.status == 409
 
 

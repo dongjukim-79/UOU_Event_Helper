@@ -83,76 +83,32 @@ export interface Event extends EventInput {
 
 // ---- 공급자 (llm/base.py) ---------------------------------------------------
 
-export const PROVIDER_KINDS = [
-  'openai_compat',
-  'cli_claude',
-  'cli_codex',
-  'cli_gemini',
-  'api_anthropic',
-  'api_openai',
-  'api_gemini',
-] as const
+// 순서 = 화면에 보이는 순서. 구독 CLI 셋은 대등한 선택지(클로드가 기본, 자동 넘김 없음, D1),
+// API 넷은 '고급·옵션'(D2). openai_compat는 OpenAI 호환 API 주소일 뿐 특정 서버를 뜻하지 않는다.
+export const CLI_PROVIDER_KINDS = ['cli_claude', 'cli_codex', 'cli_gemini'] as const
+export const API_PROVIDER_KINDS = ['api_anthropic', 'api_openai', 'api_gemini', 'openai_compat'] as const
+export const PROVIDER_KINDS = [...CLI_PROVIDER_KINDS, ...API_PROVIDER_KINDS] as const
 export type ProviderKind = (typeof PROVIDER_KINDS)[number]
 
-export const EXTERNAL_KINDS: ReadonlySet<ProviderKind> = new Set<ProviderKind>([
-  'cli_claude',
-  'cli_codex',
-  'cli_gemini',
-  'api_anthropic',
-  'api_openai',
-  'api_gemini',
-])
-
 export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
-  openai_compat: '온프레미스 (OpenAI 호환 주소)',
-  cli_claude: 'Claude CLI',
-  cli_codex: 'Codex CLI',
-  cli_gemini: 'Gemini CLI',
+  cli_claude: '클로드 (기본 · 구독 CLI)',
+  cli_codex: '코덱스 (구독 CLI)',
+  cli_gemini: '제미나이 (구독 CLI)',
   api_anthropic: 'Anthropic API 키',
   api_openai: 'OpenAI API 키',
   api_gemini: 'Gemini API 키',
+  openai_compat: 'OpenAI 호환 API 주소',
 }
 
-export type Locality = 'onprem' | 'external'
-
-// app/llm/base.py is_onprem_url과 같은 규칙. 모르는 주소는 학외로 본다.
-const ONPREM_SUFFIXES = ['.ulsan.ac.kr', '.ts.net', '.localhost', '.local', '.internal', '.lan', '.home.arpa']
-
-function isPrivateIPv4(host: string): boolean {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (!m) return false
-  const [a, b] = [Number(m[1]), Number(m[2])]
-  return (
-    a === 10 ||
-    a === 127 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
-    (a === 100 && b >= 64 && b <= 127) // tailnet
-  )
+export function isCliKind(kind: ProviderKind): boolean {
+  return (CLI_PROVIDER_KINDS as readonly string[]).includes(kind)
 }
 
-export function isOnpremUrl(url: string | null | undefined): boolean {
-  if (!url) return false
-  let host: string
-  try {
-    host = new URL(url.trim()).hostname.toLowerCase().replace(/\.$/, '')
-  } catch {
-    return false
-  }
-  if (!host) return false
-  if (host === 'localhost' || host === 'ulsan.ac.kr' || ONPREM_SUFFIXES.some((s) => host.endsWith(s))) return true
-  if (host.startsWith('[')) {
-    const v6 = host.slice(1, -1)
-    return v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6)
-  }
-  return isPrivateIPv4(host)
-}
-
-/** CLI·API는 항상 학외, OpenAI 호환은 주소가 학내·tailnet·사설망일 때만 온프레미스. */
-export function localityOf(p: { kind: ProviderKind; base_url: string | null }): Locality {
-  if (EXTERNAL_KINDS.has(p.kind)) return 'external'
-  return isOnpremUrl(p.base_url) ? 'onprem' : 'external'
+// 기본 제한 시간(app/llm/base.py, D8) — CLI 300초, API 180초
+export const DEFAULT_TIMEOUT_CLI_S = 300
+export const DEFAULT_TIMEOUT_API_S = 180
+export function defaultTimeoutFor(kind: ProviderKind): number {
+  return isCliKind(kind) ? DEFAULT_TIMEOUT_CLI_S : DEFAULT_TIMEOUT_API_S
 }
 
 export interface ProviderConfig {
@@ -166,11 +122,18 @@ export interface ProviderConfig {
   timeout_s: number
 }
 
+/** [연결 시험]·처음 실행 점검 결과(app/llm/base.py ProviderStatus, D7). 앞 단계가 실패하면 뒤 칸은 null. */
 export interface ProviderStatus {
   ok: boolean
   detail: string
   model: string | null
   elapsed_s: number | null
+  kind?: string | null
+  installed?: boolean | null // CLI 실행 파일이 있는가
+  version?: string | null // CLI --version 첫 줄
+  logged_in?: boolean | null // 짧은 실제 호출이 성공했는가(false = 로그인·인증 문제)
+  guide?: string[] // 실패 때 설치·로그인 방법(한 줄씩)
+  alternatives?: string[] // 실패 때 다른 CLI·API 선택지
 }
 
 // ---- 설정 (contracts.py) ----------------------------------------------------
@@ -191,6 +154,7 @@ export interface EngineSettings {
 }
 
 export interface Settings {
+  schema_version?: number // 설정 판(contracts.SETTINGS_SCHEMA_VERSION). 화면은 ...draft로 그대로 돌려보낸다
   events_root: string | null
   profile: Profile
   providers: ProviderConfig[]
@@ -202,7 +166,6 @@ export interface Settings {
   // 2단계 — 화면이 ...draft로 보내므로 모르는 값도 PUT 때 사라지지 않는다
   default_bundle?: string
   exporter?: ExporterSettings
-  precise_provider?: string | null
   // 4단계 — 홍보물 설정(stage4-design 7-1). 화면은 ...draft로 보내 모르는 값도 지킨다
   promo?: PromoSettings
   // 5단계 — 참석자 페이지 설정(stage5-design 7-1). 관리 열쇠는 여기 없다(보안 저장소)
@@ -424,7 +387,6 @@ export interface ModuleView {
   stage: number
   description: string
   implemented: boolean
-  external_model_allowed: boolean
   handles_personal_data: boolean
   uses_llm: boolean
   provider_id: string | null
@@ -524,11 +486,9 @@ export interface GenerationRecord {
   provider_id: string | null
   model: string | null
   temperature: number | null
-  thinking: boolean
   rewrite_rounds: number
   rejected_rewrite: boolean // 재작성본을 버린 생성(채택된 초안 기록에도 참)
   discarded_rewrite?: boolean // 이 기록 자체가 버린 재작성본(보관만)
-  masked_counts: Record<string, number>
   review: ReviewNote[]
   review_failed: boolean
   bundle_id: string | null
@@ -590,7 +550,7 @@ export interface JobView {
   state: JobState
   step: string // 화면 문구("검토 후 다시 쓰는 중 1/1")
   queue_position: number | null // queued일 때만
-  server_waiting: number | null // DGX에서 drafting·reviewing·rewriting일 때만
+  server_waiting: number | null // OpenAI 호환 서버가 /health 대기 수를 줄 때만(drafting·reviewing·rewriting)
   depends_on: string[]
   provider_id: string | null
   started_at: string | null
@@ -667,7 +627,7 @@ export interface GenerationText {
 export interface PrivateNames {
   guests: Record<string, string> // 〔내빈:no〕 → 이름 (JSON 키는 문자열)
   mc: string
-  mask: string[] // 행사별 가림 사전
+  mask: string[] // 행사별 이름 사전(옛 파일과 맞추려고 칸 이름은 그대로)
 }
 
 // ---- 문서별 입력 (outputs/<모듈>/inputs.json) ----------------------------------------
@@ -731,7 +691,6 @@ export interface Guest {
   group: string
   rank: number
   role: '없음' | '인사말씀' | '축사'
-  send_affiliation?: boolean // 외부 AI에도 소속을 보냄(질문 6). 명단에 연결된 내빈은 명단 값을 따른다
 }
 
 export interface McInfo {
@@ -765,36 +724,13 @@ export interface DocInputsMap {
   press: PressInputs
 }
 
-// ---- 생성·이름 확인·다시 채우기 (pipeline/api.py) ---------------------------------------
+// ---- 생성·다시 채우기 (pipeline/api.py) ---------------------------------------
 
 export interface GenerateRequest {
   extra_instruction?: string // 이번 요청에만 덧붙임
   rewrite_rounds?: number | null // null·생략이면 공급자 설정(기본 1), 0~3
   replace_current?: boolean // 사용자가 고친 현재본도 바꾼다(고친 판은 사용자판으로 보존)
-  precise?: boolean // 정밀 모드(시나리오 불가)
   part?: 'main' | 'summary' | null // 7단계 결과보고: 그 part만 다시 만들기(null = 켜진 AI part 차례로)
-  names_confirmed?: boolean // 이름 후보 확인 후 '그대로 보내기'
-}
-
-export interface MaskCheckRequest {
-  extra_instruction?: string
-  precise?: boolean // 정밀 모드로 보낼 때 — 정밀 모드 공급자로 판정
-}
-
-export interface NameCandidate {
-  name: string
-  title: string // 뒤에 붙은 직위
-  source: string // 찾은 곳(화면 문구)
-  excerpt: string
-}
-
-export interface MaskCheckView {
-  external: boolean // 학외 공급자로 나가는가 — 그때만 후보를 본다
-  provider_id: string | null
-  provider_name: string
-  candidates: NameCandidate[]
-  masked: string[] // 가림 사전에 있어 가려질 이름(이 PC 안에서만 보임)
-  affiliation_markers?: number // 시나리오: 소속 대신 〔소속:n〕 표식으로 보낼 내빈 수(질문 6)
 }
 
 export interface RefillRequest {
@@ -829,7 +765,6 @@ export type ExportConfirm = 'identifiable_photos'
 export interface GenerateAllRequest {
   modules?: DocModuleId[] | null // 생략이면 6종 모두
   extra_instruction?: string
-  names_confirmed?: boolean
 }
 
 export interface GenerateAllView {
@@ -839,7 +774,6 @@ export interface GenerateAllView {
 
 export interface SuggestRequest {
   extra_instruction?: string
-  names_confirmed?: boolean
 }
 
 export interface BudgetSuggestion {
@@ -1037,7 +971,6 @@ export interface Attendee {
   plate_text: PlateText | null // null = 묶음 기본값
   consent: Partial<Record<ConsentPurpose, Consent>> // 없는 목적 = '모름'
   guest_no: number | null // 시나리오 〔내빈:n〕 연결
-  send_affiliation: boolean
   sources: string[]
   source_keys: Record<string, string>
   source_values: Record<string, Record<string, string>>
@@ -1646,7 +1579,7 @@ export interface PromoSignature {
 
 /** outputs/poster/inputs.json. 행사 사실(행사명·일시·장소·주최·대상)은 event.json에서 읽는다. */
 export interface PromoInputs {
-  brief: string // 행사 성격 한 줄 — 외부로 나가는 유일한 행사 설명(2-6)
+  brief: string // 행사 성격 한 줄 — AI로 보내는 유일한 행사 설명(2-6)
   brief_confirmed: boolean // 제안값을 사용자가 확인했는가(아니면 시안 요청이 422)
   headline: string
   subtitle: string
@@ -1681,7 +1614,6 @@ export interface PromoVariant {
   provider_id: string | null
   model: string | null
   temperature: number | null
-  masked_counts: Record<string, number>
   rewrites: number
   rewrite_reasons: string[]
   finish_reason: string | null // 'length'면 잘림
@@ -1764,12 +1696,10 @@ export interface PromoView<I = Record<string, unknown>> {
 
 export interface PromoVariantsRequest {
   count?: number | null // 1~4, 비면 inputs.variants
-  names_confirmed?: boolean
 }
 
 export interface PromoReviseRequest {
   request: string // 1~500자
-  names_confirmed?: boolean
 }
 
 export interface PromoChooseRequest {
@@ -1816,7 +1746,6 @@ export interface PromoRenderRequest {
 }
 
 export interface PromoFormatAiRequest {
-  names_confirmed?: boolean
 }
 
 export interface PromoFormatVariantRequest {
@@ -1927,7 +1856,6 @@ export interface BannerRenderRequest {
 
 export interface BannerItemAiRequest {
   count?: number | null // 1~4, 기본 1
-  names_confirmed?: boolean
 }
 
 /** 업체 시안 확정 전 점검(문구 원고·사실·수량·치수 나란히). */
@@ -2546,7 +2474,6 @@ export interface FreeTextView {
   blocks: FreeTextBlock[]
   draft: string
   draft_at: string | null
-  masked_counts: Record<string, number>
   confirmed: string
 }
 
@@ -3110,7 +3037,6 @@ export interface RetroSuggestOutcome {
   dropped_dup: number
   unreadable: boolean
   message: string
-  masked_counts: Record<string, number>
 }
 
 /** GET·PUT …/retro (no-store). pasted는 이 PC 화면 전용 — AI로 가지 않는다. */
@@ -3480,7 +3406,6 @@ export interface InboxItemRow {
   needs_clarification: boolean
   clarification_question: string
   scope_note: string
-  masked_counts: Record<string, number>
   status: string
   reply: string
   reply_pushed: boolean
@@ -3513,7 +3438,7 @@ export interface InboxGroupRow {
 
 export interface InboxWarnRow {
   fr_id: string
-  kind: string // 주입 표시 · 요약 실패 · 분석 실패 · 종류 불일치 · 가림
+  kind: string // 주입 표시 · 요약 실패 · 분석 실패 · 종류 불일치
   detail: string
 }
 
@@ -3547,7 +3472,6 @@ export interface FRInboxRecord {
   module_hint: string | null
   text: string
   context: FRContext | null
-  masked_counts: Record<string, number>
   status: FRStatus
   reply: string
   final_at: string | null
@@ -3639,7 +3563,7 @@ export const SESSION_EXPIRED_MESSAGE = '세션이 만료됐습니다 — 실행 
 export class ApiError extends Error {
   status: number
   code: string
-  // 오류 본문의 detail(422 mask_check면 이름 후보 NameCandidate[]). 없으면 undefined.
+  // 오류 본문의 detail. 없으면 undefined.
   detail?: unknown
   // 오류 본문 최상위 findings(지적 목록). 없으면 undefined.
   findings?: Finding[]
@@ -3722,6 +3646,8 @@ export const api = {
   putSecret: (name: string, value: string) => request<unknown>('PUT', `/api/secrets/${enc(name)}`, { value }),
   deleteSecret: (name: string) => request<unknown>('DELETE', `/api/secrets/${enc(name)}`),
   checkProvider: (id: string) => request<ProviderStatus>('POST', `/api/providers/${enc(id)}/check`),
+  // 저장하지 않은 공급자 점검(처음 실행·추가 중, D7)
+  checkProviderConfig: (config: ProviderConfig) => request<ProviderStatus>('POST', '/api/providers/check', config),
 
   // 행사
   listEvents: () => request<EventListView>('GET', '/api/events'),
@@ -3763,12 +3689,9 @@ export const api = {
   getDocFileText: (id: string, module: string, name: string) => requestText(docFileUrl(id, module, name)),
 
   // ---- 2단계: 생성·작업 (pipeline/api.py) ----
-  // 202 JobView. 422 invalid·mask_check·provider, 409 job
+  // 202 JobView. 422 invalid·provider, 409 job
   generateDoc: (id: string, module: string, body: GenerateRequest = {}) =>
     request<JobView>('POST', `${docPath(id, module)}/generate`, body),
-  // 외부 공급자 경고·이름 후보. 예산 항목 제안 전 확인도 module='budget_table'로 부른다
-  maskCheck: (id: string, module: string, body: MaskCheckRequest = {}) =>
-    request<MaskCheckView>('POST', `${docPath(id, module)}/mask-check`, body),
   // 표 다시 채우기. 422 refill_refused, 409 doc_conflict
   refillDoc: (id: string, module: string, body: RefillRequest = {}) =>
     request<RefillView>('POST', `${docPath(id, module)}/refill`, body),
@@ -3816,8 +3739,6 @@ export const api = {
   deleteBundleSkeleton: (bid: string, module: string) =>
     request<SkeletonView>('DELETE', `/api/bundles/${enc(bid)}/skeleton/${enc(module)}`),
   // 견본 시험(지어낸 예시 행사로 생성·내보내기)
-  bundleTryMaskCheck: (bid: string, module: string, body: { extra_instruction?: string } = {}) =>
-    request<MaskCheckView>('POST', `/api/bundles/${enc(bid)}/try/${enc(module)}/mask-check`, body),
   bundleTry: (bid: string, module: string, body: SuggestRequest = {}) =>
     request<JobView>('POST', `/api/bundles/${enc(bid)}/try/${enc(module)}`, body),
   getBundleTrial: (jobId: string) => request<TrialView>('GET', `/api/bundle-trials/${enc(jobId)}`),
@@ -3952,7 +3873,7 @@ export const api = {
     request<PromoInputs>('PUT', `${promoPath(id, 'poster')}/inputs`, inputs),
   // 행사 성격 한 줄 제안값(저장하지 않음)
   posterBriefSuggestion: (id: string) => request<BriefSuggestion>('GET', `${promoPath(id, 'poster')}/brief-suggestion`),
-  // 시안 N개 → 202 JobView. 422 invalid·promo_fact_leak·mask_check(detail = 이름 후보), 409 job
+  // 시안 N개 → 202 JobView. 422 invalid·promo_fact_leak, 409 job
   posterVariants: (id: string, body: PromoVariantsRequest = {}) =>
     request<JobView>('POST', `${promoPath(id, 'poster')}/variants`, body),
   // 말로 고치기 → 202 JobView(새 시안, 대표는 그대로). 대표가 없으면 409 promo_no_variant
@@ -4140,7 +4061,7 @@ export const api = {
   // 요약 확정. 이름·연락처가 있으면 422
   saveSurveyFreeText: (id: string, text: string) =>
     request<SurveySummary>('PUT', `${pagePath(id, 'survey')}/free-text`, { text } satisfies FreeTextRequest),
-  // 주관식 요약 → 202 JobView(공급자 작업, 온프레미스만 — 외부면 409 provider)
+  // 주관식 요약 → 202 JobView(공급자 작업 — 공급자가 정해지지 않았으면 409 provider)
   startSurveySummarize: (id: string) => request<JobView>('POST', `${pagePath(id, 'survey')}/summarize`),
   // 만족도 파일(CSV·XLSX) 올리기 → 열 대응 미리보기. 422 import_format
   uploadSurveyFile: (id: string, file: File | Blob, filename?: string) =>
@@ -4169,7 +4090,7 @@ export const api = {
   // 원본 여러 장 + (사진이면) 인식용 파생본. 칸: kind, files, recog_<n>. 한 번에 RECEIPT_MAX_FILES장까지
   uploadReceipts: (id: string, kind: EvidenceKind, items: ReceiptUploadItem[]) =>
     request<ReceiptUploadResult>('POST', `${receiptsPath(id)}/files`, receiptForm(kind, items)),
-  // 인식 → 202 JobView(kind accounting, 온프레미스 공급자만 — 외부·없음이면 시작 전 409 provider). 끝나면 getReceipts
+  // 인식 → 202 JobView(kind accounting, 그림을 함께 보낸다 — 공급자가 없으면 시작 전 409 provider). 끝나면 getReceipts
   recognizeReceipts: (id: string, ids: string[]) =>
     request<JobView>('POST', `${receiptsPath(id)}/recognize`, { ids } satisfies ReceiptRecognizeRequest),
   updateReceipt: (id: string, rcId: string, body: ReceiptUpdate) =>
@@ -4262,7 +4183,7 @@ export const api = {
   pullInbox: () => request<InboxPullResult>('POST', `${INBOX_PATH}/pull`),
   importInboxFile: (body: InboxImportFileRequest) =>
     request<InboxImportResult>('POST', `${INBOX_PATH}/import-file`, body),
-  // 202 JobView(kind feedback, @global). 진행은 getJob. 온프레미스가 없으면 409 provider
+  // 202 JobView(kind feedback, @global). 진행은 getJob. 공급자가 정해지지 않았으면 409 provider
   analyzeInbox: (body: InboxAnalyzeRequest = {}) => request<JobView>('POST', `${INBOX_PATH}/analyze`, body),
   getInboxReport: () => request<InboxReportView>('GET', `${INBOX_PATH}/report`),
   // 저장 = 보냄(op=reply). 게이트에 걸리면 422 gate — gateHitsOf(e)
@@ -4357,7 +4278,7 @@ export function emptyAttendee(id: string, name = '', category: AttendeeCategory 
   return {
     id, category, name, name_en: '', affiliation: '', position: '', phone: '', email: '', car_plate: '', seat: '',
     seat_changed_at: null, attendance: '미정', checked_in: null, intro_group: '없음', precedence: null, tags: [],
-    nameplate: null, plate_text: null, consent: {}, guest_no: null, send_affiliation: false, sources: [],
+    nameplate: null, plate_text: null, consent: {}, guest_no: null, sources: [],
     source_keys: {}, source_values: {}, edited: [], note: '',
   }
 }
@@ -4399,7 +4320,7 @@ export function isPromoNoVariant(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && e.code === 'promo_no_variant'
 }
 
-/** 외부로 보낼 자유 글(행사 성격·콘셉트·고치기 요청)에 날짜·장소 같은 사실 원문이 들어 있다(422 promo_fact_leak). */
+/** AI로 보낼 자유 글(행사 성격·콘셉트·고치기 요청)에 날짜·장소 같은 사실 원문이 들어 있다(422 promo_fact_leak). */
 export function isPromoFactLeak(e: unknown): boolean {
   return e instanceof ApiError && e.status === 422 && e.code === 'promo_fact_leak'
 }
@@ -4618,7 +4539,7 @@ export function isAccountingConflict(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && e.code === 'conflict'
 }
 
-/** 공급자가 이 작업에 맞지 않다(409 provider — 영수증 인식은 온프레미스만). */
+/** 쓸 공급자가 정해지지 않았다(409 provider). */
 export function isProviderBlocked(e: unknown): boolean {
   return e instanceof ApiError && e.status === 409 && e.code === 'provider'
 }
@@ -4937,39 +4858,6 @@ export function latestPlaintext(exports: ExportRecord[], role?: ExportRole): Exp
 export async function copyPlaintext(id: string, module: string, rec: ExportRecord): Promise<string | null> {
   const text = await api.getDocFileText(id, module, rec.file)
   return (await copyText(text)) ? text : null
-}
-
-/** 이름 확인이 필요한 422인가(생성·예산 제안·견본 시험). 화면은 mask-check로 후보를 받아 묻는다. */
-export function isMaskCheckError(e: unknown): boolean {
-  return e instanceof ApiError && e.status === 422 && e.code === 'mask_check'
-}
-
-/**
- * 422 mask_check를 받았을 때 확인 판에 그릴 내용. 응답 detail에 후보가 실려 왔고 직전에 받은 학외 판정(prev)이
- * 있으면 다시 묻지 않고 그 판정에 새 후보를 얹는다. 아니면 refetch(mask-check)로 받는다.
- */
-export async function maskViewFromError(
-  e: unknown,
-  prev: MaskCheckView | null,
-  refetch: () => Promise<MaskCheckView>,
-): Promise<MaskCheckView> {
-  const cands = maskCandidatesOf(e)
-  if (cands && cands.length > 0 && prev?.external) return { ...prev, candidates: cands }
-  return refetch()
-}
-
-/** 422 mask_check 응답에 실려 온 이름 후보. 옛 서버처럼 detail이 없거나 모양이 다르면 null(→ mask-check로 다시 묻는다). */
-export function maskCandidatesOf(e: unknown): NameCandidate[] | null {
-  if (!isMaskCheckError(e)) return null
-  const d = (e as ApiError).detail
-  if (!Array.isArray(d)) return null
-  const out: NameCandidate[] = []
-  for (const c of d) {
-    if (!c || typeof c !== 'object' || typeof (c as NameCandidate).name !== 'string') return null
-    const x = c as Partial<NameCandidate>
-    out.push({ name: x.name as string, title: x.title ?? '', source: x.source ?? '', excerpt: x.excerpt ?? '' })
-  }
-  return out
 }
 
 export function providerSecretName(providerId: string): string {

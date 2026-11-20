@@ -11,7 +11,7 @@
 | roster:contact | 명단의 phone·email 칸 + private/outputs/notice/(받는 사람 목록 CSV) |
 | outputs:names | private/ 밖 글 문서의 이름을 표식으로 되돌려 다시 쓰고 이름 든 exports/를 지움(redact) |
 | private/roster | private/roster/ 전체(roster.json·salt) |
-| private/names | private/names.json(2단계 내빈·사회자 이름, 가림 사전) |
+| private/names | private/names.json(2단계 내빈·사회자 이름, 이름 사전) |
 | private/outputs | private/outputs/ 전체(명패·서명부·좌석표 PDF, roster_snapshot.json) |
 | private/seating | private/seating.json |
 | private/esign | private/esign/ 전체(5단계 전자서명 기록·서명 PNG) |
@@ -84,7 +84,7 @@ LABELS = {
     SCOPE_CONTACT: "연락처(명단의 휴대전화·이메일 + 안내 받는 사람 목록)",
     SCOPE_DOCS: "이름이 든 글 문서(이름을 표식으로 되돌림, 이름 든 내보낸 파일은 지움)",
     SCOPE_ROSTER: "참석자 명단(명단 해시 비밀값 포함)",
-    SCOPE_NAMES: "내빈·사회자 이름과 가림 사전(names.json)",
+    SCOPE_NAMES: "내빈·사회자 이름과 이름 사전(names.json)",
     SCOPE_OUTPUTS: "이름이 든 출력물(명패·서명부·좌석표, 미서명 출력 PDF 포함)",
     SCOPE_SEATING: "자리배치(좌석 배정)",
     SCOPE_OTHER: "그 밖의 개인정보 폴더 파일",

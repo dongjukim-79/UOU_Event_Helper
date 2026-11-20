@@ -26,7 +26,7 @@ from app.llm.base import GenResult
 from app.llm.queue import ProviderQueue
 from app.main import HEADER, create_app
 
-from test_stage7_feedback import EXTERNAL, ONPREM, FakeProvider, MemoryKeyring, _ok
+from test_stage7_feedback import CLAUDE_CLI, COMPAT, FakeProvider, MemoryKeyring, _ok
 from test_stage7_gas_fr import ADMIN_KEY, EXEC, NODE, Bridge, InboxTransport
 
 TOKEN = "test-token-0123456789"
@@ -78,7 +78,7 @@ async def env(tmp_path, monkeypatch):
     mount(app)
     app.state.jobs = JobManager(queue=ProviderQueue(), server_probe=_no_probe)
     app.state.downloads_dir = tmp_path / "downloads"
-    settings_mod.save(Settings(events_root=str(root), providers=[ONPREM, EXTERNAL], default_provider="dgx",
+    settings_mod.save(Settings(events_root=str(root), providers=[COMPAT, CLAUDE_CLI], default_provider="dgx",
                                profile=Profile(name="김가상")), cfg)
     log: list = []
     state = {"answer": lambda req: _ok(module="roster", summary="명단 화면의 열 순서를 바꾸는 요청")}
@@ -176,9 +176,9 @@ async def test_feature_request_tab_open_and_bad_code(env):
     assert r.status_code == 422 and "not-a-code" not in r.text
 
 
-async def test_analyze_needs_onprem(env, mem_keyring):
+async def test_analyze_needs_provider(env, mem_keyring):
     secret_store.set_secret(secret_store.frinbox_key(), ADMIN_KEY)
-    settings_mod.save(Settings(providers=[EXTERNAL], default_provider="claude"), env.cfg)
+    settings_mod.save(Settings(providers=[CLAUDE_CLI], default_provider="nope"), env.cfg)
     r = await env.c.post("/api/requests/admin/analyze", json={})
     assert r.status_code == 409 and r.json()["code"] == "provider" and "코드 표만" in r.json()["error"]
     assert env.log == []

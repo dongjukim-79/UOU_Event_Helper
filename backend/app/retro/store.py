@@ -124,7 +124,7 @@ def clear_pasted(folder: Path) -> bool:
 # ---- 검사 ---------------------------------------------------------------------------
 
 def names_for(event: Event, folder: Path, extra: Iterable[str] = ()) -> list[str]:
-    """이름 사전 — 2단계 가림 사전(program.owner·공동 주관·내빈·사회자·mask) + 명단 이름 + extra(프로필 이름)."""
+    """이름 사전 — 행사 이름 사전(program.owner·공동 주관·내빈·사회자·mask) + 명단 이름 + extra(프로필 이름)."""
     from app.attendee.survey import summary_names
     return list(dict.fromkeys([*summary_names(event, folder), *(n for n in extra if n)]))
 

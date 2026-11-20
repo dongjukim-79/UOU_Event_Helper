@@ -1,9 +1,8 @@
-"""명단 이름 가림 연결(docs/stage3-design.md 2-5, 9장 '가림').
+"""명단 이름 사전 연결(docs/stage3-design.md 2-5).
 
 - mask_names·secret_values가 명단 이름(한글은 공백 없앤 형, 영문 원형)을 받는다.
-- 호출처 다섯 곳(generate.py·budget.py·pipeline/api.py 두 곳·secret_values)이 모두 명단을 넘긴다.
-- 외부 공급자 요청(추가 지침)에서 명단 이름이 가려지고, 띄어 쓴 이름('가 상 육' 꼴)도 가려진다.
-- 이름 후보 확인에서 명단 이름은 다시 묻지 않는다. 검사 문구 지우기(scrub)도 띄어 쓴 이름을 지운다.
+- 호출처가 모두 명단을 넘긴다. 검사 문구 지우기(scrub)도 띄어 쓴 이름을 지운다.
+- AI 요청 가림·이름 후보 확인은 2026-11-20 D4로 없앴다.
 값은 모두 지어낸 것이다.
 """
 from __future__ import annotations
@@ -70,7 +69,7 @@ def test_all_call_sites_pass_roster():
                     n = len(node.args) + len(node.keywords)
                     found.append((path.name, node.lineno, fn, n >= want))
     sites = [f for f in found if f[0] != "names.py" or f[2] == "mask_names"]
-    assert len([f for f in sites if f[0] != "names.py"]) >= 5, found
+    assert len([f for f in sites if f[0] != "names.py"]) >= 3, found
     assert all(ok for *_, ok in found), [f for f in found if not f[3]]
 
 
@@ -84,26 +83,6 @@ async def _folder(env, eid: str) -> Path:
     return env.root / r.json()["folder"]
 
 
-async def test_external_request_masks_roster_names_and_candidates_skip_them(env):
-    env.settings(default_provider="claude")
-    eid = await env.create_event(SHARING)
-    folder = await _folder(env, eid)
-    body = {"extra_instruction": "발표 소개는 파타하 교수, 이어서 가 상 육 팀장 순서로 한다"}
-    # 명단 전: 이름 후보로 묻는다
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json=body)
-    assert "파타하" in [c["name"] for c in r.json()["candidates"]]
-    rs.write(eid, folder, ROSTER, 0)
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json=body)
-    view = r.json()
-    assert view["external"] and "파타하" not in [c["name"] for c in view["candidates"]]
-    assert "파타하" in view["masked"]
-    await env.run(eid, "plan", {**body, "names_confirmed": True})
-    assert env.log
-    for c in env.log:
-        text = _texts(c[2])
-        assert "파타하" not in text and "가 상 육" not in text and "가상육" not in text, c[:2]
-
-
 async def test_corrupt_roster_blocks_generation(env):
     env.settings(default_provider="claude")
     eid = await env.create_event(SHARING)
@@ -112,7 +91,7 @@ async def test_corrupt_roster_blocks_generation(env):
     p = privacy.roster_path(folder)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("{깨짐", encoding="utf-8")
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json={"names_confirmed": True})
+    r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json={})
     assert r.status_code == 422 and "roster.json" in r.json()["error"]
     assert env.log == []
 

@@ -42,11 +42,11 @@ def test_flags():
     sched = registry.get("schedule")
     assert sched.uses_llm is False
     parking = registry.get("parking")
-    assert parking.external_model_allowed is True and parking.uses_llm is False
+    assert parking.uses_llm is False
     assert parking.handles_personal_data is True
     assert registry.get("roster").uses_llm is False   # 3단계: 열 대응은 규칙 + 사용자 확인(질문 7)
     assert registry.get("notice").uses_llm is True and registry.get("notice").doc_kind == "message"
-    assert registry.get("receipts").onprem_only is True        # 영수증 인식은 온프레미스만(질문 24)
+    assert registry.get("receipts").uses_llm is True            # 영수증 인식 — 모든 공급자(D3·D5)
     for mid in ("roster", "signin_paper", "esign", "parking", "receipts"):
         assert registry.get(mid).handles_personal_data is True
     assert registry.get("plan").name == "계획서(안)"

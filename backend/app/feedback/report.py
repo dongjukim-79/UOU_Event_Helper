@@ -68,7 +68,6 @@ class ItemRow(BaseModel):
     needs_clarification: bool = False
     clarification_question: str = ""
     scope_note: str = ""
-    masked_counts: dict[str, int] = Field(default_factory=dict)
     status: str
     reply: str
     reply_pushed: bool
@@ -101,7 +100,7 @@ class GroupRow(BaseModel):
 
 class WarnRow(BaseModel):
     fr_id: str
-    kind: str                      # 주입 표시 · 요약 실패 · 분석 실패 · 종류 불일치 · 가림
+    kind: str                      # 주입 표시 · 요약 실패 · 분석 실패 · 종류 불일치
     detail: str = ""
 
 
@@ -144,7 +143,7 @@ def _row(r: FRInboxRecord, e: AnalysisEntry | None, ex: ItemExtra | None) -> Ite
         difficulty=a.difficulty if a else None, injection=bool(a and a.contains_instructions_to_ai),
         personal_info=bool(a and a.contains_personal_info), needs_clarification=bool(a and a.needs_clarification),
         clarification_question=a.clarification_question if a else "", scope_note=a.scope_note if a else "",
-        masked_counts=dict(r.masked_counts), status=r.status, reply=r.reply, reply_pushed=r.reply_pushed,
+        status=r.status, reply=r.reply, reply_pushed=r.reply_pushed,
         issue_no=ex.issue_no if ex else None, blocks_release=bool(ex and ex.blocks_release), text=r.text,
         text_expired=(not r.text and r.final_at is not None),
         app_version=ctx.app_version if ctx else None, route=ctx.route if ctx else None,
@@ -200,9 +199,6 @@ def build(store: InboxStore, *, ai_available: bool, module_stage: dict[str, int]
             warns.append(WarnRow(fr_id=it.fr_id, kind="분석 실패", detail=(e.error if e else "")[:200]))
         if it.kind_mismatch:
             warns.append(WarnRow(fr_id=it.fr_id, kind="종류 불일치", detail=f"사람 {it.kind_user} · AI {it.ai_kind}"))
-        if it.masked_counts:
-            warns.append(WarnRow(fr_id=it.fr_id, kind="가림",
-                                 detail=", ".join(f"{k} {v}" for k, v in sorted(it.masked_counts.items()))))
         if it.kind_user == "question" or it.ai_kind == "question":
             questions.append(it.fr_id)
         if it.ai_kind == "out_of_scope":

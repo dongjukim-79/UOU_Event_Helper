@@ -2,11 +2,22 @@
 
 프롬프트는 표준 입력으로 넘긴다(명령줄 길이 제한·프로세스 목록 노출을 피함).
 작업 폴더는 매 호출 새 빈 임시 폴더라서 모델 도구가 사용자 파일을 보지 못한다.
+
+이미지 입력(D5, 2026-11-20 — 설치된 판 claude 2.1.173 · codex 0.155.0 · gemini 0.29.7의 --help로 확인):
+- claude: `-p --input-format stream-json --output-format stream-json --verbose` — 표준 입력에 사용자 메시지
+  한 줄(JSON)을 보내고 그 content에 image 블록(base64)을 넣는다. stream-json 입력은 stream-json 출력을,
+  -p의 stream-json 출력은 --verbose를 요구한다. 출력의 마지막 {"type": "result"} 줄을 읽는다.
+  글만 있는 요청은 1~5단계처럼 `--output-format json`에 글 표준 입력이다.
+- codex: `exec -i <파일>` — 그림을 작업 폴더(임시)의 images/에 쓰고 파일마다 `-i 경로`를 붙인다.
+- gemini: 그림을 작업 폴더의 images/에 쓰고 -p 문구에 `@images/<파일>` 참조를 넣고
+  `--include-directories <images 폴더>`를 붙인다.
+임시 그림 파일은 호출이 끝나면(성공·실패·취소 모두) 지운다 — 작업 폴더째 지워진다.
 """
 from __future__ import annotations
 
 import asyncio
 import atexit
+import base64
 import json
 import os
 import shutil
@@ -18,12 +29,21 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.llm.base import GenRequest, GenResult, ProviderConfig, ProviderError, ProviderStatus, Usage, require_text_only
+from app.llm import guide
+from app.llm.base import (
+    GenRequest, GenResult, ImagePart, Message, ProviderConfig, ProviderError, ProviderStatus, Usage, has_image,
+)
 from app.llm.openai_compat import finish
 
 _BIN = {"cli_claude": "claude", "cli_codex": "codex", "cli_gemini": "gemini"}
 # gemini -p 값은 표준 입력 뒤에 덧붙는다. 비대화식 모드를 켜려고 짧은 문구만 둔다.
 _GEMINI_P = "위 입력에 답하세요."
+# 그림 파일 확장자(작업 폴더 images/에 쓸 때)
+_IMAGE_EXT = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+IMAGE_DIR = "images"
+# [연결 시험]의 짧은 실제 호출(D7) — 로그인 여부를 본다
+CHECK_PROMPT = "연결 시험입니다. '확인'이라고만 답하세요."
+CHECK_TIMEOUT_S = 90.0
 # 윈도우의 .cmd/.bat는 cmd.exe가 명령줄을 다시 해석한다(BatBadBut). 이 글자가 든 인자는 넘기지 않는다.
 _CMD_UNSAFE = set('"&|<>^%!\r\n')
 
@@ -179,7 +199,7 @@ async def _kill(proc: asyncio.subprocess.Process) -> None:
 
 
 def render_prompt(req: GenRequest, *, include_system: bool) -> str:
-    """대화를 텍스트 하나로 펼친다. 시스템 지시 옵션이 없는 CLI는 앞에 붙인다."""
+    """대화를 텍스트 하나로 펼친다(이미지 부분은 빼고). 시스템 지시 옵션이 없는 CLI는 앞에 붙인다."""
     head: list[str] = []
     tail: list[str] = []
     if include_system and req.system:
@@ -192,6 +212,76 @@ def render_prompt(req: GenRequest, *, include_system: bool) -> str:
     else:
         body = [f"[{'사용자' if m.role == 'user' else '어시스턴트'}]\n{m.text()}" for m in req.messages]
     return "\n\n".join(head + body + tail)
+
+
+def request_images(req: GenRequest) -> list[ImagePart]:
+    """요청의 이미지 부분(메시지 순서대로)."""
+    out: list[ImagePart] = []
+    for m in req.messages:
+        if isinstance(m.content, list):
+            out += [p for p in m.content if isinstance(p, ImagePart)]
+    return out
+
+
+def write_images(req: GenRequest, workdir: Path) -> list[Path]:
+    """이미지 부분을 workdir/images/image_N.<확장자>로 쓴다(codex·gemini). 없으면 빈 목록(폴더도 안 만든다)."""
+    images = request_images(req)
+    if not images:
+        return []
+    folder = workdir / IMAGE_DIR
+    folder.mkdir(exist_ok=True)
+    paths: list[Path] = []
+    for i, img in enumerate(images, 1):
+        try:
+            raw = base64.b64decode(img.data_b64, validate=True)
+        except (ValueError, TypeError):
+            raise ProviderError("이미지 자료(base64)를 읽지 못했습니다") from None
+        path = folder / f"image_{i}{_IMAGE_EXT[img.media_type]}"
+        path.write_bytes(raw)
+        paths.append(path)
+    return paths
+
+
+def remove_images(workdir: Path) -> None:
+    """임시 그림 파일을 지운다(작업 폴더째 지워지기 전에 먼저 — 남은 프로세스가 붙잡아도 그림은 남기지 않게)."""
+    folder = workdir / IMAGE_DIR
+    if not folder.is_dir():
+        return
+    for f in folder.iterdir():
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
+
+
+def claude_stream_input(req: GenRequest) -> str:
+    """claude --input-format stream-json 표준 입력 — 사용자 메시지 한 줄. 글(지시·대화 펼친 것) 뒤에 image 블록."""
+    content: list[dict[str, Any]] = [{"type": "text", "text": render_prompt(req, include_system=True)}]
+    for img in request_images(req):
+        content.append({"type": "image",
+                        "source": {"type": "base64", "media_type": img.media_type, "data": img.data_b64}})
+    line = {"type": "user", "message": {"role": "user", "content": content}}
+    return json.dumps(line, ensure_ascii=False) + "\n"
+
+
+def stream_result(out: str) -> dict | None:
+    """stream-json 출력에서 마지막 {"type": "result"} 줄."""
+    found: dict | None = None
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("type") == "result":
+            found = obj
+    return found
 
 
 class CLIProvider:
@@ -212,25 +302,37 @@ class CLIProvider:
                    *, mcp_off: bool = True) -> tuple[list[str], str, Path | None]:
         """(인자 목록, 표준 입력, 결과 파일) — 결과 파일은 codex만 쓴다.
 
+        이미지 부분이 있으면 codex·gemini는 workdir/images/에 그림 파일을 쓴다(D5). 지우는 것은 부른 쪽(generate).
         mcp_off: 사용자 MCP 서버를 끄는 인자(MCP_OFF_ARGS)를 넣는다(S17). claude는 늘 넣는다.
-        False는 그 인자를 모르는 낮은 판을 회계 모듈이 꺼진 동안에만 1~5단계처럼 부를 때다.
+        False는 그 인자를 모르는 낮은 판을 인자 없이 부를 때다.
         """
         model = self.config.model
         if self.config.kind == "cli_claude":
-            args = [exe, "-p", "--output-format", "json",
-                    "--tools", "",                     # 내장 도구 전부 끔
-                    *MCP_OFF_ARGS["cli_claude"],       # 사용자 MCP 서버를 불러오지 않음(S17)
-                    "--disable-slash-commands",
-                    "--no-session-persistence"]
+            images = has_image(req)
+            args = [exe, "-p"]
+            if images:
+                # stream-json 입력은 stream-json 출력을, -p의 stream-json 출력은 --verbose를 요구한다(2.1.173 확인)
+                args += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+            else:
+                args += ["--output-format", "json"]
+            args += ["--tools", "",                     # 내장 도구 전부 끔
+                     *MCP_OFF_ARGS["cli_claude"],       # 사용자 MCP 서버를 불러오지 않음(S17)
+                     "--disable-slash-commands",
+                     "--no-session-persistence"]
             if model:
                 args += ["--model", model]
             # 지시·스키마는 명령줄에 두지 않는다 — 윈도우 cmd.exe 재해석·프로세스 목록 노출을 피함.
-            return args, render_prompt(req, include_system=True), None
+            stdin = claude_stream_input(req) if images else render_prompt(req, include_system=True)
+            return args, stdin, None
         if self.config.kind == "cli_codex":
             out = workdir / "last_message.txt"
-            args = [exe, "exec", "--skip-git-repo-check", "--ephemeral",
-                    "--sandbox", "read-only", "--cd", str(workdir),
-                    "--color", "never", "--output-last-message", str(out)]
+            args = [exe, "exec"]
+            # -i는 값을 여럿 받는다 — 바로 뒤에 다른 인자(--…)가 오게 맨 앞에 둔다(끝의 '-'를 그림으로 먹지 않게)
+            for path in write_images(req, workdir):
+                args += ["-i", str(path)]
+            args += ["--skip-git-repo-check", "--ephemeral",
+                     "--sandbox", "read-only", "--cd", str(workdir),
+                     "--color", "never", "--output-last-message", str(out)]
             if mcp_off:
                 args += MCP_OFF_ARGS["cli_codex"]      # 사용자 config.toml·MCP·앱 커넥터를 읽지 않음(S17)
             if model:
@@ -247,7 +349,13 @@ class CLIProvider:
             args += MCP_OFF_ARGS["cli_gemini"]         # 사용자 MCP 서버·확장을 띄우지 않음(S17)
         if model:
             args += ["--model", model]
-        args += ["-p", _GEMINI_P]
+        prompt = _GEMINI_P
+        paths = write_images(req, workdir)
+        if paths:
+            args += ["--include-directories", str(workdir / IMAGE_DIR)]
+            refs = " ".join(f"@{IMAGE_DIR}/{p.name}" for p in paths)   # 작업 폴더 기준 상대 경로(공백 없음)
+            prompt = f"첨부 그림: {refs}\n{_GEMINI_P}"
+        args += ["-p", prompt]
         return args, render_prompt(req, include_system=True), None
 
     async def _run(self, args: list[str], stdin: str, cwd: Path, timeout: float) -> tuple[int, str, str]:
@@ -280,22 +388,29 @@ class CLIProvider:
         return proc.returncode or 0, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
     async def generate(self, req: GenRequest) -> GenResult:
-        require_text_only(req, "CLI")   # 6단계: CLI 공급자는 이미지 요청을 받지 않는다(1차, S9)
         exe = self._exe()
         mcp_off = await self.resolve_mcp_off(exe)
         started = time.monotonic()
+        stream = self.config.kind == "cli_claude" and has_image(req)
         with tempfile.TemporaryDirectory(prefix="uou_llm_") as tmp:
             workdir = Path(tmp)
-            args, stdin, out_file = self.build_args(exe, req, workdir, mcp_off=mcp_off)
-            # thinking 덮어쓰기는 CLI에 넘길 공통 방법이 없어 반영하지 않는다(시간 제한만 요청 단위).
-            code, out, err = await self._run(args, stdin, workdir, req.effective_timeout(self.config))
-            last = None
-            if out_file is not None and out_file.exists():
-                last = out_file.read_text(encoding="utf-8")
+            try:
+                args, stdin, out_file = self.build_args(exe, req, workdir, mcp_off=mcp_off)
+                code, out, err = await self._run(args, stdin, workdir, req.effective_timeout(self.config))
+                last = None
+                if out_file is not None and out_file.exists():
+                    last = out_file.read_text(encoding="utf-8")
+            finally:
+                remove_images(workdir)   # 임시 그림은 작업 뒤 곧바로 지운다(D5)
         if code != 0:
+            if stream:
+                # stream-json은 실패도 result 줄로 알려 줄 수 있다(로그인 안내 등)
+                data = stream_result(out)
+                if data is not None and data.get("is_error"):
+                    raise ProviderError(f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
             tail = (err or out).strip().splitlines()[-1:] or [""]
             raise ProviderError(f"{self._bin} CLI 실행 실패 (종료 코드 {code}): {tail[0][:200]}")
-        text, parsed, usage, model = self.parse_output(out, last)
+        text, parsed, usage, model = self.parse_output(out, last, stream=stream)
         if not text.strip():
             raise ProviderError("응답 본문이 비었습니다")
         return finish(req, text.strip(), parsed=parsed if req.json_schema is not None else None,
@@ -313,15 +428,21 @@ class CLIProvider:
         supported = await asyncio.to_thread(mcp_off_supported, self.config.kind, exe)
         return bool(supported)
 
-    def parse_output(self, out: str, last_message: str | None) -> tuple[str, Any, Usage, str | None]:
-        """(본문, 구조화 결과 또는 None, 사용량, 모델)."""
+    def parse_output(self, out: str, last_message: str | None,
+                     *, stream: bool = False) -> tuple[str, Any, Usage, str | None]:
+        """(본문, 구조화 결과 또는 None, 사용량, 모델). stream: claude stream-json 출력(이미지 요청)."""
         kind = self.config.kind
         if kind == "cli_codex":
             return (last_message if last_message is not None else out), None, Usage(), None
-        try:
-            data = json.loads(out)
-        except ValueError:
-            raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다") from None
+        if stream:
+            data = stream_result(out)
+            if data is None:
+                raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다")
+        else:
+            try:
+                data = json.loads(out)
+            except ValueError:
+                raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다") from None
         if not isinstance(data, dict):
             raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다")
         if kind == "cli_claude":
@@ -345,27 +466,53 @@ class CLIProvider:
             raise ProviderError(f"gemini CLI 오류: {str(msg)[:200]}")
         return str(data.get("response") or ""), None, Usage(), None
 
-    async def check(self) -> ProviderStatus:
+    async def check(self, *, live: bool = True) -> ProviderStatus:
+        """설치(실행 파일) → 판 번호(--version) → 로그인(짧은 실제 호출)을 차례로 본다(D7).
+
+        live=False면 실제 호출을 하지 않는다(logged_in=None). 실패하면 설치·로그인 방법과 다른 선택지를 담는다.
+        """
+        kind = self.config.kind
+        started = time.monotonic()
+
+        def fail(detail: str, steps: list[str], **kw: Any) -> ProviderStatus:
+            return ProviderStatus(ok=False, detail=detail, kind=kind, guide=steps,
+                                  alternatives=guide.alternatives(kind), model=self.config.model,
+                                  elapsed_s=round(time.monotonic() - started, 3), **kw)
+
         try:
             exe = self._exe()
         except ProviderError as e:
-            return ProviderStatus(ok=False, detail=str(e))
-        started = time.monotonic()
+            return fail(str(e), guide.install_guide(kind), installed=False)
         with tempfile.TemporaryDirectory(prefix="uou_llm_") as tmp:
             try:
                 code, out, err = await self._run([exe, "--version"], "", Path(tmp), 30.0)
             except ProviderError as e:
-                return ProviderStatus(ok=False, detail=str(e))
-        elapsed = round(time.monotonic() - started, 3)
+                return fail(str(e), guide.install_guide(kind), installed=True)
         if code != 0:
-            return ProviderStatus(ok=False, detail=f"{self._bin} --version 실패", elapsed_s=elapsed)
+            return fail(f"{self._bin} --version 실패", guide.install_guide(kind), installed=True)
         ver = (out.strip().splitlines() or [""])[0][:80]
         # 사용자 MCP 끄기(S17) 판별 — --help만 보므로 로그인·모델 호출이 없다.
-        supported = await asyncio.to_thread(mcp_off_supported, self.config.kind, exe)
+        supported = await asyncio.to_thread(mcp_off_supported, kind, exe)
         if supported:
             mcp_note = "사용자 MCP 서버 끔"
         else:
             mcp_note = "사용자 MCP 서버를 끄는 인자를 모르는 판 — 사용자 MCP 서버가 함께 뜰 수 있습니다"
-        # 로그인 여부는 실제 프롬프트를 보내야 알 수 있어 여기서는 설치만 확인한다.
-        return ProviderStatus(ok=True, detail=f"설치됨 ({ver}) · {mcp_note} — 로그인 여부는 첫 생성 때 확인됩니다",
-                              model=self.config.model, elapsed_s=elapsed)
+        if not live:
+            return ProviderStatus(ok=True, detail=f"설치됨 ({ver}) · {mcp_note} — 로그인은 확인하지 않았습니다",
+                                  kind=kind, installed=True, version=ver, model=self.config.model,
+                                  elapsed_s=round(time.monotonic() - started, 3))
+        req = GenRequest(messages=[Message(role="user", content=CHECK_PROMPT)], max_tokens=32,
+                         timeout_s=min(CHECK_TIMEOUT_S, self.config.timeout_s))
+        try:
+            res = await self.generate(req)
+        except ProviderError as e:
+            msg = str(e)
+            if guide.looks_like_login_error(msg):
+                return fail(f"설치됨 ({ver}) · 로그인이 필요합니다 — {msg}", guide.login_guide(kind),
+                            installed=True, version=ver, logged_in=False)
+            return fail(f"설치됨 ({ver}) · 시험 호출 실패 — {msg}", guide.login_guide(kind),
+                        installed=True, version=ver)
+        return ProviderStatus(ok=True, detail=f"설치됨 ({ver}) · 로그인됨 · {mcp_note}",
+                              kind=kind, installed=True, version=ver, logged_in=True,
+                              model=res.model or self.config.model,
+                              elapsed_s=round(time.monotonic() - started, 3))

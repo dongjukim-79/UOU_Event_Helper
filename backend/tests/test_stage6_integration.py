@@ -144,7 +144,7 @@ def test_registry_modules_match_routes_and_screen():
     assert registry.get("pumui") is None and registry.get("gyeolui") is None
     m = registry.get("receipts")
     assert m.stage == 6 and m.screen == "accounting"
-    assert m.onprem_only and not m.external_images_allowed
+    assert m.uses_llm
     for mm in registry.all_modules():
         assert not {"pumui", "gyeolui"} & set(mm.reads_artifacts), mm.id
         for t in mm.schedule:

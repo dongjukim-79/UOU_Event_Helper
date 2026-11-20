@@ -1,15 +1,16 @@
-"""파이프라인 API(docs/stage2-design.md 7-2) — 생성·이름 후보 확인·표 다시 채우기·내보내기·예산 제안·견본 시험.
+"""파이프라인 API(docs/stage2-design.md 7-2) — 생성·표 다시 채우기·내보내기·예산 제안·견본 시험.
+
+2026-11-20 대표 결정 D3·D4·D6: 학내/학외 구분·이름 후보 확인(422 mask_check, …/mask-check)·정밀 모드를 없앴다.
 
 | 메서드 | 경로 | 하는 일 |
 |---|---|---|
-| POST | /api/events/{id}/docs/{module}/generate | PipelineGenerateRequest → 202 JobView. 필수 항목 누락 422(detail 없이 문구), 같은 문서 작업 중 409 job, 외부 공급자인데 확인 안 한 이름 후보 422 mask_check(detail: NameCandidate[]) |
-| POST | /api/events/{id}/docs/{module}/mask-check | MaskCheckRequest(+precise) → MaskCheckView(외부 공급자 여부, 이름 후보) |
+| POST | /api/events/{id}/docs/{module}/generate | GenerateRequest → 202 JobView. 필수 항목 누락 422(detail 없이 문구), 같은 문서 작업 중 409 job |
 | POST | /api/events/{id}/docs/{module}/refill | RefillRequest → RefillView. 경계 주석이 사라지면 422 refill_refused, base가 다르면 409 doc_conflict |
 | POST | /api/events/{id}/docs/{module}/export | ExportRequest → 202 JobView(exporting). 남은 표식이면 422 exporter |
 | POST | /api/events/{id}/generate-all | GenerateAllRequest → GenerateAllView(작업 목록, 건너뛴 문서와 이유) |
-| POST | /api/events/{id}/budget/suggest | SuggestRequest → 202 JobView. 외부 공급자인데 확인 안 한 이름 후보 422 mask_check |
+| POST | /api/events/{id}/budget/suggest | SuggestRequest → 202 JobView |
 | GET | /api/events/{id}/budget/suggest/{job_id} | BudgetSuggestion(작업이 끝났을 때만, 아니면 409 job) |
-| POST | /api/bundles/{id}/try/{module} | SuggestRequest(추가 지침) → 202 JobView. 지어낸 예시 행사로 생성·내보내기. 외부 공급자면 추가 지침·묶음 지침·골격의 이름 후보 422 mask_check |
+| POST | /api/bundles/{id}/try/{module} | SuggestRequest(추가 지침) → 202 JobView. 지어낸 예시 행사로 생성·내보내기 |
 | GET | /api/bundle-trials/{job_id} | TrialView |
 | GET | /api/bundle-trials/{job_id}/files/{name} | 시험 산출 파일 |
 
@@ -21,7 +22,7 @@ import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from app.api.deps import ApiError, config_dir, load_settings, today
@@ -29,7 +30,7 @@ from app.api.events import _store
 from app.blocks import RefillRefused
 from app.bundles import BundleStore
 from app.bundles.store import BundleError
-from app.contracts import BudgetSuggestion, DocView, ErrorBody, ExportRecord, ExportRequest, GenerateRequest, JobView
+from app.contracts import BudgetSuggestion, DocView, ExportRecord, ExportRequest, GenerateRequest, JobView
 from app.docs import api as docs_api
 from app.docs import store as ds
 from app.jobs import JobConflict, JobNotFound
@@ -40,9 +41,6 @@ from app.pipeline import generate as gen
 from app.pipeline import refill as refill_mod
 from app.pipeline import trial as trial_mod
 from app.pipeline.context import DocContext, load_context
-from app.pipeline.names import NameCandidate, find_candidates, free_texts, mask_names
-from app.prompting.skeleton import SKELETON_MODULES
-from app.prompting.values import withheld_affiliations
 
 router = APIRouter(tags=["pipeline"])
 
@@ -51,26 +49,6 @@ ALL_ORDER = ("budget_table", "plan", "venue", "coop_letter", "scenario", "press"
 
 
 # ---- 요청·응답 모델 -------------------------------------------------------------------
-
-class PipelineGenerateRequest(GenerateRequest):
-    """GenerateRequest + 이름 후보 확인 표시. 외부 공급자로 보낼 때 이름 후보가 있으면 화면이 확인받은 뒤
-    names_confirmed=true로 다시 보낸다('그대로 보내기'). '가림 사전에 넣기'는 PUT …/private/names로 한다."""
-    names_confirmed: bool = False
-
-
-class MaskCheckRequest(BaseModel):
-    extra_instruction: str = ""
-    precise: bool = False               # 정밀 모드로 보낼 때 — 정밀 모드 공급자(precise_provider)로 판정한다
-
-
-class MaskCheckView(BaseModel):
-    external: bool                       # 외부(학외) 공급자로 나가는가 — 그때만 가린다
-    provider_id: str | None = None
-    provider_name: str = ""
-    candidates: list[NameCandidate] = Field(default_factory=list)
-    masked: list[str] = Field(default_factory=list)   # 가림 사전에 있어 가려질 이름(화면 표시용, 이 PC 안에서만)
-    affiliation_markers: int = 0         # 시나리오: 소속 대신 〔소속:n〕 표식으로 보낼 내빈 수(질문 6, 값 없이 건수만)
-
 
 class RefillRequest(BaseModel):
     base_sha256: str | None = None      # 읽을 때 받은 해시. 주면 디스크 해시와 비교(다르면 409 doc_conflict)
@@ -94,13 +72,11 @@ class RefillView(BaseModel):
 
 class SuggestRequest(BaseModel):
     extra_instruction: str = ""
-    names_confirmed: bool = False       # 외부 공급자일 때 이름 후보를 확인했음(생성 요청과 같은 규칙)
 
 
 class GenerateAllRequest(BaseModel):
     modules: list[str] | None = None    # None이면 6종 모두
     extra_instruction: str = ""
-    names_confirmed: bool = False       # 외부 공급자일 때 이름 후보 확인(없으면 그 문서는 건너뛰고 이유를 돌려준다)
 
 
 class GenerateAllView(BaseModel):
@@ -122,22 +98,6 @@ def _pipeline_error(e: gen.PipelineError) -> ApiError:
     return ApiError(e.status, e.code, e.message)
 
 
-def _mask_check_response(e: gen.PipelineError) -> JSONResponse:
-    """422 mask_check는 ErrorBody(error·code)에 detail(이름 후보 목록 NameCandidate[])을 더해 준다.
-    화면이 mask-check를 다시 부르지 않고 바로 확인 판을 그릴 수 있게 한다. ApiError 처리기는 detail을
-    싣지 않아 여기서 직접 만든다."""
-    body = ErrorBody(error=e.message, code=e.code).model_dump()
-    body["detail"] = e.detail if isinstance(e.detail, list) else []
-    return JSONResponse(body, status_code=e.status)
-
-
-def _raise_or_mask(e: gen.PipelineError) -> JSONResponse:
-    """mask_check면 detail을 실은 응답을 돌려주고, 아니면 평소 ApiError로 던진다."""
-    if e.code == "mask_check":
-        return _mask_check_response(e)
-    raise _pipeline_error(e) from e
-
-
 def _context(request: Request, event_id: str, module_id: str, *, bundle_id: str | None = None) -> tuple:
     store, settings = _store(request)
     try:
@@ -152,44 +112,8 @@ def _context(request: Request, event_id: str, module_id: str, *, bundle_id: str 
     return store, ctx
 
 
-def _candidates(ctx: DocContext, extra_instruction: str, *, user_texts_only: bool = False) -> list[NameCandidate]:
-    """이름 후보. user_texts_only면(묶음 견본 시험 — 행사는 지어낸 예시) 사용자가 쓴 글(추가 지침·묶음
-    추가 지침·묶음 골격)만 본다."""
-    if user_texts_only:
-        texts = _bundle_texts(ctx.bundle, ctx.module_id, extra_instruction)
-    else:
-        texts = free_texts(ctx.event, module_id=ctx.module_id, inputs=ctx.inputs, related=ctx.related,
-                           bundle_guide=ctx.bundle.guide(ctx.module_id), skeleton=ctx.skeleton_override(),
-                           extra_instruction=extra_instruction)
-    known = mask_names(ctx.event, ctx.names, ctx.roster) + [ctx.settings.profile.name]
-    return find_candidates(texts, known)
-
-
-def _bundle_texts(bundle, module_id: str, extra_instruction: str) -> list[tuple[str, str]]:
-    """사용자가 직접 쓴 글: 이번 요청 추가 지침, 양식 묶음 추가 지침, 양식 묶음 골격."""
-    skeleton = bundle.skeleton(module_id) if module_id in SKELETON_MODULES else None
-    return [(label, t) for label, t in (("이번 요청 추가 지침", extra_instruction),
-                                         ("양식 묶음 추가 지침", bundle.guide(module_id)),
-                                         ("양식 묶음 골격", skeleton or "")) if t]
-
-
-def _names_gate(ctx: DocContext, provider, confirmed: bool, extra_instruction: str, *,
-                user_texts_only: bool = False) -> None:
-    """외부 공급자로 보내는데 확인하지 않은 이름 후보가 있으면 422 mask_check(생성·예산 제안·견본 시험 공통)."""
-    if provider is None or provider.locality != "external" or confirmed:
-        return
-    cands = _candidates(ctx, extra_instruction, user_texts_only=user_texts_only)
-    if cands:
-        listed = ", ".join(f"{c.name}({c.title})" for c in cands[:10])
-        raise gen.PipelineError(
-            f"외부 AI로 보내기 전에 이름으로 보이는 글을 확인하세요: {listed} — 가림 사전에 넣거나 "
-            "'그대로 보내기'를 고르세요", code="mask_check", detail=[c.model_dump() for c in cands])
-
-
-def _prepare_generate(ctx: DocContext, body: PipelineGenerateRequest) -> gen.Prepared:
-    prep = gen.prepare(ctx, GenerateRequest(**body.model_dump(exclude={"names_confirmed"})))
-    _names_gate(ctx, prep.provider, body.names_confirmed, body.extra_instruction)
-    return prep
+def _prepare_generate(ctx: DocContext, body: GenerateRequest) -> gen.Prepared:
+    return gen.prepare(ctx, body)
 
 
 def _submit_generate(request: Request, store, event_id: str, prep: gen.Prepared,
@@ -208,37 +132,17 @@ def _submit_generate(request: Request, store, event_id: str, prep: gen.Prepared,
 
 @router.post("/api/events/{event_id}/docs/{module_id}/generate", response_model=JobView, status_code=202)
 async def generate(request: Request, event_id: str, module_id: str,
-                   body: PipelineGenerateRequest | None = Body(None)) -> JobView:
-    body = body or PipelineGenerateRequest()
+                   body: GenerateRequest | None = Body(None)) -> JobView:
+    body = body or GenerateRequest()
     store, ctx = await asyncio.to_thread(_context, request, event_id, module_id)
     try:
         prep = await asyncio.to_thread(_prepare_generate, ctx, body)
     except gen.PipelineError as e:
-        return _raise_or_mask(e)   # mask_check는 detail(이름 후보)을 실어 422
+        raise _pipeline_error(e) from e
     try:
         return _submit_generate(request, store, event_id, prep)
     except JobConflict as e:
         raise conflict_error(e) from e
-
-
-@router.post("/api/events/{event_id}/docs/{module_id}/mask-check", response_model=MaskCheckView)
-def mask_check(request: Request, event_id: str, module_id: str,
-               body: MaskCheckRequest | None = Body(None)) -> MaskCheckView:
-    body = body or MaskCheckRequest()
-    _, ctx = _context(request, event_id, module_id)
-    try:
-        _, provider = gen.resolve_provider(ctx.settings, module_id, body.precise)
-    except gen.PipelineError:
-        provider = None     # 공급자 없음·시나리오 정밀 모드 등 — 생성 요청에서 그 오류가 그대로 난다
-    external = provider is not None and provider.locality == "external"
-    return MaskCheckView(
-        external=external, provider_id=provider.id if provider else None,
-        provider_name=(provider.name or provider.id) if provider else "",
-        candidates=_candidates(ctx, body.extra_instruction) if external else [],
-        masked=mask_names(ctx.event, ctx.names, ctx.roster) if external else [],
-        affiliation_markers=(len(withheld_affiliations(gen.prompt_inputs(ctx), external=True))
-                             if external and module_id == "scenario" else 0),
-    )
 
 
 @router.post("/api/events/{event_id}/generate-all", response_model=GenerateAllView)
@@ -254,8 +158,7 @@ async def generate_all(request: Request, event_id: str,
         try:
             store, ctx = await asyncio.to_thread(_context, request, event_id, mid)
             prep = await asyncio.to_thread(
-                _prepare_generate, ctx, PipelineGenerateRequest(extra_instruction=body.extra_instruction,
-                                                                names_confirmed=body.names_confirmed))
+                _prepare_generate, ctx, GenerateRequest(extra_instruction=body.extra_instruction))
             # 선행(reads_artifacts) 작업을 이번 호출에서 받았으면 그 id를 직접 넘긴다. 맡겨 두면(None) 제출 순간
             # '진행 중'인 작업만 선행으로 잡혀, 계획서가 그 사이에 곧바로 실패하면 의존 문서가 계획서 없이 돈다.
             deps = [made[r] for r in ctx.module.reads_artifacts if r in made]
@@ -338,9 +241,8 @@ async def budget_suggest(request: Request, event_id: str, body: SuggestRequest |
     _, ctx = await asyncio.to_thread(_context, request, event_id, "budget_table")
     try:
         prep = await asyncio.to_thread(budget_mod.prepare_suggest, ctx, body.extra_instruction)
-        await asyncio.to_thread(_names_gate, ctx, prep.provider, body.names_confirmed, body.extra_instruction)
     except gen.PipelineError as e:
-        return _raise_or_mask(e)   # mask_check는 detail(이름 후보)을 실어 422
+        raise _pipeline_error(e) from e
     manager = get_manager(request)
     queue = manager.queue
 
@@ -393,9 +295,8 @@ async def bundle_try(request: Request, bundle_id: str, module_id: str,
     ctx = await asyncio.to_thread(load_context, store, settings, cfg, event_id, module_id, today=today(request))
     try:
         prep = await asyncio.to_thread(gen.prepare, ctx, GenerateRequest(extra_instruction=body.extra_instruction))
-        _names_gate(ctx, prep.provider, body.names_confirmed, body.extra_instruction, user_texts_only=True)
     except gen.PipelineError as e:
-        return _raise_or_mask(e)   # mask_check는 detail(이름 후보)을 실어 422
+        raise _pipeline_error(e) from e
     manager = get_manager(request)
     queue = manager.queue
 
@@ -417,34 +318,6 @@ async def bundle_try(request: Request, bundle_id: str, module_id: str,
         raise conflict_error(e) from e
     _TRIALS[view.id] = (bundle_id, ctx.folder, module_id)
     return view
-
-
-@router.post("/api/bundles/{bundle_id}/try/{module_id}/mask-check", response_model=MaskCheckView)
-def bundle_try_mask_check(request: Request, bundle_id: str, module_id: str,
-                          body: MaskCheckRequest | None = Body(None)) -> MaskCheckView:
-    """견본 시험 전 이름 후보 확인. 예시 행사는 지어낸 것이라 사용자가 쓴 글(추가 지침·묶음 지침·골격)만 본다."""
-    body = body or MaskCheckRequest()
-    settings = load_settings(request)
-    cfg = config_dir(request)
-    try:
-        BundleStore(cfg).get(bundle_id)
-        ds.doc_module(module_id)
-        bundle = BundleStore(cfg, node_path=settings.exporter.node_path).resolve(bundle_id)
-    except BundleError as e:
-        raise ApiError(e.status, e.code, e.message) from e
-    except ds.DocNotFound as e:
-        raise ApiError(404, "not_found", str(e)) from e
-    provider = None
-    if module_id != "budget_table":
-        try:
-            _, provider = gen.resolve_provider(settings, module_id, False)
-        except gen.PipelineError:
-            provider = None
-    external = provider is not None and provider.locality == "external"
-    cands = find_candidates(_bundle_texts(bundle, module_id, body.extra_instruction),
-                            [settings.profile.name]) if external else []
-    return MaskCheckView(external=external, provider_id=provider.id if provider else None,
-                         provider_name=(provider.name or provider.id) if provider else "", candidates=cands)
 
 
 def _trial(request: Request, job_id: str) -> tuple[JobView, Path, str, trial_mod.TrialResult | None]:

@@ -327,7 +327,7 @@ def _check_symbols(lines, col: _Collector) -> None:
         for m in _SYMBOL.finditer(line):
             col.add(("남은 기호", no, m.start()), Finding(
                 level="오류", kind="남은 기호",
-                message=f"가림 기호 {m.group(0)}가 원래 값으로 돌아오지 않았습니다.",
+                message=f"자리 기호 {m.group(0)}가 남아 있습니다 — 실제 값으로 바꾸거나 지우세요.",
                 excerpt=excerpt(line, m.start(), m.end()), line=no,
             ))
 

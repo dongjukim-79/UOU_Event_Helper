@@ -20,7 +20,7 @@ from app.main import HEADER, create_app
 from app.promo import convert as cv
 from app.promo import poster_api
 from app.promo import store as ps
-from promo_poster_support import BAD, GOOD, VENUE, fake_checker, install, onprem_settings
+from promo_poster_support import BAD, GOOD, VENUE, fake_checker, install, compat_settings
 
 TOKEN = "test-token-0123456789"
 BASE = "http://127.0.0.1:8765"
@@ -72,7 +72,7 @@ def app(tmp_path):
     cfg.mkdir()
     root = tmp_path / "events"
     root.mkdir()
-    s = onprem_settings()
+    s = compat_settings()
     s.events_root = str(root)
     settings_mod.save(s, cfg)
     a = create_app(config_dir=cfg, token=TOKEN, port=8765, frontend_dist=cfg / "no-dist")

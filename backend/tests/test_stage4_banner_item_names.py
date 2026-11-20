@@ -1,16 +1,12 @@
-"""현수막 품목 [이 품목만 AI 시안]의 이름 확인(포스터와 같은 방식).
+"""현수막 품목 [이 품목만 AI 시안] — 이름 확인 없이 보낸다(2026-11-20 D4: 이름 후보 확인·가림 없음).
 
-- 백엔드: 학외 공급자면 이름 후보에서 멈추고(422 mask_check), 가림 사전(private/names.json mask)에 넣은 이름은
-  llm router가 표식으로 바꿔 보낸다 — 가짜 공급자가 받은 글에 이름이 없다.
-- 프런트: BannerPage의 확인 판이 공용 MaskConfirm(고른 이름을 가림 사전에 넣고 보냄)을 쓴다. '그대로 보내기'만
-  있는 판이 남아 있지 않다(프런트에는 시험 도구가 없어 원본 글을 읽어 본다).
+옛 판은 학외 공급자면 422 mask_check로 멈추고 가림 사전에 넣은 이름을 표식으로 바꿔 보냈다. 지금은 바로 받고 글을
+그대로 보낸다. 프런트 MaskConfirm 판 검사는 프런트에서 그 판을 지우므로 여기서 뺐다.
 
 값은 모두 지어낸 것이다(가상인, 052-000-0000)."""
 from __future__ import annotations
 
-import re
 from datetime import date
-from pathlib import Path
 
 import httpx
 import keyring
@@ -35,7 +31,6 @@ NAME = "가상인"
 POSTER_INPUTS = {"brief": f"{NAME} 교수 생성형 AI 업무 활용 특강", "brief_confirmed": True,
                  "contact": "교무처 052-000-0000", "variants": 1}
 ITEM = {"id": "b1", "kind": "가로 현수막", "w_mm": 5000, "h_mm": 900, "place": "정문"}
-FRONT = Path(__file__).resolve().parents[2] / "frontend" / "src"
 
 
 class MemoryKeyring(KeyringBackend):
@@ -91,40 +86,19 @@ async def client(app):
         yield c
 
 
-async def test_banner_item_ai_masks_picked_names_for_external(client, app, monkeypatch):
+async def test_banner_item_ai_sends_without_name_gate(client, app, monkeypatch):
     r = await client.post("/api/events", json=EVENT)
     assert r.status_code == 201, r.text
     eid = r.json()["event"]["id"]
     assert (await client.put(f"/api/events/{eid}/promo/banner/items", json={"items": [ITEM]})).status_code == 200
     assert (await client.put(f"/api/events/{eid}/promo/poster/inputs", json=POSTER_INPUTS)).status_code == 200
     log, _ = install(monkeypatch, [GOOD])
-
-    # 학외 공급자: 확인하지 않은 이름 후보에서 멈춘다(아무것도 보내지 않음)
-    r = await client.post(f"/api/events/{eid}/promo/banner/items/b1/ai", json={})
-    assert r.status_code == 422 and r.json()["code"] == "mask_check", r.text
-    assert any(c["name"] == NAME for c in r.json()["detail"])
-    assert not log
-
-    # 화면(MaskConfirm)이 하는 일: 고른 이름을 가림 사전에 넣고 names_confirmed로 다시 보낸다
-    names = (await client.get(f"/api/events/{eid}/private/names")).json()
-    names["mask"] = [*names.get("mask", []), NAME]
-    assert (await client.put(f"/api/events/{eid}/private/names", json=names)).status_code == 200
-    r = await client.post(f"/api/events/{eid}/promo/banner/items/b1/ai", json={"names_confirmed": True})
+    # 옛 화면이 보내던 names_confirmed는 무시한다
+    r = await client.post(f"/api/events/{eid}/promo/banner/items/b1/ai", json={"names_confirmed": False})
     assert r.status_code == 202, r.text
     await manager_for(app).drain(timeout=20)
     done = (await client.get(f"/api/jobs/{r.json()['id']}")).json()
     assert done["state"] == "done", done
-
     assert len(log) == 1
     sent = log[0].system + "".join(m.text() for m in log[0].messages)
-    assert "생성형 AI 업무 활용 특강" in sent        # 행사 성격은 나갔다
-    assert NAME not in sent                           # 이름은 표식으로 바뀌어 나갔다
-
-
-def test_banner_page_uses_shared_mask_confirm():
-    src = (FRONT / "pages" / "stage4" / "BannerPage.tsx").read_text(encoding="utf-8")
-    assert re.search(r"import MaskConfirm from '\.\./doc/MaskConfirm'", src), "공용 MaskConfirm을 쓰지 않습니다"
-    assert "<MaskConfirm" in src
-    # 가림 사전에 넣지 않고 그대로만 보내는 옛 판이 남아 있지 않다
-    assert "function NameConfirm" not in src
-    assert "그대로 보내기" not in src
+    assert f"{NAME} 교수 생성형 AI 업무 활용 특강" in sent     # 가림 없이 그대로(D4)

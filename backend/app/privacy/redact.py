@@ -4,7 +4,7 @@
 명단(private/roster/roster.json)·private/names.json에 있는 이름 문자열을 찾아 표식으로 바꿔 다시 쓴다.
 
 - 표식: names.json 내빈 → 〔내빈:n〕, 사회자 → 〔사회자〕, 명단에서 guest_no가 있는 사람 → 〔내빈:n〕, 그 밖 → 〔이름〕.
-- 찾는 규칙은 가림(llm.masking.name_pattern)과 같다: 한글 이름은 글자 사이 선택적 공백('가 상 육')도 찾는다.
+- 찾는 규칙은 privacy.name_match.name_pattern이다: 한글 이름은 글자 사이 선택적 공백('가 상 육')도 찾는다.
 - outputs/ 아래 글(.md·.txt·.csv·.html·.svg·.xml)은 이름만 바꿔 다시 쓰고, .json은 문자열 값만 바꿔 다시 쓴다.
 - exports/(HWPX·PDF·평문)는 고치지 않고 **이름이 든 것을 지운다**. 판정: 그 내보내기의 원천 원고
   (ExportRecord.from_sha256)에 이름이 있었거나, 원천을 모르면 같은 모듈 글에 이름이 있었거나, 파일을 열어
@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from app.events.store import atomic_write_text
-from app.llm.masking import name_pattern
+from app.privacy.name_match import name_pattern
 from app.privacy import roster_dir, roster_path
 
 OUTPUTS_DIR = "outputs"

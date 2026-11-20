@@ -55,7 +55,8 @@ MARKERS: dict[str, MarkerSpec] = {s.key: s for s in [
     MarkerSpec("사실", "lines", core=False, description="공문 가~라 사실 줄(행사명·일시·장소·인원)"),
     MarkerSpec("관련", "inline", core=False, description="공문 '관련' 줄의 내부결재 번호·계획(안) 이름"),
     MarkerSpec("회신", "inline", core=False, description="공문 회신 기한·방법"),
-    # 질문 6(docs/stage3-design.md 2-7): 외부 공급자에는 내빈 소속을 보내지 않고 〔소속:n〕으로 받아 코드가 끼운다
+    # 질문 6(docs/stage3-design.md 2-7): 내빈 소속 칸. 2026-11-20 D4로 지침은 소속을 그대로 싣고 이 표식을 쓰라고 하지
+    # 않지만, AI가 쓰거나 옛 원고에 남은 〔소속:n〕은 코드가 끼운다
     MarkerSpec("소속", "inline", repeatable=True, core=False, description="n번째 내빈의 소속(〔소속:n〕)"),
     # ---- 3단계 안내 문안(docs/stage3-design.md 3-5). 대상군·문자/메일마다 되풀이되므로 모두 repeatable.
     # 받는 사람별 칸 〔받는분〕·〔좌석〕은 고정 블록이 아니다 — 내보낼 때 사람마다 app.notice가 채운다 ----

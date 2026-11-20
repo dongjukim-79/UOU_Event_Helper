@@ -1,5 +1,5 @@
 // 포스터 화면 왼쪽 입력(stage4-design 3-1·7-3 2). 행사 사실(행사명·일시·장소·주최·대상)은 행사 기본정보에서 읽으므로
-// 여기서는 받지 않는다. 외부 AI로 나가는 글은 '행사 성격 한 줄'·머리 문구·부제·콘셉트뿐이다(2-6) —
+// 여기서는 받지 않는다. AI로 보내는 글은 '행사 성격 한 줄'·머리 문구·부제·콘셉트뿐이다(2-6) —
 // 행사 성격 한 줄은 사용자가 확인해야 보낸다(brief_confirmed), 날짜·장소·행사명이 섞이면 서버가 422로 멈춘다.
 import { useEffect, useState } from 'react'
 import {
@@ -86,7 +86,7 @@ export default function PosterInputs(props: PosterInputsProps) {
         {/* ---- 행사 성격 한 줄 ---- */}
         <fieldset className="p4p-brief">
           <legend>행사 성격 한 줄</legend>
-          <p className="small muted">외부 AI로 나가는 유일한 행사 설명입니다. 날짜·시각·장소·행사명·연락처를 넣지 마세요.</p>
+          <p className="small muted">AI로 보내는 유일한 행사 설명입니다. 날짜·시각·장소·행사명·연락처는 앱이 표식 자리에 끼우므로 넣지 마세요.</p>
           <textarea
             id="p4p-brief"
             rows={2}
@@ -150,7 +150,7 @@ export default function PosterInputs(props: PosterInputsProps) {
         </label>
         <LeakNote kinds={leak.subtitle} />
 
-        {/* ---- 신청·문의·QR (앱이 끼우는 값 — 외부로 나가지 않음) ---- */}
+        {/* ---- 신청·문의·QR (앱이 끼우는 값 — AI로 보내지 않음) ---- */}
         <label>
           신청 방법·기한
           <input id="p4p-apply" maxLength={120} value={d.apply_text} disabled={dis} onChange={(e) => set('apply_text', e.target.value)} />

@@ -10,6 +10,7 @@ import asyncio
 import json
 
 from app.contracts import BudgetSuggestion
+from app.llm.base import GenRequest
 from app.docs import store as ds
 from app.exporter import ExportedFile, ExportResult
 from app.pipeline import export as export_mod
@@ -82,8 +83,8 @@ async def test_rewrite_limit_one(env):
 
 
 async def test_rewrite_rounds_from_provider_option(env):
-    from pipeline_fixtures import ONPREM
-    env.settings(providers=[ONPREM.model_copy(update={"options": {"rewrite_rounds": 0}})])
+    from pipeline_fixtures import COMPAT
+    env.settings(providers=[COMPAT.model_copy(update={"options": {"rewrite_rounds": 0}})])
     eid = await env.create_event(SHARING)
     env.script[("plan", "review")] = NOT_APPROVED
     await env.run(eid, "plan")
@@ -137,62 +138,45 @@ async def test_truncated_review_is_review_failed_without_rewrite(env):
     assert rec["review_failed"] and rec["review"] == []
 
 
-# ---- 가림 ---------------------------------------------------------------------------
+# ---- 공급자(학내/학외 구분·가림 없음, D3·D4) ---------------------------------------------------------------------------
 
-async def test_external_provider_never_sees_names_or_contacts(env):
+async def test_cli_provider_gets_same_request_without_masking(env):
+    """D3·D4: 학내/학외 구분·가림이 없다 — 구독 CLI 공급자도 OpenAI 호환 API와 같은 요청을 받는다(진행 순서 담당 이름 포함).
+    연락처·내빈 이름은 가림이 아니라 표식 설계(코드가 끼움)로 AI 요청에 들어가지 않는다."""
     env.settings(default_provider="claude")
     eid = await env.create_event(SHARING)
     env.script[("coop_letter", "review")] = NOT_APPROVED
     for mid in ("plan", "coop_letter", "scenario", "press"):
-        await env.run(eid, mid, {"names_confirmed": True})
+        await env.run(eid, mid)
     assert env.log and all(c[3] == "claude" for c in env.log)
+    assert "가나다" in _texts(env.calls("scenario", "draft")[0][2])     # 담당 이름도 그대로(가림 없음)
     for c in env.log:
         text = _texts(c[2])
-        for s in SECRETS:
-            assert s not in text, (c[0], c[1], s)
-    # 검토·재작성 요청의 연락처·이름 칸은 표식으로만 나간다
+        assert "052-000-1234" not in text and "하나둘" not in text and "셋넷다" not in text, (c[0], c[1])
     rw = env.calls("coop_letter", "rewrite")[0][2].messages[-1].content
     assert "〔연락처〕" in rw
-    # 끼운 문서에는 실제 값이 들어간다(로컬)
     scen = await env.doc(eid, "scenario")
     assert "하나둘" in scen["markdown"] and "셋넷다" in scen["markdown"]
-    assert scen["generations"][-1]["masked_counts"].get("이름", 0) >= 1
+    assert "masked_counts" not in scen["generations"][-1] and "thinking" not in scen["generations"][-1]
     coop = await env.doc(eid, "coop_letter")
     assert "052-000-1234" in coop["markdown"]
 
 
-async def test_onprem_is_not_masked(env):
-    eid = await env.create_event(SHARING)
-    await env.run(eid, "scenario")
-    assert "가나다" in _texts(env.calls("scenario", "draft")[0][2])   # 진행 순서 담당(온프레미스는 가리지 않음)
-
-
-async def test_name_candidates_confirm_and_register(env):
+async def test_mask_check_routes_are_gone(env):
+    """D4: 이름 후보 확인 경로(…/mask-check)와 422 mask_check가 없다. 옛 화면이 보내는 names_confirmed는 무시한다."""
     env.settings(default_provider="claude")
     eid = await env.create_event(SHARING)
-    body = {"extra_instruction": "발표 소개는 홍길동 교수 순서로 한다"}
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json=body)
-    view = r.json()
-    assert view["external"] and [c["name"] for c in view["candidates"]] == ["홍길동"]
-    assert view["candidates"][0]["source"] == "이번 요청 추가 지침"
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json=body)
-    assert r.status_code == 422 and r.json()["code"] == "mask_check" and "홍길동" in r.json()["error"]
-    assert env.log == []                                            # 아무것도 보내지 않았다
-    # 가림 사전에 넣으면 후보에서 빠지고 외부 요청에서 가려진다
-    names = (await env.client.get(f"/api/events/{eid}/private/names")).json()
-    names["mask"].append("홍길동")
-    assert (await env.client.put(f"/api/events/{eid}/private/names", json=names)).status_code == 200
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json=body)
-    assert r.json()["candidates"] == []
+    r = await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json={})
+    assert r.status_code in (404, 405)
+    body = {"extra_instruction": "발표 소개는 홍길동 교수 순서로 한다", "names_confirmed": False}
     await env.run(eid, "plan", body)
-    assert all("홍길동" not in _texts(c[2]) for c in env.log)
+    assert any("홍길동" in _texts(c[2]) for c in env.log)
 
 
-async def test_mask_check_onprem_not_external(env):
+async def test_compat_provider_is_not_masked(env):
     eid = await env.create_event(SHARING)
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/mask-check",
-                              json={"extra_instruction": "홍길동 교수"})
-    assert r.json()["external"] is False and r.json()["candidates"] == []
+    await env.run(eid, "scenario")
+    assert "가나다" in _texts(env.calls("scenario", "draft")[0][2])   # 진행 순서 담당(어느 공급자든 가리지 않음)
 
 
 def test_find_candidates_skips_titles_and_orgs():
@@ -260,7 +244,7 @@ async def test_cancel_running_generation_writes_nothing(env):
     assert (await env.doc(eid, "scenario"))["markdown"] == ""
 
 
-# ---- 입력 검사·정밀 모드 ------------------------------------------------------------------
+# ---- 입력 검사·옛 정밀 모드 칸 ------------------------------------------------------------------
 
 async def test_missing_requires_is_422(env):
     data = {k: v for k, v in SHARING.items() if k != "program"}
@@ -276,22 +260,14 @@ async def test_post_press_without_results_is_422(env):
     assert r.status_code == 422 and "사후" in r.json()["error"]
 
 
-async def test_precise_mode(env):
+async def test_precise_field_is_ignored(env):
+    """D6: 정밀 모드가 없다 — 옛 화면이 보내는 precise는 무시하고 평소 요청으로 만든다(시나리오도)."""
     eid = await env.create_event(SHARING)
-    r = await env.client.post(f"/api/events/{eid}/docs/scenario/generate", json={"precise": True})
-    assert r.status_code == 422                                     # 시나리오는 막는다
+    await env.run(eid, "scenario", {"precise": True})
     await env.run(eid, "coop_letter", {"precise": True})
     req = env.calls("coop_letter", "draft")[0][2]
-    assert req.thinking is True and req.timeout_s == 600 and req.max_tokens >= 16000
-    assert (await env.doc(eid, "coop_letter"))["generations"][-1]["thinking"] is True
-    # CLI 공급자는 생각 모드를 반영하지 못한다 → 422. 정밀 모드 공급자를 따로 정하면 그쪽으로 간다
-    env.settings(default_provider="claude")
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json={"precise": True,
-                                                                              "names_confirmed": True})
-    assert r.status_code == 422 and "정밀 모드" in r.json()["error"]
-    env.settings(default_provider="claude", precise_provider="dgx")
-    await env.run(eid, "plan", {"precise": True})
-    assert env.calls("plan", "draft")[-1][3] == "dgx"
+    assert "thinking" not in GenRequest.model_fields and req.timeout_s != 600
+    assert "thinking" not in (await env.doc(eid, "coop_letter"))["generations"][-1]
 
 
 # ---- 일정 연동 -----------------------------------------------------------------------
@@ -741,89 +717,6 @@ async def test_generate_all_dependency_already_failed_before_submit(env):
     await env.manager.drain(timeout=20)
     press = (await env.client.get(f"/api/jobs/{jobs['press']['id']}")).json()
     assert press["state"] == "failed" and press["error"] == DEPENDENCY_FAILED
-
-
-async def test_mask_check_follows_precise_provider(env):
-    from app.llm.base import ProviderConfig
-    from pipeline_fixtures import EXTERNAL, ONPREM
-    public = ProviderConfig(id="pub", name="가상 공개", kind="openai_compat", base_url="https://api.example.com/v1",
-                            model="m")
-    env.settings(providers=[ONPREM, EXTERNAL, public], precise_provider="pub")
-    eid = await env.create_event(SHARING)
-    body = {"extra_instruction": "홍길동 교수님 소개를 넣는다"}
-    r = (await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json=body)).json()
-    assert r["external"] is False and r["candidates"] == []
-    r = (await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json={**body, "precise": True})).json()
-    assert r["external"] is True and r["provider_id"] == "pub" and [c["name"] for c in r["candidates"]] == ["홍길동"]
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json={**body, "precise": True})
-    assert r.status_code == 422 and r.json()["code"] == "mask_check"
-
-
-async def test_budget_suggest_names_gate(env):
-    env.settings(default_provider="claude")
-    data = {**CONTEST, "budget": {"items": [{"name": "강사료", "unit_price": 100000, "quantity": 1, "unit": "회",
-                                             "note": "정수빈 강사 사례 포함"}]}}
-    eid = await env.create_event(data, "경진대회")
-    body = {"extra_instruction": "홍길동 교수 강사료 넣어줘"}
-    r = (await env.client.post(f"/api/events/{eid}/docs/budget_table/mask-check", json=body)).json()
-    assert r["external"] and {c["name"] for c in r["candidates"]} == {"홍길동", "정수빈"}
-    r = await env.client.post(f"/api/events/{eid}/budget/suggest", json=body)
-    assert r.status_code == 422 and r.json()["code"] == "mask_check"
-    assert env.log == []
-    names = (await env.client.get(f"/api/events/{eid}/private/names")).json()
-    names["mask"] += ["홍길동", "정수빈"]
-    await env.client.put(f"/api/events/{eid}/private/names", json=names)
-    job = (await env.client.post(f"/api/events/{eid}/budget/suggest", json=body)).json()
-    assert (await env.wait(job["id"]))["state"] == "done"
-    sent = _texts(env.calls("budget_table")[0][2])
-    assert "홍길동" not in sent and "정수빈" not in sent
-
-
-async def test_bundle_try_names_gate(env, monkeypatch):
-    monkeypatch.setattr(export_mod, "EXPORT_FN", _fake_export([]))
-    env.settings(default_provider="claude")
-    body = {"extra_instruction": "오세훈 교수 인사말 넣기"}
-    r = (await env.client.post("/api/bundles/example-default/try/plan/mask-check", json=body)).json()
-    assert r["external"] and [c["name"] for c in r["candidates"]] == ["오세훈"]
-    r = await env.client.post("/api/bundles/example-default/try/plan", json=body)
-    assert r.status_code == 422 and r.json()["code"] == "mask_check"
-    assert env.log == []
-    r = await env.client.post("/api/bundles/example-default/try/plan", json={**body, "names_confirmed": True})
-    assert r.status_code == 202
-    assert (await env.wait(r.json()["id"]))["state"] == "done"
-
-
-async def test_name_candidates_cover_all_event_text_fields(env):
-    env.settings(default_provider="claude")
-    data = {**SHARING, "audience": {"description": "교직원(이영희 교수 연구실)", "capacity": 40},
-            "venue": {"name": "윤서준 교수 연구실", "kind": "강의실"},
-            "notes": "강평 한지민 박사"}
-    data["program"] = [dict(p) for p in SHARING["program"]]
-    data["program"][1]["affiliation"] = "가상공학과 최민준 교수"
-    eid = await env.create_event(data, "공유회")
-    r = (await env.client.post(f"/api/events/{eid}/docs/plan/mask-check", json={})).json()
-    got = {c["name"]: c["source"] for c in r["candidates"]}
-    assert set(got) == {"이영희", "윤서준", "최민준", "한지민"}, got
-    assert got["윤서준"] == "장소" and got["최민준"] == "진행 순서 2 소속"
-    r = await env.client.post(f"/api/events/{eid}/docs/plan/generate", json={})
-    assert r.status_code == 422 and r.json()["code"] == "mask_check"
-    assert env.log == []
-
-
-async def test_phone_variants_never_reach_external(env):
-    env.settings(default_provider="claude")
-    variants = ["052)259-0000", "0522590000", "내선 7000", "+82-52-259-0000", "(052) 259-0001"]
-    data = {**SHARING, "summary": "문의 " + ", ".join(variants)}
-    eid = await env.create_event(data, "공유회")
-    for mid in ("plan", "press"):
-        await env.run(eid, mid, {"names_confirmed": True})
-    job = (await env.client.post(f"/api/events/{eid}/budget/suggest", json={"names_confirmed": True})).json()
-    await env.wait(job["id"])
-    assert env.log
-    for c in env.log:
-        text = _texts(c[2])
-        for v in variants + ["259-0000", "2590000", "259-0001"]:
-            assert v not in text, (c[0], c[1], v)
 
 
 async def test_rewrite_losing_markers_is_rejected(env):

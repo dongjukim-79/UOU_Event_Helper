@@ -702,10 +702,6 @@ function RowDetail({
         )}
         {a.guest_no !== null && (
           <>
-            <label className="check">
-              <input type="checkbox" checked={a.send_affiliation} onChange={(e) => onChange({ send_affiliation: e.target.checked })} />
-              외부 AI에 소속도 보냄
-            </label>
             <button
               type="button"
               className="secondary small-btn"

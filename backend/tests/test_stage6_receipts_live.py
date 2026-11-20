@@ -1,11 +1,11 @@
-"""영수증 인식 — 실제 온프레미스 모델 회귀(선택 시험, docs/stage6-design.md 9장 '영수증 인식').
+"""영수증 인식 — 실제 공급자 회귀(선택 시험, docs/stage6-design.md 9장 '영수증 인식').
 
-환경변수 UOU_EVENT_HELPER_ONPREM_RECEIPTS에 설정 JSON 경로를 주면 돈다(없으면 건너뜀). 설정 꼴:
-  {"base_url": "http://<온프레미스>/v1", "model": "…", "provider_id": "dgx",
+환경변수 UOU_EVENT_HELPER_LIVE_RECEIPTS에 설정 JSON 경로를 주면 돈다(없으면 건너뜀). 설정 꼴:
+  {"provider": {"id": "claude", "kind": "cli_claude"},   # ProviderConfig 칸 그대로(어느 종류든 — D3·D5)
    "event_day": "YYYY-MM-DD", "org_biz_nos": ["##########"],
    "samples": [{"path": "<지어낸 영수증 파생본 .jpg 또는 텍스트 PDF>", "expect": {"doc_type": "…", "total": 0, "issued_date": "…"}}]}
-키는 keyring(UOU_Event_Helper / provider:<provider_id>)에서 라우터 기본 경로로 읽는다(출력하지 않음).
-표본은 지어낸 것만 쓴다. 주소가 온프레미스(학내·tailnet·사설망)가 아니면 실패한다 — 외부로 보내지 않는다.
+API 공급자의 키는 keyring(UOU_Event_Helper / provider:<id>)에서 라우터 기본 경로로 읽는다(출력하지 않음).
+표본은 지어낸 것만 쓴다(학내/학외 구분 없음 — 2026-11-20 D3).
 판정: 원본·보통 사진은 기대 값과 같아야 하고, 기대와 다른 값이 나오면 그 기록은 검사에 걸려 비워져야 한다(기록 단위 처리).
 """
 from __future__ import annotations
@@ -23,15 +23,13 @@ from app.llm import router
 from app.llm.base import ProviderConfig
 from app.llm.queue import ProviderQueue
 
-CONF = os.environ.get("UOU_EVENT_HELPER_ONPREM_RECEIPTS")
-pytestmark = [pytest.mark.onprem, pytest.mark.skipif(not CONF, reason="UOU_EVENT_HELPER_ONPREM_RECEIPTS 없음")]
+CONF = os.environ.get("UOU_EVENT_HELPER_LIVE_RECEIPTS")
+pytestmark = [pytest.mark.live, pytest.mark.skipif(not CONF, reason="UOU_EVENT_HELPER_LIVE_RECEIPTS 없음")]
 
 
-async def test_onprem_receipts_regression():
+async def test_live_receipts_regression():
     conf = json.loads(Path(CONF).read_text(encoding="utf-8"))
-    cfg = ProviderConfig(id=conf.get("provider_id", "dgx"), kind="openai_compat", base_url=conf["base_url"],
-                         model=conf["model"], timeout_s=120)
-    assert cfg.locality == "onprem", "온프레미스 주소만 씁니다"
+    cfg = ProviderConfig(**conf["provider"])
     s = Settings(providers=[cfg], default_provider=cfg.id)
     day = date.fromisoformat(conf["event_day"])
     ctx = rc.CheckContext(event_start=day, event_end=day, org_biz_nos=frozenset(conf.get("org_biz_nos", [])))
@@ -48,7 +46,7 @@ async def test_onprem_receipts_regression():
         if exp.get("doc_type") == "payment_receipt":
             assert x.doc_type == "payment_receipt", p.name
             continue
-        rec = ReceiptRecord(id="rc_onprem000001", kind="other_receipt", uploaded_at=now)
+        rec = ReceiptRecord(id="rc_live00000001", kind="other_receipt", uploaded_at=now)
         rejected = rc.apply_extract(rec, x, ctx, method="vision", provider=cfg.id, model=res.model,
                                     elapsed_s=res.elapsed_s)
         eff = rc.effective(rec)

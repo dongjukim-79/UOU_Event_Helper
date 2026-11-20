@@ -190,20 +190,18 @@ async def test_running_marker_cleared_after_run(tmp_path):
     assert not engine.running_path().exists() and not plock.OWN_PIDS
 
 
-# ---- 가림 정규식(후보 5) ---------------------------------------------------------------------
+# ---- 개인정보 형태 정규식(후보 5) — AI 가림(Masker)은 D4로 없앴고, 같은 정규식을 형태 검사가 쓴다 ---------------
 
 @pytest.mark.parametrize("text", ["차량 12가 3456 등록", "차량 12 가 3456 등록", "차량 12가-3456 등록",
                                   "주민 000101-5234567", "주민 900101 1234567"])
-def test_masker_catches_spaced_plates_and_foreign_rrn(text):
-    from app.llm.masking import Masker
-    out = Masker(["가상열둘"]).mask(text)
-    assert out != text and "3456" not in out and "234567" not in out
+def test_shape_check_catches_spaced_plates_and_foreign_rrn(text):
+    from app.feedback.textcheck import shape_spans
+    assert shape_spans(text)
 
 
-def test_masker_leaves_amounts_with_spaces():
-    from app.llm.masking import Masker
-    text = "참석 40명 5000원, 1일 2026년"
-    assert Masker([]).mask(text) == text
+def test_shape_check_leaves_amounts_with_spaces():
+    from app.feedback.textcheck import shape_spans
+    assert shape_spans("참석 40명 5000원, 1일 2026년") == []
 
 
 # ---- 개인정보 삭제(후보 2·3·6·8) ------------------------------------------------------------

@@ -348,8 +348,9 @@ def test_free_text_stays_in_screen_state():
     priv = text[text.index("result.private_files.map"):]
     priv = priv[: priv.index("))}")]
     assert "FetchButton" not in priv and "surveyFileUrl" not in priv
-    # 요약은 학내(온프레미스) AI만, 사람이 확정
-    assert "온프레미스" in text and "요약 확정" in text and "saveSurveyFreeText(eventId, text)" in text
+    # 요약은 설정에서 고른 AI 공급자로(D3 — 학내 전용 제한 없음), 사람이 확정
+    assert "온프레미스" not in text and "학내" not in text and "masked_counts" not in text
+    assert "요약 확정" in text and "saveSurveyFreeText(eventId, text)" in text
     # 발표자 이름은 기본 끔(국외 보관)
     q = src("SurveyQuestions.tsx")
     assert "useState(false)" in q[q.index("const [presenter"):q.index("const [presenter") + 60]

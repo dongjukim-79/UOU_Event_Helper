@@ -15,8 +15,6 @@ import {
   type EventDetail,
   type GenerateAllView,
   type JobView,
-  type MaskCheckView,
-  type NameCandidate,
   type ModuleView,
   type PlannedTask,
   type RemovedTask,
@@ -27,7 +25,6 @@ import {
 } from '../api'
 import { Badge, ErrorBox } from '../components'
 import { useJobs } from '../hooks/useJob'
-import MaskConfirm from './doc/MaskConfirm'
 import Stage3ModuleCard, { PrivacyAlertCard } from './stage3/ModuleCard'
 import PromoModuleCard from './stage4/PromoModuleCard'
 import AttendeeModuleCard from './stage5/AttendeeModuleCard'
@@ -278,34 +275,8 @@ export default function EventPage() {
   )
 }
 
-// AI로 쓰는 문서(예산표는 코드가 만들어 학외로 나가지 않는다)
-const AI_DOC_MODULES = DOC_MODULES.filter((m) => m !== 'budget_table')
-
-/** 문서별 학외 판정을 하나로 합친다. 학외로 나가는 문서가 없으면 null. */
-function mergeMaskViews(views: MaskCheckView[]): MaskCheckView | null {
-  const ext = views.filter((v) => v.external)
-  if (ext.length === 0) return null
-  const names = [...new Set(ext.map((v) => v.provider_name || v.provider_id || '').filter(Boolean))]
-  const seen = new Set<string>()
-  const candidates: NameCandidate[] = []
-  for (const v of ext)
-    for (const c of v.candidates) {
-      const k = `${c.name}|${c.source}`
-      if (seen.has(k)) continue
-      seen.add(k)
-      candidates.push(c)
-    }
-  return {
-    external: true,
-    provider_id: ext[0].provider_id,
-    provider_name: names.join(', '),
-    candidates,
-    masked: [...new Set(ext.flatMap((v) => v.masked))],
-  }
-}
-
 /**
- * 6종 모두 만들기(설계 7-4). 학외 공급자로 나가는 문서가 있으면 먼저 이름 후보를 확인받는다.
+ * 6종 모두 만들기(설계 7-4).
  * 받은 작업은 목록으로 진행을 보이고, 건너뛴 문서는 이유를 보인다.
  */
 function GenerateAllPanel({
@@ -321,7 +292,6 @@ function GenerateAllPanel({
 }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [mask, setMask] = useState<MaskCheckView | null>(null)
   const [result, setResult] = useState<GenerateAllView | null>(null)
 
   // 이번에 받은 작업만 진행 목록에 보인다(최신 상태는 행사 화면의 폴링 결과에서 읽는다)
@@ -329,39 +299,13 @@ function GenerateAllPanel({
   const running = batch.some((j) => !isJobFinished(j))
   const skipped = Object.entries(result?.skipped ?? {})
 
-  const send = async (confirmed: boolean) => {
-    const r = await api.generateAll(eventId, { names_confirmed: confirmed })
-    setResult(r)
-    if (r.jobs.length > 0) onJobs(r.jobs)
-  }
-
   const start = async () => {
     setBusy(true)
     setErr(null)
     try {
-      // 문서마다 공급자가 다를 수 있어 모두 물어 합친다. 묻지 못한 문서는 서버가 막고 이유를 돌려준다.
-      const views = await Promise.all(
-        AI_DOC_MODULES.map((m) => api.maskCheck(eventId, m).catch(() => null)),
-      )
-      const merged = mergeMaskViews(views.filter((v): v is MaskCheckView => v !== null))
-      if (merged) {
-        setMask(merged)
-        return
-      }
-      await send(false)
-    } catch (e) {
-      setErr(errorMessage(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const proceed = async () => {
-    setMask(null)
-    setBusy(true)
-    setErr(null)
-    try {
-      await send(true)
+      const r = await api.generateAll(eventId, {})
+      setResult(r)
+      if (r.jobs.length > 0) onJobs(r.jobs)
     } catch (e) {
       setErr(errorMessage(e))
     } finally {
@@ -372,24 +316,12 @@ function GenerateAllPanel({
   return (
     <section className="card gen-all" aria-labelledby="gen-all-h">
       <h2 id="gen-all-h">6종 모두 만들기</h2>
-      {mask ? (
-        <MaskConfirm
-          eventId={eventId}
-          view={mask}
-          what="6종 문서 생성"
-          onCancel={() => setMask(null)}
-          onProceed={() => void proceed()}
-        />
-      ) : (
-        <>
-          <p className="small muted">
-            예산표 → 계획서 → 계획서를 읽는 문서 순으로 줄을 세웁니다. 직접 고친 원고는 그대로 두고 새 초안으로 알려 드립니다.
-          </p>
-          <button type="button" disabled={busy || running} onClick={() => void start()}>
-            {busy ? '확인하는 중…' : running ? '만드는 중…' : '6종 모두 만들기'}
-          </button>
-        </>
-      )}
+      <p className="small muted">
+        예산표 → 계획서 → 계획서를 읽는 문서 순으로 줄을 세웁니다. 직접 고친 원고는 그대로 두고 새 초안으로 알려 드립니다.
+      </p>
+      <button type="button" disabled={busy || running} onClick={() => void start()}>
+        {busy ? '보내는 중…' : running ? '만드는 중…' : '6종 모두 만들기'}
+      </button>
       {err && <ErrorBox message={err} />}
       {batch.length > 0 && (
         <ul className="plain-list gen-all-list" aria-live="polite">
@@ -454,7 +386,7 @@ function ModuleCard({ m, artifacts }: { m: ModuleView; artifacts: ArtifactView[]
 
 /**
  * 글 문서 6종의 카드: 상태(없음/만드는 중/만듦), 대조 오류·주의 개수, 바뀜 표시, 직접 고침 여부, [열기].
- * 만들기·내보내기는 문서 화면에서 한다(외부 공급자 확인·이름 확인을 그 화면이 맡는다).
+ * 만들기·내보내기는 문서 화면에서 한다.
  */
 function DocModuleCard({
   m,

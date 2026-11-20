@@ -14,7 +14,7 @@
 | GET / PUT | /api/events/{id}/promo/banner/order | OrderSheet → OrderView(메일 본문 미리보기·안내 줄·6-6 검사) |
 | POST | /api/events/{id}/promo/banner/order/export | 지시서 PDF·메일 본문 txt·붙임 zip → OrderView. '준비' 품목은 '의뢰'로, 일정 banner_order '진행 중' |
 | GET | /api/events/{id}/promo/banner | PromoView(현수막) — 공용 라우터가 같은 경로를 내면 그쪽이 이 함수를 불러도 된다 |
-| POST | /api/events/{id}/promo/banner/items/{item}/ai | 이 품목만 AI 시안 `{count?, names_confirmed?}` → 202 JobView(kind promo). 포스터 입력(행사 성격)을 쓰고, 끝난 첫 시안을 품목에 고정(통합) |
+| POST | /api/events/{id}/promo/banner/items/{item}/ai | 이 품목만 AI 시안 `{count?}` → 202 JobView(kind promo). 포스터 입력(행사 성격)을 쓰고, 끝난 첫 시안을 품목에 고정(통합) |
 | PUT | /api/events/{id}/promo/banner/items/{item}/variant | 품목 시안 고정 바꾸기·풀기 `{vid 또는 null}` → PromoView(통합) |
 | GET | /api/events/{id}/promo/banner/files/{name}?inline=1 | 출력 파일(PDF·PNG만 inline, 그 밖은 첨부 + CSP sandbox)(통합) |
 | GET | /api/events/{id}/promo/banner/thumbs/{vid}.png | 품목 AI 시안 썸네일(통합) |
@@ -288,7 +288,6 @@ async def post_order_export(request: Request, event_id: str) -> po.OrderView:
 
 class ItemAiBody(BaseModel):
     count: int | None = Field(default=1, ge=1, le=4)
-    names_confirmed: bool = False
 
 
 class ItemVariantBody(BaseModel):
@@ -318,7 +317,7 @@ async def post_item_ai(request: Request, event_id: str, item_id: str, body: Item
     poster_inputs = await asyncio.to_thread(poster_api.default_inputs, folder, "poster")
     try:
         prep = await asyncio.to_thread(poster_api._guard, gen.prepare, event, folder, MODULE, settings,
-                                       mode="draft", count=body.count, names_confirmed=body.names_confirmed,
+                                       mode="draft", count=body.count,
                                        inputs=poster_inputs, draft_format=fmt, pin_item=fid)
     except gen.PromoError as e:
         return poster_api._promo_error(e)

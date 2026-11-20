@@ -1,4 +1,9 @@
-"""개인 API 키 공급자 — Anthropic / OpenAI / Gemini 를 httpx로 직접 호출(SDK 의존 없음)."""
+"""개인 API 키 공급자(고급·옵션, D2) — Anthropic / OpenAI / Gemini 를 httpx로 직접 호출(SDK 의존 없음).
+
+이미지 부분(ImagePart)은 각 API의 이미지 입력 형식으로 보낸다(D5):
+Anthropic = {"type": "image", "source": {"type": "base64", ...}}, OpenAI = image_url(data URL),
+Gemini = {"inlineData": {"mimeType", "data"}}.
+"""
 from __future__ import annotations
 
 import json
@@ -7,7 +12,10 @@ from typing import Any
 
 import httpx
 
-from app.llm.base import GenRequest, GenResult, ProviderConfig, ProviderError, ProviderStatus, Usage, require_text_only
+from app.llm import guide
+from app.llm.base import (
+    GenRequest, GenResult, ImagePart, Message, ProviderConfig, ProviderError, ProviderStatus, Usage,
+)
 from app.llm.openai_compat import (
     chat_messages, finish, http_error, join_url, strip_think, transport_error,
 )
@@ -22,8 +30,7 @@ _TOOL_NAME = "output"
 
 
 class _ApiBase:
-    # GenRequest.timeout_s는 반영한다. thinking 덮어쓰기는 API마다 형식이 달라 아직 반영하지 않는다
-    # (정밀 모드는 openai_compat 공급자 기준 — docs/stage2-design.md 3장).
+    # GenRequest.timeout_s는 반영한다(기본 180초, D8).
     def __init__(self, config: ProviderConfig, secret: str | None = None,
                  transport: httpx.AsyncBaseTransport | None = None):
         self.config = config
@@ -63,18 +70,52 @@ class _ApiBase:
             raise ProviderError("AI 서버 응답 형식을 알 수 없습니다") from None
 
     async def _check(self, url: str) -> ProviderStatus:
+        kind = self.config.kind
+
+        def fail(detail: str, elapsed: float | None = None) -> ProviderStatus:
+            return ProviderStatus(ok=False, detail=detail, kind=kind, elapsed_s=elapsed,
+                                  guide=[guide.API_GUIDE], alternatives=guide.alternatives(kind))
+
         if not self._secret:
-            return ProviderStatus(ok=False, detail="API 키가 저장돼 있지 않습니다")
+            return fail("API 키가 저장돼 있지 않습니다")
         started = time.monotonic()
         try:
             resp = await self._send("GET", url)
         except ProviderError as e:
-            return ProviderStatus(ok=False, detail=str(e))
+            return fail(str(e))
         elapsed = round(time.monotonic() - started, 3)
         if resp.status_code >= 400:
-            return ProviderStatus(ok=False, detail=str(http_error(resp)), elapsed_s=elapsed)
+            return fail(str(http_error(resp)), elapsed)
         detail = "연결됨" if self.config.model else "연결됨 — 모델 이름을 지정하세요"
-        return ProviderStatus(ok=True, detail=detail, model=self.config.model, elapsed_s=elapsed)
+        return ProviderStatus(ok=True, detail=detail, model=self.config.model, elapsed_s=elapsed, kind=kind,
+                              logged_in=True)
+
+
+def anthropic_content(m: Message) -> str | list[dict[str, Any]]:
+    """글만이면 str 그대로(1~5단계 요청 본문 불변). 부분 목록이면 Anthropic 내용 블록(image는 base64)으로."""
+    if isinstance(m.content, str):
+        return m.content
+    out: list[dict[str, Any]] = []
+    for p in m.content:
+        if isinstance(p, ImagePart):
+            out.append({"type": "image",
+                        "source": {"type": "base64", "media_type": p.media_type, "data": p.data_b64}})
+        else:
+            out.append({"type": "text", "text": p.text})
+    return out
+
+
+def gemini_parts(m: Message) -> list[dict[str, Any]]:
+    """Gemini parts — 글은 text, 이미지는 inlineData(mimeType·base64 data)."""
+    if isinstance(m.content, str):
+        return [{"text": m.content}]
+    out: list[dict[str, Any]] = []
+    for p in m.content:
+        if isinstance(p, ImagePart):
+            out.append({"inlineData": {"mimeType": p.media_type, "data": p.data_b64}})
+        else:
+            out.append({"text": p.text})
+    return out
 
 
 class AnthropicProvider(_ApiBase):
@@ -82,11 +123,10 @@ class AnthropicProvider(_ApiBase):
         return {"x-api-key": self._secret or "", "anthropic-version": ANTHROPIC_VERSION}
 
     def build_body(self, req: GenRequest) -> dict[str, Any]:
-        require_text_only(req, "API")   # 6단계: API 공급자는 이미지 경로를 쓰지 않는다(S9)
         body: dict[str, Any] = {
             "model": self.config.model,
             "max_tokens": req.max_tokens,
-            "messages": [{"role": m.role, "content": m.text()} for m in req.messages],
+            "messages": [{"role": m.role, "content": anthropic_content(m)} for m in req.messages],
         }
         if req.system:
             body["system"] = req.system
@@ -135,7 +175,7 @@ class OpenAIProvider(_ApiBase):
         return {"Authorization": f"Bearer {self._secret}"} if self._secret else {}
 
     def build_body(self, req: GenRequest) -> dict[str, Any]:
-        require_text_only(req, "API")   # 6단계: API 공급자는 이미지 경로를 쓰지 않는다(S9)
+        # 이미지 부분은 chat_messages가 image_url(data URL)로 넣는다(D5).
         # 최신 모델은 max_tokens 대신 max_completion_tokens 를 받는다.
         body: dict[str, Any] = {
             "model": self.config.model,
@@ -179,9 +219,8 @@ class GeminiProvider(_ApiBase):
         return {"x-goog-api-key": self._secret or ""}
 
     def build_body(self, req: GenRequest) -> dict[str, Any]:
-        require_text_only(req, "API")   # 6단계: API 공급자는 이미지 경로를 쓰지 않는다(S9)
         contents = [
-            {"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.text()}]}
+            {"role": "model" if m.role == "assistant" else "user", "parts": gemini_parts(m)}
             for m in req.messages
         ]
         gen: dict[str, Any] = {"maxOutputTokens": req.max_tokens}
