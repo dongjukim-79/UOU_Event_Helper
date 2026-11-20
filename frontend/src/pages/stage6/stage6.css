@@ -1,0 +1,54 @@
+/* 6단계 회계 화면 공용(영수증 인식). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   3열 배치(.s3-cols)·검사 판(.s3-findings)·탭(.p4-tabs)·표(.table-wrap)는 3·4단계 것을 그대로 쓴다. */
+
+.s6-page > * + * {
+  margin-top: var(--space-sm);
+}
+
+/* 좁은 화면 보기 전용 묶음 — 테두리 없이 */
+fieldset.s6-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.s6-panel {
+  margin-top: var(--space-sm);
+}
+
+/* 확인 대화 */
+.s6-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+}
+.s6-dialog {
+  max-width: 980px;
+  width: 100%;
+  max-height: calc(100vh - 2 * var(--space-md));
+  overflow-y: auto;
+}
+.s6-dialog.s6-dialog-sm {
+  max-width: 560px;
+}
+.s6-dialog h2 {
+  margin-top: 0;
+}
+.s6-dialog h3 {
+  margin: 0 0 var(--space-xxs);
+}
+.s6-dialog-actions {
+  margin-top: var(--space-md);
+}
+/* 모듈 카드 줄 */
+.s6-card-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-sm);
+}

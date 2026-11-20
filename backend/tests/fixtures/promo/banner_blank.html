@@ -1,0 +1,22 @@
+<style>
+/* 현수막 72dpi 빈 결과 재현 표본(4-4) — render-probe (c) strip 틀 + 맞춤 결과를 그대로 옮김.
+   container-type:size·cqh 단위·그라디언트 바탕·SVG 로고·QR·글꼴이 함께 있을 때 Chrome 157에서
+   한 번에 3,620만 화소를 찍으면 아래 절반이 흰색으로 빈다(실측). 정제기를 거치지 않는 시험 전용 표본. */
+main[data-role="poster"]{box-sizing:border-box;container-type:size;
+  background:linear-gradient(160deg,#006B3C 0%,#004D2B 100%);color:#fff;overflow:hidden;
+  padding:10cqh 3cqw;display:grid;grid-template-columns:auto 1fr auto;column-gap:3cqw;align-items:center;
+  grid-template-areas:"brand head qr"}
+.brand{grid-area:brand;height:28cqh}.brand img{display:block;height:100%;width:auto}
+.head{grid-area:head;text-align:center}
+.title{margin:0;font-weight:700;line-height:1.15;word-break:keep-all;letter-spacing:-0.03em;font-size:636px;white-space:nowrap}
+.subtitle{margin:0;font-weight:400;color:#E8F3EC;font-size:12cqh;margin-top:3cqh}
+.qrbox{grid-area:qr;width:72cqh}.qr{background:#fff;line-height:0;padding:3cqh}
+.qr svg{display:block;width:100%;height:auto}
+.qrcap{text-align:center;font-weight:700;font-size:8cqh;margin-top:2cqh}
+</style>
+<main data-role="poster">
+<div class="brand" data-slot="logo">{{LOGO}}</div>
+<div class="head" data-role="head"><h1 class="title" data-role="title">가상 행사 AI 혁신 성과 공유회</h1>
+<p class="subtitle" data-role="subtitle">교직원·학생이 함께 만드는 디지털 전환 사례 발표</p></div>
+<div class="qrbox" data-role="qrbox"><div class="qr" data-slot="qr">{{QR}}</div><div class="qrcap">참가 신청</div></div>
+</main>

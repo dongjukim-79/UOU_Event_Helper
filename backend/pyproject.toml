@@ -1,0 +1,72 @@
+[project]
+name = "uou-event-helper"
+version = "0.1.0"
+description = "학교 행사 행정 산출물을 만드는 로컬 웹앱 (가칭 행사도우미)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "httpx>=0.27",
+    "keyring>=25",
+    "platformdirs>=4",
+    # 2단계: 업로드(견본·묶음 zip)와 PDF 인쇄(헤드리스 Chromium). 버전 고정(docs/stage2-design.md 5-3).
+    # Chromium 브라우저는 따로 `playwright install chromium`으로 받는다.
+    "python-multipart==0.0.33",
+    "playwright==1.65.2",
+    # 3단계: 명단 XLSX 읽기(병합 셀 정보를 준다). MIT, 의존 et_xmlfile 2.0.0 MIT(docs/stage3-design.md 질문 8)
+    "openpyxl==3.1.5",
+    # 4단계: 모집 QR SVG(순수 파이썬, 의존 없음, BSD-3-Clause). docs/stage4-design.md 질문 36
+    "segno==1.6.6",
+    # 6단계: 영수증 텍스트 레이어 PDF 글 뽑기(순수 파이썬, 의존 없음, BSD-3-Clause). docs/stage6-design.md 질문 27 —
+    # 앱 kordoc(npm ci --omit=optional)은 pdfjs-dist 없이 PDF를 못 읽어 pypdf를 쓴다(재실측 R7)
+    "pypdf==7.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+]
+# 4단계 시험 전용: QR 판독 확인(Apache-2.0). 앱 실행에는 쓰지 않는다(질문 36). 없으면 그 시험은 건너뛴다
+test = [
+    "zxing-cpp==3.1.1",
+]
+
+[project.scripts]
+uou-event-helper = "app.main:run"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+# 2단계: 파이썬이 아닌 앱 자료(지침 파일, 내장 양식 묶음, kordoc 고정 설치 목록·회귀 지문).
+# node_modules는 넣지 않는다 — 설치 스크립트(scripts/install_exporter.*)가 npm ci로 받는다.
+[tool.setuptools.package-data]
+app = [
+    "prompts/**/*.md",
+    "bundles/builtin/**/*.json",
+    "exporter/regress.json",
+    "exporter/node/package.json",
+    "exporter/node/package-lock.json",
+    "parking/parking-run.mjs",
+    # 4단계: 앱 동봉 Pretendard TTF 400·600·700 + LICENSE + 고지(OFL-1.1, docs/stage4-design.md 질문 11)
+    "assets/fonts/pretendard/*",
+    # 4단계: 홍보물 판형 틀 4종(순수 CSS 조각, docs/stage4-design.md 2-7)
+    "promo/templates/*.css",
+    # 4단계: 홍보물 측정 스크립트(window.__check — render.py가 page.evaluate로 넣는다)
+    "promo/*.js",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "exporter: 고정 설치 kordoc(Node)이 있어야 도는 내보내기 통합 시험",
+    "parking: Node가 있어야 도는 주차 래퍼 통합 시험(가짜 엔진)",
+    "onprem: 실제 온프레미스 AI 서버가 있어야 도는 선택 시험(영수증 인식 — UOU_EVENT_HELPER_ONPREM_RECEIPTS)",
+]

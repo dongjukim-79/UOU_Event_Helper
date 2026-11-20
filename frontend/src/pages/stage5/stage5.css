@@ -1,0 +1,127 @@
+/* 5단계 참석자 페이지 화면 공용(설정·모집·전자서명·만족도). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   3열 배치(.s3-cols)·검사 판(.s3-findings)·탭(.p4-tabs)은 3·4단계 것을 그대로 쓴다. */
+
+/* 구글 쪽 남은 응답 줄 */
+.s5-remote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  margin: var(--space-xs) 0;
+}
+
+/* 가져오기 결과 */
+.s5-pull h3 {
+  margin: 0 0 var(--space-xs);
+}
+
+/* 경고 대화 */
+.s5-dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+}
+.s5-dialog {
+  max-width: 560px;
+  width: 100%;
+  max-height: calc(100vh - 2 * var(--space-md));
+  overflow-y: auto;
+}
+.s5-dialog h2 {
+  margin-top: 0;
+}
+.s5-dialog-actions {
+  margin-top: var(--space-md);
+}
+
+/* QR 보기 */
+.s5-qr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  margin: 0 0 var(--space-sm);
+}
+.s5-qr img {
+  border: 1px solid var(--color-hairline);
+  background: var(--color-canvas);
+  padding: var(--space-xxs);
+}
+.s5-qr figcaption {
+  display: grid;
+  gap: var(--space-xxs);
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.s5-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  width: 100%;
+}
+
+/* 설정: 걸음 목록·연결 시험 표·열쇠 한 번 보기 */
+.s5-steps {
+  margin: var(--space-xs) 0 0;
+  padding-left: 1.4em;
+}
+.s5-steps li + li {
+  margin-top: var(--space-xxs);
+}
+.s5-check-table td:first-child {
+  white-space: nowrap;
+}
+.s5-key-once {
+  border: 2px solid var(--color-status-caution);
+  background: var(--color-status-caution-bg);
+  padding: var(--space-sm);
+  margin: var(--space-sm) 0;
+}
+.s5-key-once input {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.s5-ack-row {
+  display: grid;
+  grid-template-columns: minmax(0, 8em) minmax(0, 1fr) minmax(0, 10em) minmax(0, 1.4fr) auto;
+  gap: var(--space-xs);
+  align-items: end;
+  margin-bottom: var(--space-xs);
+}
+.s5-ack-row.no-kind {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10em) minmax(0, 1.4fr) auto;
+}
+@media (max-width: 860px) {
+  .s5-ack-row,
+  .s5-ack-row.no-kind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 행사 화면 모듈 카드 */
+.s5-card-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-sm);
+  margin: var(--space-xxs) 0;
+}
+
+/* 접수 상태 단추 */
+.s5-controls {
+  margin: 0 0 var(--space-sm);
+}
+.s5-controls p {
+  margin: var(--space-xxs) 0 0;
+}
+
+/* 좁은 화면 보기 전용 묶음(7-3 6): 틀 없는 fieldset — disabled면 안의 입력·단추가 모두 막힌다 */
+.s5-narrow-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

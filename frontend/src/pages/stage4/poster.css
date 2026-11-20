@@ -1,0 +1,198 @@
+/* 포스터 화면(화면 갈래 A) 전용. 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md). 공용 .p4-* 는 stage4.css. */
+
+/* 왼쪽 입력 */
+.p4p-inputs fieldset,
+.p4p-brief {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  padding: var(--space-xs) var(--space-sm);
+  margin: 0 0 var(--space-sm);
+  min-width: 0;
+}
+.p4p-brief legend {
+  font-weight: 700;
+  padding: 0 var(--space-xxs);
+}
+.p4p-bad {
+  border-color: var(--color-status-error) !important;
+  box-shadow: 0 0 0 1px var(--color-status-error);
+}
+.p4p-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-xxs) 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p4p-chips {
+  margin: var(--space-xxs) 0;
+}
+.p4p-chips button[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.p4p-formats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 0 var(--space-sm);
+}
+.p4p-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-md);
+}
+.p4p-sigs {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-xs) 0 0;
+  display: grid;
+  gap: var(--space-xxs);
+}
+.p4p-sigs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.p4p-sigs .name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* 알림 */
+.p4p-leak {
+  margin-bottom: var(--space-sm);
+}
+.p4p-live {
+  margin: 0 0 var(--space-xs);
+}
+
+/* 시안 탭 */
+.p4p-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-sm);
+}
+.p4p-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.p4p-vcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.p4p-vmeta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xxs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 대표 시안 탭 */
+.p4p-preview-wrap {
+  max-width: 360px;
+  margin-bottom: var(--space-md);
+}
+.p4p-roles th[scope='row'] {
+  white-space: nowrap;
+  vertical-align: top;
+}
+.p4p-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xxs);
+  min-width: 0;
+}
+.p4p-parts input {
+  width: auto;
+  max-width: 100%;
+  min-width: 4em;
+}
+.p4p-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xxs);
+  padding: 0 var(--space-xxs);
+  background: var(--color-canvas-warm);
+  border-radius: var(--rounded-xs);
+  overflow-wrap: anywhere;
+}
+.p4p-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--font-caption-size);
+  line-height: 1.5;
+  width: 100%;
+  /* 원문이 한 줄로 오므로 줄을 접어 보인다(가로 스크롤 없이) */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+/* 판형 탭 */
+.p4p-fcard .p4p-fhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+}
+.p4p-fcard .p4p-fhead h2 {
+  margin: 0;
+}
+.p4p-fbody {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: var(--space-md);
+}
+@media (max-width: 640px) {
+  .p4p-fbody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.p4p-fpreview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.p4p-finfo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.p4p-issues {
+  margin-top: var(--space-xxs);
+}
+.p4p-pin {
+  border-top: 1px solid var(--color-divider-soft);
+  margin-top: var(--space-sm);
+  padding-top: var(--space-xs);
+}
+.p4p-pin select {
+  max-width: 100%;
+}
+.p4p-override {
+  margin-top: var(--space-sm);
+}
+.p4p-override fieldset {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  padding: var(--space-xs) var(--space-sm);
+  min-width: 0;
+}
+.p4p-ov-row {
+  margin-bottom: var(--space-sm);
+}

@@ -1,0 +1,1224 @@
+/*
+ * 행사도우미 화면 — 울산대 디자인 규칙(Claude_Design_MD_UOU/DESIGN-UOU.md)을 따른다.
+ * 변수 이름은 문서의 키를 그대로 쓴다(colors.primary → --color-primary).
+ * 지킬 것: 버튼 모서리 4px, 본문 15px/1.7, 굵기 400·600·700만, 노랑은 강조·포커스만,
+ * 짙은 초록 띠는 화면당 하나 이하, 학교 홈페이지 머리글·푸터 흉내 금지.
+ */
+:root {
+  /* ---- colors (DESIGN-UOU.md colors:) ---- */
+  --color-primary: #006b3c;
+  --color-logo-green: #00a663; /* 로고 안에서만. UI 글자·채움에 쓰지 않는다 */
+  --color-logo-gray: #5c5b5c;
+  --color-primary-deep: #004d2b;
+  --color-primary-light: #2e8b57;
+  --color-secondary-gray: #58595b;
+  --color-secondary-gray-light: #9ea0a2;
+  --color-accent-yellow: #f2a900;
+  --color-accent-yellow-soft: #ffd966;
+  --color-ink: #1a1a1a;
+  --color-ink-muted-80: #333333;
+  --color-ink-muted-60: #666666;
+  --color-ink-muted-40: #999999;
+  --color-body: #222222;
+  --color-body-on-dark: #ffffff;
+  --color-hairline: #e5e5e5;
+  --color-divider-soft: #f0f0f0;
+  --color-canvas: #ffffff;
+  --color-canvas-warm: #f7f7f5;
+  --color-surface-pearl: #fafafa;
+  --color-surface-section-dark: #004d2b;
+  --color-on-primary: #ffffff;
+  --color-on-dark: #ffffff;
+  --color-link-on-light: #006b3c;
+  --color-link-hover: #004d2b;
+  --color-focus-ring: #f2a900;
+
+  /*
+   * ---- 상태 색 (DESIGN-UOU.md colors: status-error* / status-caution*) ----
+   * status-new(#E63946)는 'NEW' 배지 전용이며
+   * 흰 바탕 대비가 약 4.0:1이라 작은 글자에 AA(4.5:1)를 못 넘는다. 그래서 최소한으로 둘만 둔다.
+   *  - 오류  #B3261E : 흰 바탕 6.5:1, 오류 바탕(#FDF0EF) 위 5.9:1, 흰 글자 얹어도 6.5:1 → AA
+   *  - 주의  #8A4F00 : 흰 바탕 6.6:1, 주의 바탕(#FFF7E6) 위 6.2:1 → AA
+   *    (노랑은 강조·포커스 전용이라 주의 표시는 노랑이 아닌 짙은 갈색 글자 + 옅은 바탕으로 한다)
+   * 색만으로 구분하지 않도록 배지·알림에는 늘 글자('기한 지남', '오류:' 등)를 함께 쓴다.
+   */
+  --color-status-error: #b3261e;
+  --color-status-error-bg: #fdf0ef;
+  --color-status-error-line: #e8b4b0;
+  --color-status-caution: #8a4f00;
+  --color-status-caution-bg: #fff7e6;
+  --color-status-caution-line: #e6c48a;
+
+  /* ---- typography ---- */
+  /* 문서 Primary stack 그대로. 맥에서는 -apple-system 이 한글을 Apple SD Gothic Neo 로 그린다 */
+  --font-family: 'YoonGothic', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', -apple-system, sans-serif;
+  --font-body-size: 15px;
+  --font-body-line: 1.7;
+  --font-body-tracking: -0.3px;
+  --font-caption-size: 13px;
+  --font-caption-line: 1.5;
+  --font-heading-md-size: 18px;
+  --font-heading-lg-size: 22px;
+  --font-section-title-size: 28px;
+
+  /* ---- rounded / spacing / shadows ---- */
+  --rounded-xs: 2px;
+  --rounded-sm: 4px;
+  --rounded-md: 8px;
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  --shadow-card-hover: 0 6px 20px rgba(0, 0, 0, 0.1);
+
+  /*
+   * 입력란 테두리: 칸 위치를 알려 주는 유일한 단서라 WCAG 1.4.11(비텍스트 3:1)을 넘겨야 한다.
+   * hairline #E5E5E5 는 1.26:1, ink-muted-40 #999 는 2.85:1로 모자라 ink-muted-60 #666(5.74:1)을 쓴다.
+   * (DESIGN-UOU.md 'Inputs & Forms'에 같은 결정을 적어 두었다)
+   */
+  --input-border: var(--color-ink-muted-60);
+  --touch: 44px;
+  /* 화면 아래 저장 막대(약 70px)가 Tab으로 옮긴 초점 칸을 가리지 않게 하는 여백 */
+  --sticky-bar-room: 96px;
+
+  font-family: var(--font-family);
+  font-size: var(--font-body-size);
+  line-height: var(--font-body-line);
+  letter-spacing: var(--font-body-tracking);
+  font-weight: 400;
+  color: var(--color-body);
+  background: var(--color-canvas-warm);
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* WCAG 2.4.11: 초점이 간 칸을 브라우저가 스크롤할 때 저장 막대 높이만큼 위로 띄운다 */
+html {
+  scroll-padding-bottom: var(--sticky-bar-room);
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas-warm);
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  color: var(--color-ink);
+}
+/* section-title */
+h1 {
+  font-size: var(--font-section-title-size);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.56px;
+  margin: 0 0 var(--space-xxs);
+}
+/* heading-md — 카드 제목 */
+h2 {
+  font-size: var(--font-heading-md-size);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.36px;
+  margin: 0 0 var(--space-sm);
+}
+p {
+  margin: 0 0 var(--space-xs);
+}
+strong,
+b,
+th {
+  font-weight: 600;
+}
+
+/* text-link: 평소 밑줄 없음, 올리면 밑줄 */
+a {
+  color: var(--color-link-on-light);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/*
+ * 포커스: 문서대로 노랑 2px·간격 2px. 노랑은 흰 바탕 대비가 2:1뿐이라
+ * 안쪽에 먹색 2px 고리를 겹쳐 어느 바탕에서도 3:1 이상 보이게 한다.
+ */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+
+.app {
+  min-height: 100vh;
+}
+
+/* ---- 머리글: 시그니처 + 앱 이름 + 화면 탭. 학교 홈페이지 메뉴·푸터는 흉내 내지 않는다 ---- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-lg);
+  flex-wrap: wrap;
+  padding: var(--space-sm) var(--space-lg) 0;
+  background: var(--color-canvas);
+  /* 고정 머리글이 아니므로 그림자 없이 hairline 한 줄만 (문서: 평소엔 납작) */
+  border-bottom: 1px solid var(--color-hairline);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding-bottom: var(--space-sm);
+}
+.brand-signature {
+  display: block;
+  height: 30px; /* 문서: 앱 머리글 28~32px */
+  width: auto;
+  flex: none;
+}
+.brand-name {
+  padding-left: var(--space-sm);
+  border-left: 1px solid var(--color-hairline);
+  font-size: var(--font-heading-md-size);
+  font-weight: 600; /* heading-md 18px/600 */
+  letter-spacing: -0.36px;
+  line-height: 1.2;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+/* 주 메뉴: nav-primary(16px/600) 글자 + tab-active/inactive 의 색·밑줄 */
+.topbar nav {
+  display: flex;
+  gap: var(--space-xxs);
+  flex-wrap: wrap;
+  align-self: stretch;
+  align-items: flex-end;
+}
+.topbar nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: var(--space-sm) var(--space-md);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.32px;
+  line-height: 1;
+  color: var(--color-ink-muted-60);
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+}
+.topbar nav a:hover {
+  color: var(--color-primary);
+}
+.topbar nav a.active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.content {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-lg) var(--space-xxl);
+}
+
+.page.narrow {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-lg);
+}
+.page-head > * {
+  min-width: 0;
+}
+.card .page-head {
+  margin-bottom: var(--space-sm);
+}
+
+/* notice-card: 흰 바탕, 1px hairline, 8px, 24px, 평소 그림자 없음 */
+.card {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--space-lg);
+  margin-bottom: var(--space-md);
+}
+.card.empty {
+  text-align: center;
+  padding: var(--space-xxl) var(--space-lg);
+}
+
+/* ---- 입력 ---- */
+label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  /* body-strong 15px/600 */
+  font-weight: 600;
+  font-size: var(--font-body-size);
+  color: var(--color-ink-muted-80);
+  margin-bottom: var(--space-md);
+  min-width: 0;
+}
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 400;
+  font-size: var(--font-body-size);
+  color: var(--color-body);
+  min-height: var(--touch);
+  margin-bottom: 0;
+}
+label.check-inline {
+  align-self: end;
+  margin-bottom: var(--space-md);
+}
+
+/* search-input: 흰 바탕, 4px, 높이 44px. 초점 시 테두리 초록 + 노랑 고리 */
+input,
+select,
+textarea {
+  font: inherit;
+  font-weight: 400;
+  letter-spacing: inherit;
+  min-height: var(--touch);
+  /* 본문 줄 간격(25.5px)을 물려받으면 입력칸이 47.5px로 커져 같은 줄의 선택칸·버튼(44px)과 어긋난다.
+     44px 안에 들도록 줄 간격을 줄인다(여러 줄 textarea는 아래에서 본문 줄 간격으로 되돌린다). */
+  line-height: 1.4;
+  padding: 10px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--rounded-sm);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  width: 100%;
+  min-width: 0;
+}
+textarea {
+  line-height: var(--font-body-line);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-ink-muted-60);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--color-primary);
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--color-primary);
+  flex: none;
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--color-surface-pearl);
+  color: var(--color-ink-muted-60);
+  cursor: not-allowed;
+}
+
+fieldset {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  margin: 0 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  min-width: 0;
+}
+legend {
+  font-weight: 600;
+  font-size: var(--font-body-size);
+  color: var(--color-ink-muted-80);
+  padding: 0 var(--space-xxs);
+}
+
+/* ---- 버튼: button-primary / button-outline, 4px, 15px·600 ---- */
+button,
+.button {
+  font: inherit;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+  min-height: var(--touch);
+  padding: 12px 24px; /* button-primary 12px × 24px */
+  border-radius: var(--rounded-sm);
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+button:hover:not(:disabled),
+.button:hover {
+  background: var(--color-primary-deep);
+  border-color: var(--color-primary-deep);
+  color: var(--color-on-primary);
+  text-decoration: none;
+}
+button:active:not(:disabled),
+.button:active {
+  background: var(--color-primary-deep);
+}
+button.secondary,
+.button.secondary {
+  background: transparent;
+  color: var(--color-primary);
+}
+button.secondary:hover:not(:disabled),
+.button.secondary:hover {
+  background: var(--color-canvas-warm);
+  color: var(--color-primary-deep);
+  border-color: var(--color-primary-deep);
+}
+button.danger {
+  background: transparent;
+  color: var(--color-status-error);
+  border-color: var(--color-status-error);
+}
+button.danger:hover:not(:disabled) {
+  background: var(--color-status-error-bg);
+  color: var(--color-status-error);
+  border-color: var(--color-status-error);
+}
+button:disabled {
+  background: var(--color-divider-soft);
+  border-color: var(--color-hairline);
+  color: var(--color-ink-muted-60);
+  cursor: not-allowed;
+}
+/* 표 안·업무 줄의 작은 버튼 — 높이는 44px(문서 Touch Targets)를 지키고 좌우 여백만 줄인다(button-ghost 10px 16px 기준) */
+.small-btn {
+  min-height: var(--touch);
+  padding: 0 var(--space-sm);
+  /* 좁은 표 칸에서 '빼기'가 '빼/기'로 두 줄이 되지 않게 */
+  white-space: nowrap;
+}
+
+.grid-2,
+.grid-3 {
+  display: grid;
+  gap: 0 var(--space-md);
+}
+.grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.row-gap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.row-gap.wrap {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.row-gap label {
+  margin-bottom: 0;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--space-sm) var(--space-md);
+  /* 그림자 대신 hairline 테두리만 — 토큰에 없는 그림자 값을 만들지 않는다 */
+}
+
+/* ---- 글자 보조 ---- */
+.muted {
+  color: var(--color-ink-muted-60);
+}
+.small {
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  letter-spacing: -0.26px;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hint {
+  font-weight: 400;
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  /* 초록은 링크·활성 탭·버튼에만. 누를 수 없는 보조 글자는 ink-muted-60 */
+  color: var(--color-ink-muted-60);
+}
+.warn-text {
+  color: var(--color-status-caution);
+}
+.error-text {
+  color: var(--color-status-error);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- 알림 ---- */
+.notice {
+  border-radius: var(--rounded-md);
+  padding: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
+  border: 1px solid;
+  border-left-width: 4px;
+}
+.notice ul {
+  margin: var(--space-xxs) 0 0;
+  padding-left: 1.2rem;
+}
+.notice-error {
+  background: var(--color-status-error-bg);
+  border-color: var(--color-status-error-line);
+  border-left-color: var(--color-status-error);
+  color: var(--color-status-error);
+}
+.notice-info {
+  background: var(--color-surface-pearl);
+  border-color: var(--color-hairline);
+  border-left-color: var(--color-primary);
+  color: var(--color-ink-muted-80);
+}
+.notice-actions {
+  margin-top: var(--space-xs);
+}
+/* 바뀜 띠(components/ChangeBand) — 항목 문구 한 줄, 안내 한 줄, 처방 단추 */
+.change-band p {
+  margin: 0;
+}
+.change-band p + p {
+  margin-top: var(--space-xxs);
+}
+.change-band-partial {
+  font-weight: 400;
+}
+
+/* ---- 배지: badge-category 규격(13px·600, 2px 모서리, 1px 테두리)을 바탕으로 ---- */
+.badge {
+  display: inline-block;
+  font-size: var(--font-caption-size);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.26px;
+  padding: 1px 6px;
+  border-radius: var(--rounded-xs);
+  border: 1px solid currentColor;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.badge-plain {
+  color: var(--color-ink-muted-60);
+  border-color: var(--color-secondary-gray-light);
+  background: var(--color-canvas);
+}
+/* 사용 가능·저장됨·온프레미스 — 초록 채움 */
+.badge-ok {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+/* 분류(모듈 이름·전역 기본 등) — badge-category 그대로 */
+.badge-info {
+  color: var(--color-primary);
+  background: transparent;
+  border-color: var(--color-primary);
+}
+.badge-warn {
+  color: var(--color-status-caution);
+  background: var(--color-status-caution-bg);
+  border-color: var(--color-status-caution-line);
+}
+.badge-danger {
+  color: var(--color-on-dark);
+  background: var(--color-status-error);
+  border-color: var(--color-status-error);
+}
+/* badge-yellow — '오늘'처럼 지금 봐야 할 강조에만 */
+.badge-today {
+  color: var(--color-ink);
+  background: var(--color-accent-yellow);
+  border-color: var(--color-accent-yellow);
+}
+
+/* ---- 표 ---- */
+.table-wrap {
+  /* relative: 표 안의 sr-only(절대 위치) 글자가 표 밖으로 빠져 좁은 화면에 가로 스크롤을 만들지 않게 */
+  position: relative;
+  overflow-x: auto;
+  margin-bottom: var(--space-sm);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  background: var(--color-canvas);
+}
+.card .table-wrap {
+  border-radius: var(--rounded-sm);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  border-bottom: 1px solid var(--color-hairline);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+thead th {
+  background: var(--color-surface-pearl);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  color: var(--color-ink-muted-80);
+  border-bottom-color: var(--color-ink-muted-40);
+  white-space: nowrap;
+}
+tbody tr:last-child td,
+tbody tr:last-child th {
+  border-bottom: none;
+}
+table.list {
+  background: var(--color-canvas);
+}
+table.list tbody tr:hover {
+  background: var(--color-surface-pearl);
+}
+table.list td a {
+  font-weight: 600;
+}
+/* 좁은 화면에서 첫 열(이름)이 글자 단위로 쪼개지지 않게. 넘치면 표 칸 안에서만 옆으로 민다 */
+table.list td:first-child {
+  min-width: 10rem;
+}
+tr.past td {
+  color: var(--color-ink-muted-60);
+}
+.edit-table td {
+  padding: var(--space-xxs);
+  vertical-align: middle;
+}
+.edit-table input {
+  min-width: 5rem;
+}
+.edit-table input.short {
+  min-width: 3.5rem;
+}
+.edit-table tfoot th,
+.edit-table tfoot td {
+  border-bottom: none;
+  border-top: 1px solid var(--color-hairline);
+  padding-top: var(--space-sm);
+}
+
+details summary {
+  cursor: pointer;
+  margin: var(--space-xxs) 0 var(--space-xs);
+  color: var(--color-primary);
+  font-weight: 600;
+  min-height: var(--touch);
+  display: flex;
+  align-items: center;
+}
+details summary::before {
+  content: '▸';
+  margin-right: var(--space-xs);
+}
+details[open] > summary::before {
+  content: '▾';
+}
+details summary::-webkit-details-marker {
+  display: none;
+}
+details > summary {
+  list-style: none;
+}
+
+.check-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-lg);
+}
+
+.plain-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-sm) 0 0;
+  display: grid;
+  gap: var(--space-xs);
+}
+
+/* ---- 행사 화면 ---- */
+.dday {
+  font-size: var(--font-heading-lg-size);
+  font-weight: 600; /* heading-lg 22px/600 */
+  letter-spacing: -0.44px;
+  color: var(--color-primary);
+  white-space: nowrap;
+}
+.event-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-lg);
+  align-items: start;
+}
+.event-side h2 {
+  margin-top: var(--space-xxs);
+}
+.module-card,
+.provider-card {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+/* 모듈 카드는 아직 누를 수 없으므로 hover 그림자를 두지 않는다(거짓 상호작용 신호) */
+.module-card.pending {
+  background: var(--color-surface-pearl);
+  border-style: dashed;
+}
+.module-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-xs);
+}
+.module-card p {
+  margin: var(--space-xxs) 0;
+}
+
+/*
+ * '오늘 할 일·기한 지남' — 볼 항목이 있을 때만 초록 띠(.notice-info 와 같은 방식).
+ * 노랑은 '오늘' 배지에만 쓰고 띠로 깔지 않는다(문서: 노랑은 배지·포커스·드문 강조만).
+ */
+.focus {
+  border-left: 4px solid var(--color-primary);
+}
+.focus-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.task-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.task {
+  border-top: 1px solid var(--color-hairline);
+  /* 모든 줄에 같은 왼쪽 띠 자리를 두어 강조 줄과 보통 줄의 열이 맞게 한다 */
+  border-left: 4px solid transparent;
+  /* 조작부가 44px이 되었으므로 줄 위아래 여백을 줄여 촘촘함을 맞춘다 */
+  padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-sm);
+}
+.task.overdue {
+  background: var(--color-status-error-bg);
+  border-left-color: var(--color-status-error);
+}
+/* 오늘 업무는 '오늘' 배지 하나로만 알린다 — 줄 띠에 노랑을 또 쓰지 않는다 */
+.task.done .task-title strong {
+  color: var(--color-ink-muted-60);
+  text-decoration: line-through;
+}
+.task-top {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  gap: var(--space-sm);
+  align-items: start;
+}
+.task-when {
+  display: flex;
+  flex-direction: column;
+}
+.task-when .offset {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.task-when .orig {
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  color: var(--color-ink-muted-60);
+}
+.task-when .due {
+  font-size: var(--font-caption-size);
+  color: var(--color-ink-muted-60);
+}
+.task-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) 6px;
+  align-items: center;
+}
+.task-body p {
+  margin: var(--space-xxs) 0 0;
+}
+.task-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.task-controls select {
+  width: auto;
+  min-height: var(--touch);
+  padding: 0 var(--space-xs);
+}
+/* '날짜·메모'와 '접기'가 같은 너비여야 줄마다 상태 선택의 가로 위치가 같다 */
+.task-controls .toggle-btn {
+  min-width: 6.5rem;
+}
+/* 날짜 지정 줄과 메모 칸 사이에 다른 폼과 같은 필드 간격 */
+.task-edit .date-row {
+  margin-bottom: var(--space-md);
+}
+.task-legend {
+  margin-bottom: var(--space-xs);
+}
+.task-edit {
+  margin: var(--space-sm) 0 var(--space-xxs) 10.25rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-pearl);
+}
+.memo {
+  white-space: pre-wrap;
+}
+
+.provider-fields {
+  margin-bottom: var(--space-xs);
+}
+.key-field {
+  border-top: 1px dashed var(--color-hairline);
+  padding-top: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.key-field p {
+  margin: 6px 0 0;
+}
+.check-result p {
+  margin: 6px 0 0;
+}
+
+.removed-tasks {
+  margin-top: var(--space-sm);
+}
+.removed-tasks ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+/* ---- 반응형 (문서 Breakpoints: 1024 / 834 / 640 / 375) ---- */
+@media (max-width: 960px) {
+  .event-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  /* 좁은 화면에서는 저장 막대가 두 줄(약 106px)로 접힌다 */
+  :root {
+    --sticky-bar-room: 136px;
+  }
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .task-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .task-when {
+    flex-direction: row;
+    gap: var(--space-xs);
+  }
+  .task-edit {
+    margin-left: 0;
+  }
+  .content {
+    padding: var(--space-lg) var(--space-md) var(--space-xxl);
+  }
+  .topbar {
+    padding: var(--space-xs) var(--space-md) 0;
+  }
+  .brand {
+    padding-bottom: var(--space-xxs);
+  }
+  .topbar nav {
+    width: 100%;
+  }
+  .topbar nav a {
+    padding: var(--space-sm) var(--space-sm);
+  }
+  .card {
+    padding: var(--space-md);
+  }
+  /* 좁은 화면 h1 은 heading-lg 22px/600 규격으로 */
+  h1 {
+    font-size: var(--font-heading-lg-size);
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.44px;
+  }
+  .page-head .button,
+  .page-head > button {
+    flex: none;
+  }
+}
+
+/*
+ * 좁은 화면(문서 Phone ≤640px): 표가 칸 안에서 옆으로 넘쳐 오른쪽 열·'빼기'가 숨지 않도록
+ *  - table.stack(행사 목록·모델 지정): 행마다 카드처럼 쌓고, 각 칸 앞에 data-label 머리글을 보인다
+ *  - table.edit-table(프로그램·예산 입력): 행마다 세로 폼으로 접는다
+ */
+@media (max-width: 640px) {
+  .table-wrap:has(table.stack),
+  .table-wrap:has(table.edit-table) {
+    overflow-x: visible;
+    border: none;
+    background: transparent;
+  }
+  table.stack,
+  table.stack tbody,
+  table.stack tr,
+  table.stack td,
+  table.edit-table,
+  table.edit-table tbody,
+  table.edit-table tfoot,
+  table.edit-table tr,
+  table.edit-table td,
+  table.edit-table th {
+    display: block;
+    width: 100%;
+  }
+  table.stack thead,
+  table.edit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  table.stack tr,
+  table.edit-table tbody tr {
+    background: var(--color-canvas);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--rounded-md);
+    padding: var(--space-xs) var(--space-sm);
+    margin-bottom: var(--space-xs);
+  }
+  table.stack td,
+  table.stack tbody tr:last-child td {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-xs);
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--color-divider-soft);
+    white-space: normal;
+  }
+  table.stack td:last-child {
+    border-bottom: none;
+  }
+  table.stack td::before,
+  table.edit-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--font-caption-size);
+    line-height: var(--font-caption-line);
+    font-weight: 600;
+    color: var(--color-ink-muted-60);
+  }
+  /* 첫 칸(행사명·모듈명)은 카드 제목처럼 머리글 없이 한 줄을 다 쓴다 */
+  table.stack td.stack-title {
+    display: block;
+    min-width: 0;
+  }
+  table.stack td.stack-title::before {
+    content: none;
+  }
+  table.list td:first-child {
+    min-width: 0;
+  }
+  table.edit-table td,
+  table.edit-table tbody tr:last-child td {
+    padding: var(--space-xxs) 0;
+    border-bottom: none;
+  }
+  table.edit-table td[data-label] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xxs);
+  }
+  table.edit-table input,
+  table.edit-table input.short {
+    min-width: 0;
+  }
+  table.edit-table td.num {
+    text-align: left;
+  }
+  table.edit-table td.row-remove {
+    padding-top: var(--space-xs);
+  }
+  table.edit-table tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    padding: var(--space-xs) var(--space-sm);
+  }
+  table.edit-table tfoot th,
+  table.edit-table tfoot td {
+    width: auto;
+    border-top: none;
+    padding: 0;
+  }
+  table.edit-table tfoot td:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand-signature {
+    height: 28px;
+  }
+  .brand-name {
+    font-size: 16px; /* nav-primary 16px/600 */
+  }
+}
+
+/* ---- 문서 미리보기 (components/MarkdownView.tsx) ---- */
+.md-view {
+  font-size: var(--font-body-size);
+  line-height: var(--font-body-line);
+  color: var(--color-body);
+  overflow-wrap: anywhere;
+}
+.md-view > :first-child {
+  margin-top: 0;
+}
+.md-h {
+  margin: var(--space-md) 0 var(--space-xs);
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+.md-h1 {
+  font-size: 20px;
+}
+.md-h2 {
+  font-size: 18px;
+}
+.md-h3,
+.md-h4,
+.md-h5,
+.md-h6 {
+  font-size: 16px;
+}
+.md-p,
+.md-quote {
+  /* 공문 원고는 줄 단위로 쓰므로 줄바꿈·앞 공백을 그대로 보인다 */
+  white-space: pre-wrap;
+  margin: 0 0 var(--space-sm);
+}
+.md-quote {
+  padding-left: var(--space-sm);
+  border-left: 3px solid var(--color-hairline);
+  color: var(--color-ink-muted-80);
+}
+.md-list {
+  list-style: none;
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+}
+.md-li {
+  position: relative;
+  white-space: pre-wrap;
+}
+.md-li-marker {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-left: -1.6em;
+}
+.md-table-wrap {
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+.md-table th,
+.md-table td {
+  padding: 6px 10px;
+  border-right: 1px solid var(--color-hairline);
+  white-space: normal;
+  /* 좁은 화면에서 '2,000,000'·'소계'가 글자 단위로 쪼개지지 않게 — 넘치면 .table-wrap이 가로로 민다 */
+  word-break: keep-all;
+}
+.md-table th:last-child,
+.md-table td:last-child {
+  border-right: none;
+}
+.md-code,
+.md-comment {
+  background: var(--color-surface-pearl);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  padding: var(--space-xs) var(--space-sm);
+  overflow-x: auto;
+  font-size: var(--font-caption-size);
+}
+.md-comment,
+.md-comment-inline {
+  color: var(--color-ink-muted-60);
+}
+.md-hr {
+  border: none;
+  border-top: 1px solid var(--color-hairline);
+  margin: var(--space-md) 0;
+}
+.md-pagebreak {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-md) 0;
+  color: var(--color-ink-muted-60);
+  font-size: var(--font-caption-size);
+}
+.md-pagebreak::before,
+.md-pagebreak::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--color-ink-muted-40);
+}
+/* 고정 블록 경계: 코드가 채운 자리 */
+.md-region {
+  position: relative;
+  margin: var(--space-sm) 0;
+  padding: var(--space-md) var(--space-sm) var(--space-xs);
+  border: 1px dashed var(--color-primary-light);
+  border-radius: var(--rounded-sm);
+}
+.md-region-label {
+  position: absolute;
+  top: -0.75em;
+  left: var(--space-sm);
+  padding: 0 6px;
+  background: var(--color-canvas);
+  color: var(--color-primary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.md-iblock {
+  border-bottom: 1px dashed var(--color-primary-light);
+}
+.md-unclosed {
+  border-color: var(--color-status-caution);
+}
+/* 아직 안 채운 표식 */
+.md-marker {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--color-status-caution-line);
+  border-radius: var(--rounded-xs);
+  background: var(--color-status-caution-bg);
+  color: var(--color-status-caution);
+  font-weight: 600;
+}
+.md-marker-page {
+  font-weight: 400;
+  border-style: dashed;
+}
+.md-check {
+  background: var(--color-status-caution-bg);
+  color: var(--color-status-caution);
+  font-weight: 600;
+}
+/* 사실 대조 강조(색만으로 구분하지 않게 왼쪽 선 굵기도 다르게) */
+.md-hl-error {
+  background: var(--color-status-error-bg);
+  box-shadow: inset 4px 0 0 var(--color-status-error);
+}
+.md-hl-caution {
+  background: var(--color-status-caution-bg);
+  box-shadow: inset 2px 0 0 var(--color-status-caution);
+}
+.md-p.md-hl-error,
+.md-p.md-hl-caution,
+.md-li.md-hl-error,
+.md-li.md-hl-caution,
+.md-h.md-hl-error,
+.md-h.md-hl-caution {
+  padding-left: 8px;
+}
+.md-flash {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  transition: outline-color 0.6s;
+}
+
+/* 행사 화면 '6종 모두 만들기' 판: 문서별 진행 한 줄씩, 375px에서는 상태 글이 다음 줄로 */
+.gen-all .gen-all-list {
+  margin: var(--space-sm) 0 0;
+  display: grid;
+  gap: var(--space-xxs);
+}
+.gen-all .gen-all-list li {
+  border-top: 1px solid var(--color-divider-soft);
+  padding-top: var(--space-xxs);
+  overflow-wrap: anywhere;
+}
+.gen-all .gen-all-step {
+  display: block;
+}
+.gen-all-skipped {
+  margin-top: var(--space-sm);
+}

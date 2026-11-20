@@ -1,0 +1,36 @@
+/* 결과보고 화면(stage7 ReportPage) */
+.report-tabs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.6rem 0; }
+.report-panel { margin-top: 0.6rem; }
+.report-table { border-collapse: collapse; margin: 0.4rem 0; }
+.report-table th, .report-table td { border: 1px solid var(--line, #ccc); padding: 0.25rem 0.6rem; text-align: left; }
+.report-text { white-space: pre-wrap; word-break: break-word; background: var(--panel, #f7f7f7); padding: 0.8rem;
+  border-radius: 6px; max-height: 60vh; overflow: auto; }
+.report-photos { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.8rem; }
+.report-photos figure { margin: 0; width: 220px; }
+.report-photos img { width: 100%; height: 150px; object-fit: cover; border-radius: 4px; }
+.report-photos figcaption { display: flex; flex-direction: column; gap: 0.25rem; }
+.report-findings { padding-left: 1.2rem; }
+
+/* [문서] 탭(ReportDocTab) — 원고는 글자로만(줄 번호와 함께), 편집·비교·검사 판 */
+.report-doc > * + * { margin-top: var(--space-sm); }
+.report-doc-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-lg); align-items: start; }
+.report-doc-cols > * { min-width: 0; }
+.report-doc-cols > aside > * + * { margin-top: var(--space-sm); }
+@media (max-width: 960px) { .report-doc-cols { grid-template-columns: minmax(0, 1fr); } }
+.report-grow { display: flex; flex-direction: column; gap: 4px; margin-bottom: var(--space-xs); }
+.report-grow input { width: 100%; }
+.report-progress { display: flex; gap: var(--space-xs); align-items: center; margin-top: var(--space-xs); }
+.report-lines { list-style: none; margin: var(--space-xs) 0; padding: var(--space-xs) var(--space-sm); counter-reset: rl;
+  background: var(--color-surface-pearl); border: 1px solid var(--color-hairline); border-radius: 6px; max-height: 70vh; overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; line-height: 1.55; }
+.report-lines li { counter-increment: rl; display: flex; gap: var(--space-sm); }
+.report-lines li::before { content: counter(rl); color: var(--color-ink-muted-40); min-width: 2.2em; text-align: right; flex: 0 0 auto; user-select: none; }
+.report-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-editor { width: 100%; min-height: 50vh; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; }
+.report-compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
+@media (max-width: 860px) { .report-compare { grid-template-columns: 1fr; } }
+.report-compare h3 { margin: 0 0 var(--space-xxs); }
+.report-files li + li { margin-top: var(--space-xs); }
+.report-retro h2 { display: flex; gap: var(--space-xs); align-items: center; }
+.report-sources li + li { margin-top: 2px; }
+.report-facts > * + * { margin-top: var(--space-sm); }

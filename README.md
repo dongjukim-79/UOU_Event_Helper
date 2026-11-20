@@ -1,0 +1,131 @@
+# 행사도우미 (가칭, UOU_Event_Helper)
+
+울산대학교 교직원이 학교 행사(세미나·공유회·경진대회 등)를 계획부터 마무리까지 치르는 동안 필요한 행정 산출물을 만들고 반복 작업을 대신하는 로컬 웹앱이다.
+행사 기본정보를 한 번 입력하면 일정표·문서 등 각 모듈이 그 정보를 가져다 쓴다.
+각자 PC에 설치해 쓰며, 화면은 이 PC에서만 열리는 주소(`http://127.0.0.1:<포트>`)로 뜬다.
+
+현재 **1단계(뼈대)**: 행사 폴더와 기본정보, D-day 일정표, 모델 공급자 설정, 개인정보 가림·복원, 사실 대조.
+
+## 설치
+
+필요한 것: **Python 3.11 이상**, **Node.js 20 이상**. 설치 스크립트는 이 둘을 확인만 하고 자동으로 설치하지 않는다. 없으면 안내를 보여주고 멈춘다.
+설치 스크립트는 여러 번 실행해도 안전하다(이미 있는 가상환경은 그대로 쓴다).
+
+### 맥
+
+```bash
+bash scripts/install.sh
+```
+
+### 윈도우 (PowerShell)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+실행 정책 때문에 막히면 `Set-ExecutionPolicy -Scope Process Bypass`를 먼저 입력한 뒤 `.\scripts\install.ps1`을 실행한다. `-Scope Process`는 그 창에만 적용되며 시스템 설정을 바꾸지 않는다.
+
+설치 스크립트가 하는 일: `backend/.venv` 가상환경 만들기 → `pip install -e backend` → `frontend`에서 `npm ci`(잠금 파일이 없으면 `npm install`) → `npm run build`.
+시험 도구(pytest)까지 설치하려면 맥은 `--dev`, 윈도우는 `-Dev`를 붙인다.
+
+## 실행
+
+```bash
+bash scripts/run.sh                                        # 맥
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1   # 윈도우
+```
+
+백엔드 하나가 빌드된 화면을 함께 제공한다. 실행 후 터미널에 나오는 안내대로 브라우저에서 연다. 끄려면 터미널에서 `Ctrl+C`.
+앱이 시작할 때마다 임의 토큰을 만들어 요청을 검사하므로, 같은 PC의 다른 프로그램이 마음대로 API를 부를 수 없다.
+
+## 처음 설정
+
+처음 실행하면 설정 화면이 나온다.
+
+1. **행사 루트 고르기** — 행사 폴더들이 들어갈 곳. 기본값은 `문서/행사도우미`. 동료와 함께 보려면 OneDrive나 NAS 폴더를 고른다. 행사 1건이 폴더 1개(`event.json` 등)다.
+2. **프로필** — 문서에 들어갈 이름·부서·연락처. 외부 모델로 보낼 때는 가려진다.
+3. **모델 공급자 등록** — 하나 이상 등록하고 '연결 시험'을 누른다. 그다음 전역 기본과 모듈별 지정을 고른다.
+
+| 종류 | 입력 | 미리 해 둘 것 |
+|---|---|---|
+| 온프레미스 (OpenAI 호환) | 서버 주소 예: `http://<온프레미스 주소>/v1`, 모델 이름, 필요하면 토큰 | 서버가 OpenAI 호환 `/chat/completions`를 제공해야 한다 |
+| 개인 CLI (`claude` / `codex` / `gemini`) | 종류만 고르면 된다 | 그 CLI가 이 PC에 설치돼 있고 **로그인돼 있어야** 한다 |
+| 개인 API 키 (Anthropic / OpenAI / Gemini) | 모델 이름, API 키 | 각 회사에서 발급한 본인 키 |
+
+- 키·토큰은 설정 파일에 저장되지 않고 **맥 키체인 / 윈도우 자격 증명 관리자**에 저장된다. 화면에는 "저장됨"만 보인다.
+- CLI·API 공급자는 항상 외부(학외) 모델로 취급된다. 외부로 나가는 요청은 이름·전화·이메일·차량번호를 가린 뒤 보낸다. 단 이름은 등록된 명단·프로필에서 찾아 가리므로, 자유 입력란에 적은 다른 사람 이름은 가려지지 않는다.
+- 설정 형태의 예시는 [`examples/providers.example.json`](examples/providers.example.json)을 본다.
+- 설정 파일 위치: 맥 `~/Library/Application Support/UOU_Event_Helper/`, 윈도우 `%APPDATA%\UOU_Event_Helper\`.
+
+예시 행사로 살펴보려면 [`examples/sample-event`](examples/sample-event) 폴더를 행사 루트에 복사한다([`examples/README.md`](examples/README.md)).
+
+## 개발
+
+백엔드는 개발 모드(`UOU_EVENT_HELPER_DEV=1`)로, 프런트는 Vite 개발 서버로 따로 띄운다.
+
+```bash
+# 터미널 1 — 백엔드 (개발 모드)
+UOU_EVENT_HELPER_DEV=1 bash scripts/run.sh
+
+# 터미널 2 — 프런트 (바뀐 코드가 바로 반영됨)
+cd frontend
+npm run dev
+```
+
+윈도우에서는 터미널 1을 `$env:UOU_EVENT_HELPER_DEV = '1'; .\scripts\run.ps1`로 띄운다.
+
+## 시험
+
+```bash
+bash scripts/install.sh --dev        # 처음 한 번 (윈도우: install.ps1 -Dev)
+cd backend
+.venv/bin/python -m pytest -q        # 윈도우: .venv\Scripts\python.exe -m pytest -q
+```
+
+시험은 실제 AI 서버·외부 API·학교 시스템에 접속하지 않으며, 보안 저장소에 실제 값을 쓰지 않는다.
+
+커밋 전 개인정보 형태 검사: 설치 스크립트가 `git config core.hooksPath .githooks`를 걸어, 커밋할 때 추가된 줄에서 전화·주민번호·차량번호·학번·키·메일 형태를 찾으면 커밋을 막는다(`scripts/pii_precommit.py`, 허용 목록은 그 파일 머리말). 시험 표본은 `tests/fixtures/` 아래 `010-0000-xxxx`·`example.com`·`가상NN` 같은 지어낸 값만 쓴다. 지어낸 값이 확실한데 걸리면 확인 뒤 한 번만 `git commit --no-verify`로 건너뛴다. 저장소 전체 점검은 `python3 scripts/pii_precommit.py --all`.
+
+## 폴더 구조
+
+```
+backend/            Python(FastAPI) 백엔드
+  app/
+    main.py         앱 생성, 라우터 연결, 빌드된 화면 제공
+    contracts.py    영역 사이의 계약(설정·일정·산출물·사실 대조·API 응답 형태)
+    settings.py     사용자 설정(비밀이 아닌 것)
+    secrets.py      보안 저장소(키체인 / 자격 증명 관리자)
+    events/         event.json 모델, 행사 폴더 읽기·쓰기, 산출물 '기본정보 바뀜' 판정
+    modules/        모듈 선언 형식과 등록부
+    llm/            AI 공급자(온프레미스·CLI·API), 라우터, 가림·복원
+    checks/         사실 대조, 학교 서식 규칙 검사
+    schedule/       D-day 기본 업무, 날짜 계산, 공휴일
+    api/            HTTP 엔드포인트
+  tests/
+frontend/           React + Vite + TypeScript 화면
+examples/           지어낸 예시 행사와 공급자 설정 예시
+docs/               설계 문서
+scripts/            설치·실행 스크립트 (맥 .sh / 윈도우 .ps1), 커밋 전 개인정보 형태 검사
+.githooks/          커밋 전 훅(core.hooksPath로 연결)
+```
+
+## 문서
+
+- [`docs/decisions.md`](docs/decisions.md) — 설계 합의(무엇을 왜 이렇게 정했는지)
+- [`docs/stage1-design.md`](docs/stage1-design.md) — 1단계(뼈대) 설계
+
+## 저장소에 넣지 않는 것
+
+`.gitignore`로 막아 두었다.
+
+- 참고자료(`1. Procedure/`)와 조사 원본(`_local/`) — 개인정보와 계정 정보가 들어 있다
+- 행사 데이터(`events/`) — 행사 폴더는 저장소 밖(행사 루트)에 둔다
+- 비밀값과 개인 설정 — `.env`, `.env.*`(`.env.example` 제외), `*.key`, `*.pem`, `config.local.*`
+- 가상환경·빌드 산출물 — `.venv/`, `node_modules/`, `dist/`, `*.egg-info/`, 각종 캐시
+- 운영체제·편집기 파일 — `.DS_Store`, `Thumbs.db`, `.idea/`, `.vscode/`
+
+이 밖에 실제 결재 문서·과거 행사 문서·참석자 명단, 외부 엔진 코드, 키·비밀번호·학내 서버 주소·부서 코드도 넣지 않는다(`docs/decisions.md` 4장).
+
+## 라이선스
+
+미정. 정해지기 전까지 무단 사용·배포를 허락하지 않는다.

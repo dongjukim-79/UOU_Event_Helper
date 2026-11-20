@@ -1,0 +1,225 @@
+/* 화면 갈래 B(인쇄·자리배치·주차·안내·설정 > 주차). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md). */
+
+.b-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+.b-head-row h2 {
+  margin: 0;
+}
+.b-inline-field {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.b-gap-top {
+  margin-top: var(--space-sm);
+}
+.b-rule {
+  border: 0;
+  border-top: 1px solid var(--color-hairline);
+  margin: var(--space-md) 0;
+}
+.b-save-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* PDF 미리보기 */
+.b-pdf {
+  display: block;
+  width: 100%;
+  height: min(78vh, 900px);
+  margin-top: var(--space-sm);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  background: var(--color-surface-pearl);
+}
+@media (max-width: 860px) {
+  .b-pdf {
+    height: 60vh;
+  }
+}
+
+/* 탭 */
+.b-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  margin-bottom: var(--space-sm);
+}
+.b-tab {
+  background: transparent;
+  color: var(--color-primary);
+  border-color: var(--color-hairline);
+  padding: 0 var(--space-md);
+}
+.b-tab.on {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 표 */
+.b-table td,
+.b-table th {
+  vertical-align: middle;
+}
+.b-table select {
+  min-width: 5.5rem;
+  width: auto;
+}
+.b-table td.b-wide {
+  min-width: 8rem;
+}
+.b-table tr.b-dim td {
+  color: var(--color-ink-muted-60);
+}
+.b-table tr.b-pick td {
+  background: var(--color-status-caution-bg);
+}
+.b-dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-xxs) var(--space-sm);
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+.b-dl dt {
+  color: var(--color-ink-muted-80);
+  font-weight: 600;
+}
+.b-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.b-form {
+  margin-top: var(--space-xs);
+}
+
+/* 자리배치 편집 */
+.b-seat-wrap {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  background: var(--color-canvas);
+  overflow: auto;
+}
+.b-seat-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+.b-seat-svg .b-seat {
+  cursor: grab;
+}
+.b-seat-svg .b-seat:focus {
+  outline: none;
+}
+.b-seat-svg .b-seat:focus-visible rect.b-seat-box {
+  stroke: var(--color-focus-ring);
+  stroke-width: 1.2;
+}
+.b-seat-svg .b-seat.picked rect.b-seat-box {
+  stroke: var(--color-primary);
+  stroke-width: 1.2;
+}
+.b-seat-svg.readonly .b-seat {
+  cursor: default;
+}
+.b-unassigned {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-xs) 0 0;
+  display: grid;
+  gap: var(--space-xxs);
+  max-height: 360px;
+  overflow: auto;
+}
+.b-unassigned li button {
+  width: 100%;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  border-color: var(--color-hairline);
+  font-weight: 400;
+  padding: var(--space-xxs) var(--space-sm);
+  touch-action: none;
+}
+.b-unassigned li button.picked {
+  border-color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.b-drop {
+  border: 1px dashed var(--color-ink-muted-40);
+  border-radius: var(--rounded-sm);
+  padding: var(--space-xs);
+}
+.b-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  padding: var(--space-xxs) var(--space-xs);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: var(--rounded-sm);
+  font-size: var(--font-caption-size);
+  transform: translate(12px, 12px);
+}
+.b-seat-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+/* 주차·안내 묶음 */
+.b-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-sm);
+  align-items: center;
+}
+.b-aud {
+  border-top: 1px solid var(--color-hairline);
+  padding-top: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+.b-aud:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.b-aud h3 {
+  margin: 0 0 var(--space-xxs);
+  font-size: var(--font-heading-md-size);
+}
+.b-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--color-canvas-warm);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  padding: var(--space-xs) var(--space-sm);
+  margin: var(--space-xxs) 0 var(--space-xs);
+  font-size: var(--font-caption-size);
+  line-height: var(--font-caption-line);
+  max-height: 240px;
+  overflow: auto;
+}
+.b-editor {
+  min-height: 360px;
+  font-family: inherit;
+}
+.b-check-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+}

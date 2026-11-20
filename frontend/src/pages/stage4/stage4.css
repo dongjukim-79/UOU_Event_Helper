@@ -1,0 +1,102 @@
+/* 4단계 홍보물 화면 공용(포스터·현수막·표시판·슬라이드). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   배치(왼쪽 설정·가운데 미리보기·오른쪽 검사 판)는 3단계 .s3-cols를 그대로 쓴다. */
+
+/* 탭(시안·대표 시안·판형 / 품목표·발주 지시서·업체 시안 확인) */
+.p4-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  margin-bottom: var(--space-sm);
+}
+.p4-tab {
+  background: transparent;
+  color: var(--color-primary);
+  border-color: var(--color-hairline);
+  padding: 0 var(--space-md);
+}
+.p4-tab[aria-selected='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 썸네일 격자(시안 고르기). 375px에서는 두 줄 */
+.p4-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-sm);
+}
+@media (max-width: 420px) {
+  .p4-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 썸네일·PNG 미리보기 — 서버가 그린 그림만(AI HTML을 띄우지 않음) */
+.p4-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-canvas-warm);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  overflow: hidden;
+  min-height: 80px;
+}
+.p4-thumb img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.p4-thumb.missing {
+  color: var(--color-ink-muted-60);
+  font-size: var(--font-caption-size);
+  padding: var(--space-sm);
+  text-align: center;
+}
+.p4-thumb.chosen {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.p4-preview {
+  margin: 0;
+}
+.p4-preview figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+/* 검사 판의 '정보' 줄 */
+.s3-findings li.info {
+  border-left-color: var(--color-hairline);
+}
+
+/* 모듈 카드의 대표 썸네일 */
+.p4-card-thumb {
+  max-width: 160px;
+  margin: var(--space-xxs) 0;
+}
+
+/* 파일 목록 */
+.p4-files {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-xs) 0 0;
+  display: grid;
+  gap: var(--space-xxs);
+}
+.p4-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.p4-files .name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

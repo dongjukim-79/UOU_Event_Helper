@@ -1,0 +1,13 @@
+{
+  "name": "uou-event-helper-exporter",
+  "private": true,
+  "version": "0.1.0",
+  "description": "행사도우미 HWPX 내보내기용 kordoc 고정 설치(docs/stage2-design.md 5-3). 전역 kordoc은 쓰지 않는다.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "kordoc": "4.24.80"
+  }
+}

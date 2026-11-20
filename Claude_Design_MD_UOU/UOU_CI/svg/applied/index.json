@@ -1,0 +1,3094 @@
+{
+ "source": "울산대학교 UI 페이지(대학소개 › 대학상징 › 울산대 UI) 시그니처 응용형 1~5 AI 원본, 2026-11-16 변환",
+ "notice": "상업적 사용 금지(학교 고지). 학교 업무용 비상업 자료에만 사용.",
+ "count": 343,
+ "items": [
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "경영 · 공공정책대학",
+   "file": "kirin-horizontal/개편후_01_경영·공공정책대학.svg",
+   "width_pt": 292,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "ICT 융합학부",
+   "file": "kirin-horizontal/개편후_02_ICT_융합학부.svg",
+   "width_pt": 242,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "바이오메디컬헬스학부",
+   "file": "kirin-horizontal/개편후_03_바이오메디컬헬스학부.svg",
+   "width_pt": 309,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "미래엔지니어링융합대학",
+   "file": "kirin-horizontal/개편후_04_미래엔지니어링융합대학.svg",
+   "width_pt": 325,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "간호학과",
+   "file": "kirin-horizontal/개편후_05_간호학과.svg",
+   "width_pt": 211,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "스포츠과학부",
+   "file": "kirin-horizontal/개편후_06_스포츠과학부.svg",
+   "width_pt": 243,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "스마트도시융합대학",
+   "file": "kirin-horizontal/개편후_07_스마트도시융합대학.svg",
+   "width_pt": 292,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "건축 · 도시환경학부",
+   "file": "kirin-horizontal/개편후_08_건축·도시환경학부.svg",
+   "width_pt": 292,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "신소재 · 반도체융합학부",
+   "file": "kirin-horizontal/개편후_09_신소재·반도체융합학부.svg",
+   "width_pt": 326,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "아산아너스칼리지",
+   "file": "kirin-horizontal/개편후_10_아산아너스칼리지.svg",
+   "width_pt": 275,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "경영경제융합학부",
+   "file": "kirin-horizontal/개편후_11_경영경제융합학부.svg",
+   "width_pt": 276,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "에너지화학공학부",
+   "file": "kirin-horizontal/개편후_12_에너지화학공학부.svg",
+   "width_pt": 276,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "의과대학",
+   "file": "kirin-horizontal/개편후_13_의과대학.svg",
+   "width_pt": 210,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "공공인재학부",
+   "file": "kirin-horizontal/개편후_14_공공인재학부.svg",
+   "width_pt": 243,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "예술학부",
+   "file": "kirin-horizontal/개편후_15_예술학부.svg",
+   "width_pt": 211,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "인문예술대학",
+   "file": "kirin-horizontal/개편후_16_인문예술대학.svg",
+   "width_pt": 243,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "글로벌인문학부",
+   "file": "kirin-horizontal/개편후_17_글로벌인문학부.svg",
+   "width_pt": 259,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "의예과(의학과)",
+   "file": "kirin-horizontal/개편후_18_의예과(의학과).svg",
+   "width_pt": 253,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "디자인융합학부",
+   "file": "kirin-horizontal/개편후_19_디자인융합학부.svg",
+   "width_pt": 259,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "자율전공학부",
+   "file": "kirin-horizontal/개편후_20_자율전공학부.svg",
+   "width_pt": 243,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "미래모빌리티공학부",
+   "file": "kirin-horizontal/개편후_21_미래모빌리티공학부.svg",
+   "width_pt": 292,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 후",
+   "name": "전기전자융합학부",
+   "file": "kirin-horizontal/개편후_22_전기전자융합학부.svg",
+   "width_pt": 276,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "인문대학",
+   "file": "kirin-horizontal/개편전_23_인문대학.svg",
+   "width_pt": 211,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "교무처",
+   "file": "kirin-horizontal/개편전_24_교무처.svg",
+   "width_pt": 193,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "체육지원국",
+   "file": "kirin-horizontal/개편전_25_체육지원국.svg",
+   "width_pt": 228,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "사회과학대학",
+   "file": "kirin-horizontal/개편전_26_사회과학대학.svg",
+   "width_pt": 244,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "학생지원처",
+   "file": "kirin-horizontal/개편전_27_학생지원처.svg",
+   "width_pt": 226,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "공학교육혁신센터",
+   "file": "kirin-horizontal/개편전_28_공학교육혁신센터.svg",
+   "width_pt": 276,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "경영대학",
+   "file": "kirin-horizontal/개편전_29_경영대학.svg",
+   "width_pt": 211,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "기획처",
+   "file": "kirin-horizontal/개편전_30_기획처.svg",
+   "width_pt": 193,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "USP Chamber Orchestra단",
+   "file": "kirin-horizontal/개편전_31_USP_Chamber_Orchestra단.svg",
+   "width_pt": 392,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "과학기술융합대학",
+   "file": "kirin-horizontal/개편전_32_과학기술융합대학.svg",
+   "width_pt": 275,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "입학처",
+   "file": "kirin-horizontal/개편전_33_입학처.svg",
+   "width_pt": 193,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "예비군연대",
+   "file": "kirin-horizontal/개편전_34_예비군연대.svg",
+   "width_pt": 226,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "생활과학대학",
+   "file": "kirin-horizontal/개편전_35_생활과학대학.svg",
+   "width_pt": 244,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "국제교류처",
+   "file": "kirin-horizontal/개편전_36_국제교류처.svg",
+   "width_pt": 226,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "학생군사교육단",
+   "file": "kirin-horizontal/개편전_37_학생군사교육단.svg",
+   "width_pt": 261,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "공과대학",
+   "file": "kirin-horizontal/개편전_38_공과대학.svg",
+   "width_pt": 211,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "총무처",
+   "file": "kirin-horizontal/개편전_39_총무처.svg",
+   "width_pt": 193,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "아산리더십연구원",
+   "file": "kirin-horizontal/개편전_40_아산리더십연구원.svg",
+   "width_pt": 276,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "디자인 · 건축융합대학",
+   "file": "kirin-horizontal/개편전_41_디자인·건축융합대학.svg",
+   "width_pt": 310,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "글로컬대학추진단",
+   "file": "kirin-horizontal/개편전_42_글로컬대학추진단.svg",
+   "width_pt": 276,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "창업지원단",
+   "file": "kirin-horizontal/개편전_43_창업지원단.svg",
+   "width_pt": 226,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "예술대학",
+   "file": "kirin-horizontal/개편전_44_예술대학.svg",
+   "width_pt": 211,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "산학연협력선도대학육성(LINC3.0)사업단",
+   "file": "kirin-horizontal/개편전_45_산학연협력선도대학육성(LINC3.0)사업단.svg",
+   "width_pt": 442,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "의과대학",
+   "file": "kirin-horizontal/개편전_46_의과대학.svg",
+   "width_pt": 211,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "아산융합의학원",
+   "file": "kirin-horizontal/개편전_47_아산융합의학원.svg",
+   "width_pt": 259,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "중앙도서관",
+   "file": "kirin-horizontal/개편전_48_중앙도서관.svg",
+   "width_pt": 227,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "교양대학",
+   "file": "kirin-horizontal/개편전_49_교양대학.svg",
+   "width_pt": 210,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "정보통신원",
+   "file": "kirin-horizontal/개편전_50_정보통신원.svg",
+   "width_pt": 225,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 미래모빌리티사업단",
+   "file": "kirin-horizontal/개편전_51_울산·경남_지역혁신플랫폼_미래모빌리티사업단.svg",
+   "width_pt": 499,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "융합대학",
+   "file": "kirin-horizontal/개편전_52_융합대학.svg",
+   "width_pt": 210,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "출판부",
+   "file": "kirin-horizontal/개편전_53_출판부.svg",
+   "width_pt": 194,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 저탄소그린에너지사업단",
+   "file": "kirin-horizontal/개편전_54_울산·경남_지역혁신플랫폼_저탄소그린에너지사업단.svg",
+   "width_pt": 531,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "인권센터",
+   "file": "kirin-horizontal/개편전_55_인권센터.svg",
+   "width_pt": 209,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "울산대미디어",
+   "file": "kirin-horizontal/개편전_56_울산대미디어.svg",
+   "width_pt": 242,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "일반대학원",
+   "file": "kirin-horizontal/개편전_57_일반대학원.svg",
+   "width_pt": 225,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "평생교육원",
+   "file": "kirin-horizontal/개편전_58_평생교육원.svg",
+   "width_pt": 226,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "산학협력단",
+   "file": "kirin-horizontal/개편전_59_산학협력단.svg",
+   "width_pt": 227,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "진로심리상담센터",
+   "file": "kirin-horizontal/개편전_60_진로심리상담센터.svg",
+   "width_pt": 275,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "정책대학원",
+   "file": "kirin-horizontal/개편전_61_정책대학원.svg",
+   "width_pt": 226,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "보육교사교육원",
+   "file": "kirin-horizontal/개편전_62_보육교사교육원.svg",
+   "width_pt": 259,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "총동문회",
+   "file": "kirin-horizontal/개편전_63_총동문회.svg",
+   "width_pt": 209,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "경영대학원",
+   "file": "kirin-horizontal/개편전_64_경영대학원.svg",
+   "width_pt": 226,
+   "height_pt": 31
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "과학영재교육원",
+   "file": "kirin-horizontal/개편전_65_과학영재교육원.svg",
+   "width_pt": 259,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "산업대학원",
+   "file": "kirin-horizontal/개편전_66_산업대학원.svg",
+   "width_pt": 226,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "학생생활관",
+   "file": "kirin-horizontal/개편전_67_학생생활관.svg",
+   "width_pt": 227,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "교육대학원",
+   "file": "kirin-horizontal/개편전_68_교육대학원.svg",
+   "width_pt": 226,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal",
+   "type_label": "기린 가로형 (울산대학교 | 부서명)",
+   "section": "개편 전",
+   "name": "아산스포츠센터",
+   "file": "kirin-horizontal/개편전_69_아산스포츠센터.svg",
+   "width_pt": 259,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "경영 · 공공정책대학",
+   "file": "kirin-horizontal-address/개편후_01_경영·공공정책대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "ICT 융합학부",
+   "file": "kirin-horizontal-address/개편후_02_ICT_융합학부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "바이오메디컬헬스학부",
+   "file": "kirin-horizontal-address/개편후_03_바이오메디컬헬스학부.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "미래엔지니어링융합대학",
+   "file": "kirin-horizontal-address/개편후_04_미래엔지니어링융합대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "간호학과",
+   "file": "kirin-horizontal-address/개편후_05_간호학과.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "스포츠과학부",
+   "file": "kirin-horizontal-address/개편후_06_스포츠과학부.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "스마트도시융합대학",
+   "file": "kirin-horizontal-address/개편후_07_스마트도시융합대학.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "건축 · 도시환경학부",
+   "file": "kirin-horizontal-address/개편후_08_건축·도시환경학부.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "신소재 · 반도체융합학부",
+   "file": "kirin-horizontal-address/개편후_09_신소재·반도체융합학부.svg",
+   "width_pt": 372,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "아산아너스칼리지",
+   "file": "kirin-horizontal-address/개편후_10_아산아너스칼리지.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "경영경제융합학부",
+   "file": "kirin-horizontal-address/개편후_11_경영경제융합학부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "에너지화학공학부",
+   "file": "kirin-horizontal-address/개편후_12_에너지화학공학부.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "의과대학",
+   "file": "kirin-horizontal-address/개편후_13_의과대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "공공인재학부",
+   "file": "kirin-horizontal-address/개편후_14_공공인재학부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "예술학부",
+   "file": "kirin-horizontal-address/개편후_15_예술학부.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "인문예술대학",
+   "file": "kirin-horizontal-address/개편후_16_인문예술대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "글로벌인문학부",
+   "file": "kirin-horizontal-address/개편후_17_글로벌인문학부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "의예과(의학과)",
+   "file": "kirin-horizontal-address/개편후_18_의예과(의학과).svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "디자인융합학부",
+   "file": "kirin-horizontal-address/개편후_19_디자인융합학부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "자율전공학부",
+   "file": "kirin-horizontal-address/개편후_20_자율전공학부.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "미래모빌리티공학부",
+   "file": "kirin-horizontal-address/개편후_21_미래모빌리티공학부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "전기전자융합학부",
+   "file": "kirin-horizontal-address/개편후_22_전기전자융합학부.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "인문대학",
+   "file": "kirin-horizontal-address/개편전_23_인문대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "교무처",
+   "file": "kirin-horizontal-address/개편전_24_교무처.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "체육지원국",
+   "file": "kirin-horizontal-address/개편전_25_체육지원국.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "사회과학대학",
+   "file": "kirin-horizontal-address/개편전_26_사회과학대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "학생지원처",
+   "file": "kirin-horizontal-address/개편전_27_학생지원처.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "공학교육혁신센터",
+   "file": "kirin-horizontal-address/개편전_28_공학교육혁신센터.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "경영대학",
+   "file": "kirin-horizontal-address/개편전_29_경영대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "기획처",
+   "file": "kirin-horizontal-address/개편전_30_기획처.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "USP Chamber Orchestra단",
+   "file": "kirin-horizontal-address/개편전_31_USP_Chamber_Orchestra단.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "과학기술융합대학",
+   "file": "kirin-horizontal-address/개편전_32_과학기술융합대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "입학처",
+   "file": "kirin-horizontal-address/개편전_33_입학처.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "예비군연대",
+   "file": "kirin-horizontal-address/개편전_34_예비군연대.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "생활과학대학",
+   "file": "kirin-horizontal-address/개편전_35_생활과학대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "국제교류처",
+   "file": "kirin-horizontal-address/개편전_36_국제교류처.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "학생군사교육단",
+   "file": "kirin-horizontal-address/개편전_37_학생군사교육단.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "공과대학",
+   "file": "kirin-horizontal-address/개편전_38_공과대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "총무처",
+   "file": "kirin-horizontal-address/개편전_39_총무처.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "창업지원단",
+   "file": "kirin-horizontal-address/개편전_40_창업지원단.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "디자인 · 건축융합대학",
+   "file": "kirin-horizontal-address/개편전_41_디자인·건축융합대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "글로컬대학추진단",
+   "file": "kirin-horizontal-address/개편전_42_글로컬대학추진단.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "아산리더십연구원",
+   "file": "kirin-horizontal-address/개편전_43_아산리더십연구원.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "예술대학",
+   "file": "kirin-horizontal-address/개편전_44_예술대학.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "산학연협력선도대학육성(LINC3.0)사업단",
+   "file": "kirin-horizontal-address/개편전_45_산학연협력선도대학육성(LINC3.0)사업단.svg",
+   "width_pt": 384,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "의과대학",
+   "file": "kirin-horizontal-address/개편전_46_의과대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "중앙도서관",
+   "file": "kirin-horizontal-address/개편전_47_중앙도서관.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "아산융합의학원",
+   "file": "kirin-horizontal-address/개편전_48_아산융합의학원.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "교양대학",
+   "file": "kirin-horizontal-address/개편전_49_교양대학.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "정보통신원",
+   "file": "kirin-horizontal-address/개편전_50_정보통신원.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 미래모빌리티사업단",
+   "file": "kirin-horizontal-address/개편전_51_울산·경남_지역혁신플랫폼_미래모빌리티사업단.svg",
+   "width_pt": 431,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "융합대학",
+   "file": "kirin-horizontal-address/개편전_52_융합대학.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "출판부",
+   "file": "kirin-horizontal-address/개편전_53_출판부.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 저탄소그린에너지사업단",
+   "file": "kirin-horizontal-address/개편전_54_울산·경남_지역혁신플랫폼_저탄소그린에너지사업단.svg",
+   "width_pt": 457,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "울산대미디어",
+   "file": "kirin-horizontal-address/개편전_55_울산대미디어.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "인권센터",
+   "file": "kirin-horizontal-address/개편전_56_인권센터.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "일반대학원",
+   "file": "kirin-horizontal-address/개편전_57_일반대학원.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "평생교육원",
+   "file": "kirin-horizontal-address/개편전_58_평생교육원.svg",
+   "width_pt": 371,
+   "height_pt": 33
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "산학협력단",
+   "file": "kirin-horizontal-address/개편전_59_산학협력단.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "정책대학원",
+   "file": "kirin-horizontal-address/개편전_60_정책대학원.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "보육교사교육원",
+   "file": "kirin-horizontal-address/개편전_61_보육교사교육원.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "진로심리상담센터",
+   "file": "kirin-horizontal-address/개편전_62_진로심리상담센터.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "경영대학원",
+   "file": "kirin-horizontal-address/개편전_63_경영대학원.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "과학영재교육원",
+   "file": "kirin-horizontal-address/개편전_64_과학영재교육원.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "총동문회",
+   "file": "kirin-horizontal-address/개편전_65_총동문회.svg",
+   "width_pt": 372,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "산업대학원",
+   "file": "kirin-horizontal-address/개편전_66_산업대학원.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "학생생활관",
+   "file": "kirin-horizontal-address/개편전_67_학생생활관.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "교육대학원",
+   "file": "kirin-horizontal-address/개편전_68_교육대학원.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-horizontal-address",
+   "type_label": "기린 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "아산스포츠센터",
+   "file": "kirin-horizontal-address/개편전_69_아산스포츠센터.svg",
+   "width_pt": 371,
+   "height_pt": 32
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "경영 · 공공정책대학",
+   "file": "kirin-vertical/개편후_01_경영·공공정책대학.svg",
+   "width_pt": 103,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "미래엔지니어링융합대학",
+   "file": "kirin-vertical/개편후_02_미래엔지니어링융합대학.svg",
+   "width_pt": 124,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "스마트도시융합대학",
+   "file": "kirin-vertical/개편후_03_스마트도시융합대학.svg",
+   "width_pt": 104,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "아산아너스칼리지",
+   "file": "kirin-vertical/개편후_04_아산아너스칼리지.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "의과대학",
+   "file": "kirin-vertical/개편후_05_의과대학.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "인문예술대학",
+   "file": "kirin-vertical/개편후_06_인문예술대학.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "ICT 융합학부",
+   "file": "kirin-vertical/개편후_07_ICT_융합학부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "간호학과",
+   "file": "kirin-vertical/개편후_08_간호학과.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "건축 · 도시환경학부",
+   "file": "kirin-vertical/개편후_09_건축·도시환경학부.svg",
+   "width_pt": 103,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "경영경제융합학부",
+   "file": "kirin-vertical/개편후_10_경영경제융합학부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "공공인재학부",
+   "file": "kirin-vertical/개편후_11_공공인재학부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "글로벌인문학부",
+   "file": "kirin-vertical/개편후_12_글로벌인문학부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "디자인융합학부",
+   "file": "kirin-vertical/개편후_13_디자인융합학부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "미래모빌리티공학부",
+   "file": "kirin-vertical/개편후_14_미래모빌리티공학부.svg",
+   "width_pt": 103,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "바이오메디컬헬스학부",
+   "file": "kirin-vertical/개편후_15_바이오메디컬헬스학부.svg",
+   "width_pt": 114,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "스포츠과학부",
+   "file": "kirin-vertical/개편후_16_스포츠과학부.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "신소재 · 반도체융합학부",
+   "file": "kirin-vertical/개편후_17_신소재·반도체융합학부.svg",
+   "width_pt": 125,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "에너지화학공학부",
+   "file": "kirin-vertical/개편후_18_에너지화학공학부.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "예술학부",
+   "file": "kirin-vertical/개편후_19_예술학부.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "의예과(의학과)",
+   "file": "kirin-vertical/개편후_20_의예과(의학과).svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "자율전공학부",
+   "file": "kirin-vertical/개편후_21_자율전공학부.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "전기전자융합학부",
+   "file": "kirin-vertical/개편후_22_전기전자융합학부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "인문대학",
+   "file": "kirin-vertical/개편전_23_인문대학.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "사회과학대학",
+   "file": "kirin-vertical/개편전_24_사회과학대학.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "경영대학",
+   "file": "kirin-vertical/개편전_25_경영대학.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "과학기술융합대학",
+   "file": "kirin-vertical/개편전_26_과학기술융합대학.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "생활과학대학",
+   "file": "kirin-vertical/개편전_27_생활과학대학.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "공과대학",
+   "file": "kirin-vertical/개편전_28_공과대학.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "디자인 · 건축융합대학",
+   "file": "kirin-vertical/개편전_29_디자인·건축융합대학.svg",
+   "width_pt": 123,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "예술대학",
+   "file": "kirin-vertical/개편전_30_예술대학.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "의과대학",
+   "file": "kirin-vertical/개편전_31_의과대학.svg",
+   "width_pt": 96,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "교양대학",
+   "file": "kirin-vertical/개편전_32_교양대학.svg",
+   "width_pt": 97,
+   "height_pt": 90
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "융합대학",
+   "file": "kirin-vertical/개편전_33_융합대학.svg",
+   "width_pt": 97,
+   "height_pt": 90
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "일반대학원",
+   "file": "kirin-vertical/개편전_34_일반대학원.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "정책대학원",
+   "file": "kirin-vertical/개편전_35_정책대학원.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "경영대학원",
+   "file": "kirin-vertical/개편전_36_경영대학원.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "산업대학원",
+   "file": "kirin-vertical/개편전_37_산업대학원.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "교육대학원",
+   "file": "kirin-vertical/개편전_38_교육대학원.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "교무처",
+   "file": "kirin-vertical/개편전_39_교무처.svg",
+   "width_pt": 96,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "학생지원처",
+   "file": "kirin-vertical/개편전_40_학생지원처.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "기획처",
+   "file": "kirin-vertical/개편전_41_기획처.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "입학처",
+   "file": "kirin-vertical/개편전_42_입학처.svg",
+   "width_pt": 96,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "국제교류처",
+   "file": "kirin-vertical/개편전_43_국제교류처.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "총무처",
+   "file": "kirin-vertical/개편전_44_총무처.svg",
+   "width_pt": 96,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "글로컬대학추진단",
+   "file": "kirin-vertical/개편전_45_글로컬대학추진단.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "중앙도서관",
+   "file": "kirin-vertical/개편전_46_중앙도서관.svg",
+   "width_pt": 96,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "정보통신원",
+   "file": "kirin-vertical/개편전_47_정보통신원.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "출판부",
+   "file": "kirin-vertical/개편전_48_출판부.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "울산대미디어",
+   "file": "kirin-vertical/개편전_49_울산대미디어.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "평생교육원",
+   "file": "kirin-vertical/개편전_50_평생교육원.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "보육교사교육원",
+   "file": "kirin-vertical/개편전_51_보육교사교육원.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "과학영재교육원",
+   "file": "kirin-vertical/개편전_52_과학영재교육원.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "학생생활관",
+   "file": "kirin-vertical/개편전_53_학생생활관.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "아산스포츠센터",
+   "file": "kirin-vertical/개편전_54_아산스포츠센터.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "체육지원국",
+   "file": "kirin-vertical/개편전_55_체육지원국.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "USP Chamber Orchestra단",
+   "file": "kirin-vertical/개편전_56_USP_Chamber_Orchestra단.svg",
+   "width_pt": 171,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "예비군연대",
+   "file": "kirin-vertical/개편전_57_예비군연대.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "학생군사교육단",
+   "file": "kirin-vertical/개편전_58_학생군사교육단.svg",
+   "width_pt": 96,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "창업지원단",
+   "file": "kirin-vertical/개편전_59_창업지원단.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "아산리더십연구원",
+   "file": "kirin-vertical/개편전_60_아산리더십연구원.svg",
+   "width_pt": 98,
+   "height_pt": 93
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "아산융합의학원",
+   "file": "kirin-vertical/개편전_61_아산융합의학원.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 미래모빌리티사업단",
+   "file": "kirin-vertical/개편전_62_울산·경남_지역혁신플랫폼_미래모빌리티사업단.svg",
+   "width_pt": 135,
+   "height_pt": 105
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 저탄소그린에너지사업단",
+   "file": "kirin-vertical/개편전_63_울산·경남_지역혁신플랫폼_저탄소그린에너지사업단.svg",
+   "width_pt": 135,
+   "height_pt": 105
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "인권센터",
+   "file": "kirin-vertical/개편전_64_인권센터.svg",
+   "width_pt": 97,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "산학연협력선도대학육성(LINC3.0)사업단",
+   "file": "kirin-vertical/개편전_65_산학연협력선도대학육성(LINC3.0)사업단.svg",
+   "width_pt": 222,
+   "height_pt": 93
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "산학협력단",
+   "file": "kirin-vertical/개편전_66_산학협력단.svg",
+   "width_pt": 96,
+   "height_pt": 91
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "진로심리상담센터",
+   "file": "kirin-vertical/개편전_67_진로심리상담센터.svg",
+   "width_pt": 97,
+   "height_pt": 92
+  },
+  {
+   "type": "kirin-vertical",
+   "type_label": "기린 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "총동문회",
+   "file": "kirin-vertical/개편전_68_총동문회.svg",
+   "width_pt": 98,
+   "height_pt": 92
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "경영 · 공공정책대학",
+   "file": "uou-horizontal-address/개편후_01_경영·공공정책대학.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "ICT 융합학부",
+   "file": "uou-horizontal-address/개편후_02_ICT_융합학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "바이오메디컬헬스학부",
+   "file": "uou-horizontal-address/개편후_03_바이오메디컬헬스학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "미래엔지니어링융합대학",
+   "file": "uou-horizontal-address/개편후_04_미래엔지니어링융합대학.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "간호학과",
+   "file": "uou-horizontal-address/개편후_05_간호학과.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "스포츠과학부",
+   "file": "uou-horizontal-address/개편후_06_스포츠과학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "스마트도시융합대학",
+   "file": "uou-horizontal-address/개편후_07_스마트도시융합대학.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "건축 · 도시환경학부",
+   "file": "uou-horizontal-address/개편후_08_건축·도시환경학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "신소재 · 반도체융합학부",
+   "file": "uou-horizontal-address/개편후_09_신소재·반도체융합학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "아산아너스칼리지",
+   "file": "uou-horizontal-address/개편후_10_아산아너스칼리지.svg",
+   "width_pt": 382,
+   "height_pt": 30
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "경영경제융합학부",
+   "file": "uou-horizontal-address/개편후_11_경영경제융합학부.svg",
+   "width_pt": 382,
+   "height_pt": 30
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "에너지화학공학부",
+   "file": "uou-horizontal-address/개편후_12_에너지화학공학부.svg",
+   "width_pt": 382,
+   "height_pt": 30
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "의과대학",
+   "file": "uou-horizontal-address/개편후_13_의과대학.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "공공인재학부",
+   "file": "uou-horizontal-address/개편후_14_공공인재학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "예술학부",
+   "file": "uou-horizontal-address/개편후_15_예술학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "인문예술대학",
+   "file": "uou-horizontal-address/개편후_16_인문예술대학.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "글로벌인문학부",
+   "file": "uou-horizontal-address/개편후_17_글로벌인문학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "의예과(의학과)",
+   "file": "uou-horizontal-address/개편후_18_의예과(의학과).svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "디자인융합학부",
+   "file": "uou-horizontal-address/개편후_19_디자인융합학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "자율전공학부",
+   "file": "uou-horizontal-address/개편후_20_자율전공학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "미래모빌리티공학부",
+   "file": "uou-horizontal-address/개편후_21_미래모빌리티공학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 후",
+   "name": "전기전자융합학부",
+   "file": "uou-horizontal-address/개편후_22_전기전자융합학부.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "인문대학",
+   "file": "uou-horizontal-address/개편전_23_인문대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "교무처",
+   "file": "uou-horizontal-address/개편전_24_교무처.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "체육지원국",
+   "file": "uou-horizontal-address/개편전_25_체육지원국.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "사회과학대학",
+   "file": "uou-horizontal-address/개편전_26_사회과학대학.svg",
+   "width_pt": 375,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "학생지원처",
+   "file": "uou-horizontal-address/개편전_27_학생지원처.svg",
+   "width_pt": 374,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "공학교육혁신센터",
+   "file": "uou-horizontal-address/개편전_28_공학교육혁신센터.svg",
+   "width_pt": 375,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "경영대학",
+   "file": "uou-horizontal-address/개편전_29_경영대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "기획처",
+   "file": "uou-horizontal-address/개편전_30_기획처.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "USP Chamber Orchestra단",
+   "file": "uou-horizontal-address/개편전_31_USP_Chamber_Orchestra단.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "과학기술융합대학",
+   "file": "uou-horizontal-address/개편전_32_과학기술융합대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "입학처",
+   "file": "uou-horizontal-address/개편전_33_입학처.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "예비군연대",
+   "file": "uou-horizontal-address/개편전_34_예비군연대.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "생활과학대학",
+   "file": "uou-horizontal-address/개편전_35_생활과학대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "국제교류처",
+   "file": "uou-horizontal-address/개편전_36_국제교류처.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "학생군사교육단",
+   "file": "uou-horizontal-address/개편전_37_학생군사교육단.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "공과대학",
+   "file": "uou-horizontal-address/개편전_38_공과대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "총무처",
+   "file": "uou-horizontal-address/개편전_39_총무처.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "창업지원단",
+   "file": "uou-horizontal-address/개편전_40_창업지원단.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "디자인 · 건축융합대학",
+   "file": "uou-horizontal-address/개편전_41_디자인·건축융합대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "글로컬대학추진단",
+   "file": "uou-horizontal-address/개편전_42_글로컬대학추진단.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "아산리더십연구원",
+   "file": "uou-horizontal-address/개편전_43_아산리더십연구원.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "예술대학",
+   "file": "uou-horizontal-address/개편전_44_예술대학.svg",
+   "width_pt": 375,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "산학연협력선도대학육성(LINC3.0)사업단",
+   "file": "uou-horizontal-address/개편전_45_산학연협력선도대학육성(LINC3.0)사업단.svg",
+   "width_pt": 387,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "의과대학",
+   "file": "uou-horizontal-address/개편전_46_의과대학.svg",
+   "width_pt": 375,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "중앙도서관",
+   "file": "uou-horizontal-address/개편전_47_중앙도서관.svg",
+   "width_pt": 374,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "아산융합의학원",
+   "file": "uou-horizontal-address/개편전_48_아산융합의학원.svg",
+   "width_pt": 375,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "교양대학",
+   "file": "uou-horizontal-address/개편전_49_교양대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "정보통신원",
+   "file": "uou-horizontal-address/개편전_50_정보통신원.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 미래모빌리티사업단",
+   "file": "uou-horizontal-address/개편전_51_울산·경남_지역혁신플랫폼_미래모빌리티사업단.svg",
+   "width_pt": 434,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "융합대학",
+   "file": "uou-horizontal-address/개편전_52_융합대학.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "출판부",
+   "file": "uou-horizontal-address/개편전_53_출판부.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 저탄소그린에너지사업단",
+   "file": "uou-horizontal-address/개편전_54_울산·경남_지역혁신플랫폼_저탄소그린에너지사업단.svg",
+   "width_pt": 460,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "울산대미디어",
+   "file": "uou-horizontal-address/개편전_55_울산대미디어.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "인권센터",
+   "file": "uou-horizontal-address/개편전_56_인권센터.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "일반대학원",
+   "file": "uou-horizontal-address/개편전_57_일반대학원.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "평생교육원",
+   "file": "uou-horizontal-address/개편전_58_평생교육원.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "산학협력단",
+   "file": "uou-horizontal-address/개편전_59_산학협력단.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "정책대학원",
+   "file": "uou-horizontal-address/개편전_60_정책대학원.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "보육교사교육원",
+   "file": "uou-horizontal-address/개편전_61_보육교사교육원.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "진로심리상담센터",
+   "file": "uou-horizontal-address/개편전_62_진로심리상담센터.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "경영대학원",
+   "file": "uou-horizontal-address/개편전_63_경영대학원.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "과학영재교육원",
+   "file": "uou-horizontal-address/개편전_64_과학영재교육원.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "총동문회",
+   "file": "uou-horizontal-address/개편전_65_총동문회.svg",
+   "width_pt": 382,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "산업대학원",
+   "file": "uou-horizontal-address/개편전_66_산업대학원.svg",
+   "width_pt": 375,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "학생생활관",
+   "file": "uou-horizontal-address/개편전_67_학생생활관.svg",
+   "width_pt": 374,
+   "height_pt": 28
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "교육대학원",
+   "file": "uou-horizontal-address/개편전_68_교육대학원.svg",
+   "width_pt": 375,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-horizontal-address",
+   "type_label": "UOU 가로형 + 영문·주소 줄 (서식 머리용)",
+   "section": "개편 전",
+   "name": "아산스포츠센터",
+   "file": "uou-horizontal-address/개편전_69_아산스포츠센터.svg",
+   "width_pt": 374,
+   "height_pt": 29
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "경영 · 공공정책대학",
+   "file": "uou-vertical/개편후_01_경영·공공정책대학.svg",
+   "width_pt": 103,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "미래엔지니어링융합대학",
+   "file": "uou-vertical/개편후_02_미래엔지니어링융합대학.svg",
+   "width_pt": 124,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "스마트도시융합대학",
+   "file": "uou-vertical/개편후_03_스마트도시융합대학.svg",
+   "width_pt": 103,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "아산아너스칼리지",
+   "file": "uou-vertical/개편후_04_아산아너스칼리지.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "의과대학",
+   "file": "uou-vertical/개편후_05_의과대학.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "인문예술대학",
+   "file": "uou-vertical/개편후_06_인문예술대학.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "ICT 융합학부",
+   "file": "uou-vertical/개편후_07_ICT_융합학부.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "간호학과",
+   "file": "uou-vertical/개편후_08_간호학과.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "건축 · 도시환경학부",
+   "file": "uou-vertical/개편후_09_건축·도시환경학부.svg",
+   "width_pt": 103,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "경영경제융합학부",
+   "file": "uou-vertical/개편후_10_경영경제융합학부.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "공공인재학부",
+   "file": "uou-vertical/개편후_11_공공인재학부.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "글로벌인문학부",
+   "file": "uou-vertical/개편후_12_글로벌인문학부.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "디자인융합학부",
+   "file": "uou-vertical/개편후_13_디자인융합학부.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "미래모빌리티공학부",
+   "file": "uou-vertical/개편후_14_미래모빌리티공학부.svg",
+   "width_pt": 102,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "바이오메디컬헬스학부",
+   "file": "uou-vertical/개편후_15_바이오메디컬헬스학부.svg",
+   "width_pt": 113,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "스포츠과학부",
+   "file": "uou-vertical/개편후_16_스포츠과학부.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "신소재 · 반도체융합학부",
+   "file": "uou-vertical/개편후_17_신소재·반도체융합학부.svg",
+   "width_pt": 125,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "에너지화학공학부",
+   "file": "uou-vertical/개편후_18_에너지화학공학부.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "예술학부",
+   "file": "uou-vertical/개편후_19_예술학부.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "의예과(의학과)",
+   "file": "uou-vertical/개편후_20_의예과(의학과).svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "자율전공학부",
+   "file": "uou-vertical/개편후_21_자율전공학부.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 후",
+   "name": "전기전자융합학부",
+   "file": "uou-vertical/개편후_22_전기전자융합학부.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "인문대학",
+   "file": "uou-vertical/개편전_23_인문대학.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "사회과학대학",
+   "file": "uou-vertical/개편전_24_사회과학대학.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "경영대학",
+   "file": "uou-vertical/개편전_25_경영대학.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "과학기술융합대학",
+   "file": "uou-vertical/개편전_26_과학기술융합대학.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "생활과학대학",
+   "file": "uou-vertical/개편전_27_생활과학대학.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "공과대학",
+   "file": "uou-vertical/개편전_28_공과대학.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "디자인 · 건축융합대학",
+   "file": "uou-vertical/개편전_29_디자인·건축융합대학.svg",
+   "width_pt": 123,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "예술대학",
+   "file": "uou-vertical/개편전_30_예술대학.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "의과대학",
+   "file": "uou-vertical/개편전_31_의과대학.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "교양대학",
+   "file": "uou-vertical/개편전_32_교양대학.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "융합대학",
+   "file": "uou-vertical/개편전_33_융합대학.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "일반대학원",
+   "file": "uou-vertical/개편전_34_일반대학원.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "정책대학원",
+   "file": "uou-vertical/개편전_35_정책대학원.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "경영대학원",
+   "file": "uou-vertical/개편전_36_경영대학원.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "산업대학원",
+   "file": "uou-vertical/개편전_37_산업대학원.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "교육대학원",
+   "file": "uou-vertical/개편전_38_교육대학원.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "교무처",
+   "file": "uou-vertical/개편전_39_교무처.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "학생지원처",
+   "file": "uou-vertical/개편전_40_학생지원처.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "기획처",
+   "file": "uou-vertical/개편전_41_기획처.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "입학처",
+   "file": "uou-vertical/개편전_42_입학처.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "국제교류처",
+   "file": "uou-vertical/개편전_43_국제교류처.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "총무처",
+   "file": "uou-vertical/개편전_44_총무처.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "글로컬대학추진단",
+   "file": "uou-vertical/개편전_45_글로컬대학추진단.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "중앙도서관",
+   "file": "uou-vertical/개편전_46_중앙도서관.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "정보통신원",
+   "file": "uou-vertical/개편전_47_정보통신원.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "출판부",
+   "file": "uou-vertical/개편전_48_출판부.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "울산대미디어",
+   "file": "uou-vertical/개편전_49_울산대미디어.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "평생교육원",
+   "file": "uou-vertical/개편전_50_평생교육원.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "보육교사교육원",
+   "file": "uou-vertical/개편전_51_보육교사교육원.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "과학영재교육원",
+   "file": "uou-vertical/개편전_52_과학영재교육원.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "학생생활관",
+   "file": "uou-vertical/개편전_53_학생생활관.svg",
+   "width_pt": 97,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "아산스포츠센터",
+   "file": "uou-vertical/개편전_54_아산스포츠센터.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "체육지원국",
+   "file": "uou-vertical/개편전_55_체육지원국.svg",
+   "width_pt": 96,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "USP Chamber Orchestra단",
+   "file": "uou-vertical/개편전_56_USP_Chamber_Orchestra단.svg",
+   "width_pt": 170,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "예비군연대",
+   "file": "uou-vertical/개편전_57_예비군연대.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "학생군사교육단",
+   "file": "uou-vertical/개편전_58_학생군사교육단.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "창업지원단",
+   "file": "uou-vertical/개편전_59_창업지원단.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "아산리더십연구원",
+   "file": "uou-vertical/개편전_60_아산리더십연구원.svg",
+   "width_pt": 99,
+   "height_pt": 86
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "아산융합의학원",
+   "file": "uou-vertical/개편전_61_아산융합의학원.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 미래모빌리티사업단",
+   "file": "uou-vertical/개편전_62_울산·경남_지역혁신플랫폼_미래모빌리티사업단.svg",
+   "width_pt": 135,
+   "height_pt": 99
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "울산 · 경남 지역혁신플랫폼 저탄소그린에너지사업단",
+   "file": "uou-vertical/개편전_63_울산·경남_지역혁신플랫폼_저탄소그린에너지사업단.svg",
+   "width_pt": 135,
+   "height_pt": 99
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "인권센터",
+   "file": "uou-vertical/개편전_64_인권센터.svg",
+   "width_pt": 96,
+   "height_pt": 84
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "산학연협력선도대학육성(LINC3.0)사업단",
+   "file": "uou-vertical/개편전_65_산학연협력선도대학육성(LINC3.0)사업단.svg",
+   "width_pt": 222,
+   "height_pt": 87
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "산학협력단",
+   "file": "uou-vertical/개편전_66_산학협력단.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "진로심리상담센터",
+   "file": "uou-vertical/개편전_67_진로심리상담센터.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  },
+  {
+   "type": "uou-vertical",
+   "type_label": "UOU 세로형 (교명 아래 부서명)",
+   "section": "개편 전",
+   "name": "총동문회",
+   "file": "uou-vertical/개편전_68_총동문회.svg",
+   "width_pt": 97,
+   "height_pt": 85
+  }
+ ]
+}

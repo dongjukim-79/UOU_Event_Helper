@@ -1,0 +1,29 @@
+#!/bin/sh
+# 커밋 전 개인정보 형태 검사(decisions.md 4장). 실제 검사는 scripts/pii_precommit.py가 한다.
+# 설치: scripts/install.sh·install.ps1이 'git config core.hooksPath .githooks'를 건다.
+# 윈도우에서는 Git for Windows의 sh가 이 파일을 돌린다.
+# 지어낸 값이 확실한데 걸리면 확인 뒤 한 번만 'git commit --no-verify'로 건너뛸 수 있다.
+ROOT="$(git rev-parse --show-toplevel)" || exit 2
+SCRIPT="$ROOT/scripts/pii_precommit.py"
+CHECK="import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)"
+
+# 1) 앱 가상환경(경로에 공백이 있어도 되게 따옴표로 부른다)
+for venv in "$ROOT/backend/.venv/bin/python" "$ROOT/backend/.venv/Scripts/python.exe"; do
+  if [ -x "$venv" ] && "$venv" -c "$CHECK" >/dev/null 2>&1; then
+    exec "$venv" "$SCRIPT"
+  fi
+done
+# 2) 시스템 파이썬
+for cand in python3 python; do
+  if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "$CHECK" >/dev/null 2>&1; then
+    exec "$cand" "$SCRIPT"
+  fi
+done
+if command -v py >/dev/null 2>&1 && py -3 -c "$CHECK" >/dev/null 2>&1; then
+  exec py -3 "$SCRIPT"
+fi
+
+echo "[개인정보 형태 검사] 파이썬 3.8 이상을 찾지 못해 커밋을 멈춥니다." >&2
+echo "  파이썬을 설치하거나 설치 스크립트(scripts/install.sh·install.ps1)로 가상환경을 만든 뒤 다시 커밋하세요." >&2
+echo "  (확인 뒤 한 번만 건너뛰려면 'git commit --no-verify')" >&2
+exit 1

@@ -1,0 +1,10 @@
+/* tall — 세로, r ≥ 1.6 (9:16, X배너, 가로등 배너, 세로 현수막). 한 줄 세로 흐름, 가운데 맞춤.
+   시그니처는 세로형을 맨 위에(2-3 'X배너 상단'). */
+main.ft-tall{--logo-h:calc(var(--u) * 22);
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto auto auto auto;
+  grid-template-areas:"logo" "head" "program" "info" "qr" "host";
+  justify-items:center;text-align:center;row-gap:var(--sp-5,calc(var(--u)*5))}
+.ft-tall .ft-logo{align-self:start;justify-self:center}
+.ft-tall .ft-head,.ft-tall .ft-info{align-items:center}
+.ft-tall .ft-program table{margin:0 auto}

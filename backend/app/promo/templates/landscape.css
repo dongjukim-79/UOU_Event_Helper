@@ -1,0 +1,7 @@
+/* landscape — 가로, 1.0 < r < 3.0 (A4·A3 가로, 16:9, 입간판, 1200×700). 왼쪽: 머리·식순·사실, 오른쪽: QR */
+main.ft-landscape{--logo-h:calc(var(--u) * 8);
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:minmax(0,1fr) auto auto auto;
+  grid-template-areas:"head qr" "program qr" "info qr" "logo host";
+  column-gap:var(--sp-6,calc(var(--u)*6));row-gap:var(--sp-3,calc(var(--u)*3))}
+.ft-landscape .ft-host{text-align:right}

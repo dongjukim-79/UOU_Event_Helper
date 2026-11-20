@@ -1,0 +1,73 @@
+/* 7단계 화면 공용(기능 요청 탭·요청함·회고·지난 회고 카드·설정 칸). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   3열 배치(.s3-cols)·자리(.s3-placeholder)·작업 줄(.s3-job)은 3단계 것을 그대로 쓴다. 결과보고 화면은 stage7report.css. */
+
+.s7-page > * + * {
+  margin-top: var(--space-sm);
+}
+
+/* 글자로만 그린 원문·AI 글(S18) — 줄바꿈만 살린다 */
+.s7-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.s7-excerpt {
+  background: var(--color-surface-pearl);
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+  padding: 0 var(--space-xs);
+}
+
+/* 한 번만 보이는 비밀 띠 */
+.s7-secret {
+  border: 1px solid var(--color-status-caution-line);
+  border-left: 4px solid var(--color-status-caution);
+  background: var(--color-status-caution-bg);
+  border-radius: 6px;
+  padding: var(--space-sm);
+  margin: var(--space-sm) 0;
+}
+.s7-secret input {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin: var(--space-xs) 0;
+}
+
+/* 검사에 걸린 곳 */
+.s7-hits {
+  margin: var(--space-xs) 0;
+  padding-left: 1.2rem;
+}
+.s7-hits li + li {
+  margin-top: 2px;
+}
+
+/* 설정 칸·카드의 상태 줄 */
+.s7-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+}
+.s7-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--space-xs) 0;
+  max-width: 40rem;
+}
+.s7-field input[type='text'],
+.s7-field input[type='url'],
+.s7-field input[type='password'] {
+  width: 100%;
+}
+
+/* 보낸 요청 목록 */
+.s7-sent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.s7-sent li {
+  border-top: 1px solid var(--color-divider-soft);
+  padding: var(--space-xs) 0;
+}

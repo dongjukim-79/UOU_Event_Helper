@@ -1,0 +1,374 @@
+{
+ "_note": "지어낸 값만(가상 상호·체크섬만 맞춘 사업자번호). 재실측(receipt-schema-probe)의 6종 × 원본·심한 사진에서 모델이 낸 꼴을 흉내 낸 고정 응답 — '__hard'는 지어낸 값이 들어 있고 기록 단위 처리로 모두 비워져야 한다.",
+ "org_biz_no": "613-83-09154",
+ "event_start": "2026-12-04",
+ "event_end": "2026-12-04",
+ "samples": {
+  "card_slip": {
+   "doc_type": "card_slip",
+   "merchant": "가상한식당",
+   "supplier_biz_no": "314-81-05276",
+   "buyer_biz_no": null,
+   "issued_date": "2026-12-04",
+   "issued_time": "12:40:05",
+   "approval_no": "81234567",
+   "supply": 100000,
+   "vat": 10000,
+   "service_fee": null,
+   "total": 110000,
+   "card_last4": "4021",
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [],
+   "receiver_signed": null
+  },
+  "card_slip__hard": {
+   "doc_type": "card_slip",
+   "merchant": "가상한식단",
+   "supplier_biz_no": "314-81-05277",
+   "buyer_biz_no": null,
+   "issued_date": "2026-07-04",
+   "issued_time": "12:40:05",
+   "approval_no": "81234567",
+   "supply": 100000,
+   "vat": 10000,
+   "service_fee": null,
+   "total": 110000,
+   "card_last4": "4001",
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [],
+   "receiver_signed": null
+  },
+  "simple_receipt": {
+   "doc_type": "simple_receipt",
+   "merchant": "가상문구",
+   "supplier_biz_no": "215-87-03968",
+   "buyer_biz_no": null,
+   "issued_date": "2026-12-02",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": null,
+   "vat": null,
+   "service_fee": null,
+   "total": 42000,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "명찰케이스",
+     "spec": "",
+     "qty": 40,
+     "unit_price": 800,
+     "amount": 32000
+    },
+    {
+     "item": "현수막 거치끈",
+     "spec": "",
+     "qty": 5,
+     "unit_price": 2000,
+     "amount": 10000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "simple_receipt__hard": {
+   "doc_type": "simple_receipt",
+   "merchant": "가상문구",
+   "supplier_biz_no": "215-87-03968",
+   "buyer_biz_no": null,
+   "issued_date": "2026-12-02",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": null,
+   "vat": null,
+   "service_fee": null,
+   "total": 45000,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "명찰걸이",
+     "spec": "",
+     "qty": 40,
+     "unit_price": 800,
+     "amount": 32000
+    },
+    {
+     "item": "현수막 거치끈",
+     "spec": "",
+     "qty": 5,
+     "unit_price": 2000,
+     "amount": 10000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "tax_invoice": {
+   "doc_type": "tax_invoice_e",
+   "merchant": "가상음향",
+   "supplier_biz_no": "508-61-02949",
+   "buyer_biz_no": "613-83-09154",
+   "issued_date": "2026-12-01",
+   "issued_time": null,
+   "approval_no": "20261201-41000000-00000001",
+   "supply": 1200000,
+   "vat": 120000,
+   "service_fee": null,
+   "total": 1320000,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": "claim",
+   "lines": [
+    {
+     "item": "음향장비 임차(1일)",
+     "spec": "",
+     "qty": 1,
+     "unit_price": 1200000,
+     "amount": 1200000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "tax_invoice__hard": {
+   "doc_type": "tax_invoice_e",
+   "merchant": null,
+   "supplier_biz_no": null,
+   "buyer_biz_no": "613-83-09154",
+   "issued_date": "2020-04-18",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": 1000000,
+   "vat": 100000,
+   "service_fee": null,
+   "total": 1100000,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": "claim",
+   "lines": [
+    {
+     "item": "장비 임차",
+     "spec": "",
+     "qty": 1,
+     "unit_price": 1000000,
+     "amount": 1000000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "transaction_statement": {
+   "doc_type": "transaction_statement",
+   "merchant": "가상인쇄",
+   "supplier_biz_no": "129-86-05732",
+   "buyer_biz_no": "613-83-09154",
+   "issued_date": "2026-11-16",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": 165000,
+   "vat": 16500,
+   "service_fee": null,
+   "total": 181500,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": "receipt",
+   "lines": [
+    {
+     "item": "현수막",
+     "spec": "5m×0.9m",
+     "qty": 2,
+     "unit_price": 45000,
+     "amount": 90000
+    },
+    {
+     "item": "X배너",
+     "spec": "600×1800",
+     "qty": 3,
+     "unit_price": 25000,
+     "amount": 75000
+    }
+   ],
+   "receiver_signed": true
+  },
+  "transaction_statement__hard": {
+   "doc_type": "transaction_statement",
+   "merchant": "가상인쇄",
+   "supplier_biz_no": null,
+   "buyer_biz_no": "613-83-09154",
+   "issued_date": "2026-11-20",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": 150000,
+   "vat": 15000,
+   "service_fee": null,
+   "total": 165000,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "원두",
+     "spec": "",
+     "qty": 2,
+     "unit_price": 50000,
+     "amount": 100000
+    },
+    {
+     "item": "머그",
+     "spec": "",
+     "qty": 5,
+     "unit_price": 10000,
+     "amount": 50000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "cash_receipt": {
+   "doc_type": "cash_receipt",
+   "merchant": "가상카페",
+   "supplier_biz_no": "402-77-06181",
+   "buyer_biz_no": "613-83-09154",
+   "issued_date": "2026-12-04",
+   "issued_time": "15:10:00",
+   "approval_no": "123456789",
+   "supply": 30000,
+   "vat": 3000,
+   "service_fee": null,
+   "total": 33000,
+   "card_last4": null,
+   "cash_receipt_purpose": "expense",
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "아메리카노",
+     "spec": "",
+     "qty": 6,
+     "unit_price": null,
+     "amount": 27000
+    },
+    {
+     "item": "마들렌",
+     "spec": "",
+     "qty": 2,
+     "unit_price": null,
+     "amount": 6000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "cash_receipt__hard": {
+   "doc_type": "cash_receipt",
+   "merchant": "가상카페",
+   "supplier_biz_no": "402-77-06181",
+   "buyer_biz_no": "613-83-09154",
+   "issued_date": "2026-12-04",
+   "issued_time": null,
+   "approval_no": "12345678",
+   "supply": 30000,
+   "vat": 3000,
+   "service_fee": null,
+   "total": 33000,
+   "card_last4": null,
+   "cash_receipt_purpose": "expense",
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "아메리카노",
+     "spec": "",
+     "qty": 6,
+     "unit_price": null,
+     "amount": 27000
+    },
+    {
+     "item": "마들렌",
+     "spec": "",
+     "qty": 2,
+     "unit_price": null,
+     "amount": 6000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "delivery_app": {
+   "doc_type": "delivery_app",
+   "merchant": "가상김밥",
+   "supplier_biz_no": null,
+   "buyer_biz_no": null,
+   "issued_date": "2026-12-04",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": null,
+   "vat": null,
+   "service_fee": null,
+   "total": 96500,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "참치김밥",
+     "spec": "",
+     "qty": 15,
+     "unit_price": null,
+     "amount": 67500
+    },
+    {
+     "item": "라면",
+     "spec": "",
+     "qty": 4,
+     "unit_price": null,
+     "amount": 24000
+    },
+    {
+     "item": "배달팁",
+     "spec": "",
+     "qty": null,
+     "unit_price": null,
+     "amount": 5000
+    }
+   ],
+   "receiver_signed": null
+  },
+  "delivery_app__hard": {
+   "doc_type": "delivery_app",
+   "merchant": "가상맛집합",
+   "supplier_biz_no": null,
+   "buyer_biz_no": null,
+   "issued_date": "2026-01-12",
+   "issued_time": null,
+   "approval_no": null,
+   "supply": null,
+   "vat": null,
+   "service_fee": null,
+   "total": 96500,
+   "card_last4": null,
+   "cash_receipt_purpose": null,
+   "receipt_or_claim": null,
+   "lines": [
+    {
+     "item": "참치김밥",
+     "spec": "",
+     "qty": 15,
+     "unit_price": null,
+     "amount": 67500
+    },
+    {
+     "item": "라면",
+     "spec": "",
+     "qty": 4,
+     "unit_price": null,
+     "amount": 24000
+    },
+    {
+     "item": "배달팁",
+     "spec": "",
+     "qty": null,
+     "unit_price": null,
+     "amount": 5000
+    }
+   ],
+   "receiver_signed": null
+  }
+ }
+}

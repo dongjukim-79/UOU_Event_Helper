@@ -1,0 +1,23 @@
+{
+  "_note": "결함 18종(stage4-design.md 4-2 표). role = 표본 안 data-role, expect = 잡아야 하는 측정 이름(하나라도 나오면 잡음). D11은 의사 요소라 '슬롯' 정보(pseudo_text)만 낼 수 있어 잡는 수에 넣지 않는다(설계 '놓침').",
+  "defects": [
+    {"id": "D1", "role": "d1", "desc": "고정 높이·overflow:hidden 칸의 긴 제목", "expect": ["clipped", "clipped_by_ancestor"]},
+    {"id": "D2", "role": "d2", "desc": "overflow visible로 넘친 글이 아래 블록과 겹침", "expect": ["text_spills", "overlap"]},
+    {"id": "D3", "role": "d3", "desc": "QR(그림)이 장소 글을 덮음", "expect": ["overlap", "occluded"]},
+    {"id": "D4", "role": "d4", "desc": "5pt 주석(하한 8pt 미만)", "expect": ["font_small"]},
+    {"id": "D5", "role": "d5", "desc": "흰 바탕 회색 글(2.6:1)", "expect": ["contrast_css"]},
+    {"id": "D6", "role": "d6", "desc": "노랑 그라디언트 위 흰 글(CSS 대비 계산 불가)", "expect": ["contrast_pixel"]},
+    {"id": "D7", "role": "d7", "desc": "가장자리 3mm(안전 여백 8mm 침범)", "expect": ["safe_area"]},
+    {"id": "D8", "role": "d8", "desc": "판 밖으로 나간 글", "expect": ["out_of_page"]},
+    {"id": "D9", "role": "d9", "desc": "transform:scale(1.6)로 커져 이웃과 겹침", "expect": ["overlap"]},
+    {"id": "D10", "role": "d10", "desc": "SVG text가 viewBox 밖", "expect": ["svg_text_outside"]},
+    {"id": "D11", "role": "d11", "desc": "::after 의사 요소 글이 이웃과 겹침", "expect": ["overlap"], "known_miss": true},
+    {"id": "D12", "role": "d12", "desc": "pointer-events:none 불투명 덮개가 글을 가림", "expect": ["occluded", "pixel_no_text"]},
+    {"id": "D13", "role": "d13", "desc": "word-break:break-all 어절 중간 줄바꿈", "expect": ["midword_break"]},
+    {"id": "D14", "role": "d14", "desc": "line-clamp 2줄 말줄임", "expect": ["clipped"]},
+    {"id": "D15", "role": "d15", "desc": "글꼴에 없는 글자(이모지) → 대체 글꼴", "expect": ["glyph_fallback"]},
+    {"id": "D16", "role": "d16", "desc": "밝은 무늬 배경 위 밝은 글", "expect": ["contrast_pixel"]},
+    {"id": "D17", "role": "slot:date", "desc": "display:none으로 슬롯(일시) 사라짐", "expect": ["slot_hidden", "slot_missing"]},
+    {"id": "D18", "role": "d18", "desc": "opacity:0 투명 글", "expect": ["invisible"]}
+  ]
+}

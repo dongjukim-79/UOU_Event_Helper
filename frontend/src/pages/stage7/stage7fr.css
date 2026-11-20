@@ -1,0 +1,174 @@
+/* 7단계 화면 갈래 A — 기능 요청 탭(/requests)·요청함(/requests/admin). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   공용(.s7-plain·.s7-secret·.s7-hits·.s7-status·.s7-field·.s7-sent)은 stage7.css. */
+
+/* ---- 요청 탭 ---- */
+.s7fr-notice {
+  border-left: 3px solid var(--color-hairline);
+  padding-left: var(--space-sm);
+  color: var(--color-ink-muted-80);
+}
+.s7fr-kinds {
+  border: none;
+  margin: 0 0 var(--space-xs);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  align-items: center;
+}
+.s7fr-kinds legend {
+  padding: 0;
+  margin-bottom: 4px;
+  width: 100%;
+}
+.s7fr-radio,
+.s7fr-check {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.s7fr-check {
+  margin: var(--space-xs) 0;
+}
+.s7fr-text textarea {
+  width: 100%;
+  min-height: 8rem;
+  resize: vertical;
+}
+.s7fr-preview {
+  margin-top: var(--space-sm);
+  border: 1px solid var(--color-hairline);
+  border-radius: 6px;
+  padding: var(--space-sm);
+  background: var(--color-surface-pearl);
+}
+.s7fr-preview h3 {
+  margin-top: 0;
+}
+.s7fr-stale {
+  opacity: 0.7;
+}
+.s7fr-sendtext,
+.s7fr-senttext,
+.s7ib-raw {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+  padding: var(--space-xs) var(--space-sm);
+  margin: var(--space-xs) 0;
+  max-height: 18rem;
+  overflow: auto;
+}
+.s7fr-context {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--space-sm);
+  margin: var(--space-xs) 0;
+}
+.s7fr-context dt {
+  color: var(--color-ink-muted-80);
+}
+.s7fr-context dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.s7fr-reply {
+  border-left: 3px solid var(--color-ink-muted-40);
+  padding-left: var(--space-sm);
+  margin: var(--space-xs) 0;
+}
+.s7fr-connect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-xs) var(--space-sm);
+}
+.s7fr-connect .s7-field {
+  flex: 1 1 18rem;
+}
+
+/* ---- 요청함 ---- */
+.s7ib-steps {
+  margin: var(--space-xs) 0;
+  padding-left: 1.4rem;
+}
+.s7ib-steps li + li {
+  margin-top: var(--space-sm);
+}
+.s7ib-table td,
+.s7ib-table th {
+  padding: 6px 8px;
+}
+.s7ib-table td.s7ib-sum {
+  min-width: 14rem;
+  max-width: 28rem;
+}
+.s7ib-table tr.s7ib-open td {
+  background: var(--color-surface-pearl);
+}
+.s7ib-table tr.s7ib-flag td:first-child {
+  border-left: 3px solid var(--color-status-caution);
+}
+.s7ib-editor {
+  border: 1px solid var(--color-hairline);
+  border-radius: 6px;
+  padding: var(--space-sm);
+  margin: var(--space-sm) 0;
+  background: var(--color-canvas);
+}
+.s7ib-editor h3 {
+  margin-top: 0;
+}
+.s7ib-editor textarea,
+.s7ib-draft textarea {
+  width: 100%;
+  resize: vertical;
+}
+.s7ib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-sm);
+}
+.s7ib-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--space-sm);
+  margin: 0;
+}
+.s7ib-kv dt {
+  color: var(--color-ink-muted-80);
+}
+.s7ib-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.s7ib-draft {
+  border: 1px solid var(--color-status-caution-line);
+  border-radius: 6px;
+  padding: var(--space-sm);
+  margin: var(--space-sm) 0;
+}
+.s7ib-draft input[type='text'] {
+  width: 100%;
+}
+.s7ib-cmd {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--font-caption-size);
+  background: var(--color-surface-pearl);
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+  padding: var(--space-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+.s7ib-result {
+  margin: var(--space-xs) 0;
+}
+.s7ib-inline-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}

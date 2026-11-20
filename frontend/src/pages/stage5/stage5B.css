@@ -1,0 +1,258 @@
+/* 5단계 화면 갈래 B(전자서명·만족도) 전용. 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   공용(.s5-*)은 stage5.css, 3열 배치·검사 판은 3단계 것. */
+
+.s5b-hint {
+  font-weight: 400;
+}
+.s5b-indent {
+  margin-left: var(--space-lg);
+}
+.s5b-gap-top {
+  margin-top: var(--space-md);
+}
+.s5b-grow {
+  flex: 1 1 auto;
+}
+.s5b-h3 {
+  margin: 0 0 var(--space-xs);
+  font-size: var(--font-section-title-size);
+}
+.s5b-h4 {
+  margin: var(--space-md) 0 var(--space-xs);
+  font-size: var(--font-body-size);
+}
+.s5b-toolbar {
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+.s5b-bullets {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.s5b-bullets li + li {
+  margin-top: var(--space-xxs);
+}
+.s5b-dim td,
+.s5b-dim th {
+  color: var(--color-ink-muted-60);
+}
+
+/* 저장 줄 */
+.s5b-savebar {
+  margin-top: var(--space-sm);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-hairline);
+}
+.s5b-savebar p {
+  margin: var(--space-xs) 0 0;
+}
+
+/* 고르기 단추 묶음(aria-pressed) */
+.s5b-seg,
+.s5b-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+}
+.s5b-filters {
+  margin: 0 0 var(--space-sm);
+}
+.s5b-seg button[aria-pressed='true'],
+.s5b-filters button[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 문항 은행·출력 형식 체크 목록 */
+.s5b-bank {
+  display: grid;
+  gap: 0;
+}
+
+/* 문항 편집 */
+.s5b-qlist {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-sm);
+  display: grid;
+  gap: var(--space-xs);
+}
+.s5b-q {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--color-canvas);
+}
+.s5b-q-head select {
+  width: auto;
+}
+.s5b-q-label {
+  margin: var(--space-xs) 0;
+}
+.s5b-q-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 0 var(--space-sm);
+  align-items: start;
+}
+.s5b-q-more label {
+  margin-bottom: var(--space-xs);
+}
+@media (max-width: 860px) {
+  .s5b-q-more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 참석자 화면 미리보기 */
+.s5b-preview {
+  max-width: 480px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-canvas-warm);
+}
+.s5b-scale {
+  display: grid;
+  gap: 0;
+}
+
+/* 집계 숫자 */
+.s5b-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-xs) var(--space-sm);
+  margin: var(--space-sm) 0;
+}
+.s5b-stats div {
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-sm);
+  padding: var(--space-xs) var(--space-sm);
+}
+.s5b-stats dt {
+  font-size: var(--font-caption-size);
+  color: var(--color-ink-muted-80);
+}
+.s5b-stats dd {
+  margin: 0;
+  font-size: var(--font-heading-md-size);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* 표 */
+.s5b-table td.num,
+.s5b-table th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.s5b-table th[scope='row'] {
+  min-width: 12rem;
+}
+.s5b-table .s5b-pct {
+  display: block;
+  font-size: var(--font-caption-size);
+}
+.s5b-table select {
+  min-width: 10rem;
+}
+
+/* 막대 그래프(1=가장 부정 … 5=가장 긍정) */
+.s5b-chart-wrap {
+  overflow-x: auto;
+}
+.s5b-chart {
+  min-width: 520px;
+  display: block;
+}
+.s5b-chart-label {
+  font-size: 12px;
+  fill: var(--color-ink);
+}
+.s5b-v1 {
+  fill: var(--color-status-error);
+  background: var(--color-status-error);
+}
+.s5b-v2 {
+  fill: var(--color-status-caution);
+  background: var(--color-status-caution);
+}
+.s5b-v3 {
+  fill: var(--color-secondary-gray);
+  background: var(--color-secondary-gray);
+}
+.s5b-v4 {
+  fill: var(--color-primary-light);
+  background: var(--color-primary-light);
+}
+.s5b-v5 {
+  fill: var(--color-primary);
+  background: var(--color-primary);
+}
+.s5b-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-xs);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-sm);
+  font-size: var(--font-caption-size);
+}
+.s5b-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  vertical-align: middle;
+  border-radius: var(--rounded-xs);
+}
+.s5b-png {
+  display: block;
+  max-width: 100%;
+  margin-top: var(--space-sm);
+  border: 1px solid var(--color-hairline);
+}
+
+/* 주관식 원문 */
+.s5b-free {
+  margin: 0 0 var(--space-sm);
+  padding-left: 1.2em;
+}
+.s5b-free li + li {
+  margin-top: var(--space-xxs);
+}
+.s5b-free-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 전자서명 대조 표 */
+.s5b-sig {
+  display: block;
+  height: 40px;
+  width: auto;
+  max-width: 120px;
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+}
+.s5b-sig-table th[scope='row'] {
+  min-width: 5rem;
+}
+.s5b-sig-table td,
+.s5b-sig-table th {
+  padding: var(--space-xs);
+}
+.s5b-sig-table .badge {
+  margin: 0 var(--space-xxs) var(--space-xxs) 0;
+}
+.s5b-edit-row td {
+  background: var(--color-surface-pearl);
+}
+.s5b-match-edit p {
+  margin-top: 0;
+}
+.s5b-match-grid,
+.s5b-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0 var(--space-sm);
+}

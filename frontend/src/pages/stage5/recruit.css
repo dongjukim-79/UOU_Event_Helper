@@ -1,0 +1,171 @@
+/* 5단계 모집 페이지 화면(RecruitPage) 전용. 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md). 공용은 stage5.css. */
+
+.s5r-form h2 {
+  margin-top: 0;
+}
+.s5r-fs {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-xs);
+}
+.s5r-fs fieldset {
+  min-width: 0;
+}
+.s5r-2col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-xs);
+  align-items: end;
+}
+.s5r-line input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.s5r-q {
+  border-top: 1px solid var(--color-hairline);
+  padding-top: var(--space-xs);
+  margin-top: var(--space-xs);
+  display: grid;
+  gap: var(--space-xxs);
+}
+.s5r-req {
+  align-self: center;
+}
+.s5r-errors {
+  margin: var(--space-xs) 0;
+  padding-left: 1.2em;
+}
+
+.s5r-tab {
+  display: grid;
+  gap: var(--space-sm);
+}
+.s5r-tab > .card h3 {
+  margin-top: 0;
+}
+
+/* [설정] 탭 */
+.s5r-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 7em) minmax(0, 1fr);
+  gap: var(--space-xxs) var(--space-sm);
+  margin: 0 0 var(--space-xs);
+}
+.s5r-facts > div {
+  display: contents;
+}
+.s5r-facts dt {
+  color: var(--color-ink-muted-60);
+}
+.s5r-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.s5r-bundles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-xs);
+}
+.s5r-bundles p {
+  margin: var(--space-xxs) 0 0;
+}
+.s5r-off strong {
+  color: var(--color-ink-muted-60);
+  text-decoration: line-through;
+}
+
+/* [미리보기] 탭: 휴대전화 폭의 참석자 화면 모양 */
+.s5r-phone {
+  max-width: 400px;
+  margin: 0 auto;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  padding: var(--space-sm);
+  background: var(--color-canvas);
+}
+.s5r-pv-banner {
+  font-size: 0.85em;
+  background: var(--color-status-caution-bg);
+  border: 1px solid var(--color-status-caution-line);
+  padding: var(--space-xxs) var(--space-xs);
+  margin: 0 0 var(--space-xs);
+}
+.s5r-pv-title {
+  margin: 0;
+  font-size: 1.2em;
+}
+.s5r-pv-notice {
+  border-left: 3px solid var(--color-status-caution);
+  padding-left: var(--space-xs);
+}
+.s5r-pv-form {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-sm);
+}
+.s5r-pv-field {
+  display: grid;
+  gap: var(--space-xxs);
+}
+.s5r-pv-input {
+  display: block;
+  height: 2em;
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+}
+.s5r-pv-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-sm);
+}
+.s5r-pv-consent {
+  border: 1px solid var(--color-hairline);
+  padding: var(--space-xxs) var(--space-xs);
+  font-size: 0.9em;
+}
+.s5r-pv-btn {
+  display: block;
+  text-align: center;
+  padding: var(--space-xs);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: 6px;
+  font-weight: 700;
+}
+.s5r-pv-cancel {
+  margin: 0;
+}
+
+/* [접수] 탭 */
+.s5r-gate {
+  border-left: 4px solid var(--color-status-caution);
+}
+.s5r-gate.done {
+  border-left-color: var(--color-primary);
+}
+.s5r-subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+.s5r-wl td,
+.s5r-wl th {
+  white-space: nowrap;
+}
+.s5r-danger summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .s5r-2col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,7 @@
+/* portrait — 세로, 1.0 ≤ r < 1.6 (A4·A3 세로). 위: 머리 문구(가운데), 아래: 사실 줄 + QR, 맨 아래: 시그니처 + 주최 */
+main.ft-portrait{--logo-h:calc(var(--u) * 7);
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:minmax(0,1fr) auto auto auto;
+  grid-template-areas:"head head" "program program" "info qr" "logo host";
+  column-gap:var(--sp-4,calc(var(--u)*4));row-gap:var(--sp-4,calc(var(--u)*4))}
+.ft-portrait .ft-host{text-align:right}

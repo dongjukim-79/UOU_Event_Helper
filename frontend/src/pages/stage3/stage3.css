@@ -1,0 +1,107 @@
+/* 3단계 화면 공용(명단·인쇄·자리배치·주차·안내·개인정보). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md). */
+
+/* 왼쪽 설정 · 가운데 본문 · 오른쪽 검사 판(7-3 4). 좁으면 한 줄로 쌓인다(375px 규칙) */
+.s3-cols {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  gap: var(--space-lg);
+  align-items: start;
+}
+.s3-cols.no-left {
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+.s3-cols > * {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .s3-cols {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  .s3-cols > .s3-right {
+    grid-column: 1 / -1;
+  }
+  .s3-cols.no-left {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  .s3-cols.no-left > .s3-right {
+    grid-column: auto;
+  }
+}
+@media (max-width: 860px) {
+  .s3-cols,
+  .s3-cols.no-left {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .s3-cols > .s3-right,
+  .s3-cols.no-left > .s3-right {
+    grid-column: auto;
+  }
+}
+
+.s3-back {
+  margin: 0 0 var(--space-xxs);
+}
+
+.s3-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  margin-top: var(--space-xxs);
+}
+
+/* 검사 판 */
+.s3-findings {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-xs) 0 0;
+  display: grid;
+  gap: var(--space-xs);
+}
+.s3-findings li {
+  border-left: 3px solid var(--color-status-caution-line);
+  padding: var(--space-xxs) var(--space-xs);
+  background: var(--color-canvas);
+}
+.s3-findings li.err {
+  border-left-color: var(--color-status-error);
+}
+.s3-findings p {
+  margin: var(--space-xxs) 0 0;
+}
+
+/* 주의 띠(공유 폴더 경고·명단 바뀜·야간 발송 등) — .notice 위에 얹는다 */
+.notice.s3-caution {
+  border-color: var(--color-status-caution-line);
+  border-left-color: var(--color-status-caution);
+  background: var(--color-status-caution-bg);
+  color: var(--color-ink);
+}
+
+/* 작업 진행 한 줄 */
+.s3-job {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0;
+}
+
+/* 빈 페이지 자리(화면 갈래가 채우기 전) */
+.s3-placeholder ul {
+  margin: var(--space-xs) 0 0;
+  padding-left: 1.2em;
+}
+
+/* 모듈 카드의 숫자 줄 */
+.s3-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) var(--space-sm);
+  margin: var(--space-xxs) 0;
+}
+
+/* 행사 화면 개인정보 기한 알림 */
+.s3-alerts {
+  margin: var(--space-xs) 0 0;
+  padding-left: 1.2em;
+}

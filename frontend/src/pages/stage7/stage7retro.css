@@ -1,0 +1,191 @@
+/* 7단계 회고 화면·지난 회고 카드(화면 갈래 B). 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md).
+   3열 배치(.s3-cols)는 3단계 것, 공용 글자 그리기(.s7-plain)·상태 줄(.s7-status)은 stage7.css. */
+
+.s7-linkbtn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-link-on-light);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.s7-linkbtn:hover {
+  color: var(--color-link-hover);
+}
+.s7-linkbtn:disabled {
+  color: var(--color-ink-muted-40);
+  cursor: default;
+}
+.s7-linkbtn.s7-remove {
+  color: var(--color-status-error);
+}
+
+/* D+3·D+9 두 시점 */
+.s7-retro-timeline ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.s7-retro-timeline li + li {
+  margin-top: var(--space-xxs);
+}
+
+/* 사실 카드 */
+.s7-fact-group + .s7-fact-group {
+  margin-top: var(--space-sm);
+}
+.s7-fact-group h3 {
+  margin: 0 0 var(--space-xxs);
+}
+.s7-fact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-xxs);
+}
+.s7-fact-list li {
+  border-left: 3px solid var(--color-hairline);
+  padding: 2px var(--space-xs);
+  overflow-wrap: anywhere;
+}
+.s7-inline-edit {
+  margin-top: var(--space-xxs);
+  align-items: flex-end;
+}
+.s7-inline-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.s7-grow {
+  flex: 1 1 14rem;
+}
+
+/* 사람 항목 */
+.s7-items {
+  margin: var(--space-xs) 0;
+  padding-left: 1.4rem;
+  display: grid;
+  gap: var(--space-sm);
+}
+.s7-item-head {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.s7-item-head select {
+  flex: 0 0 8rem;
+  width: 8rem;
+}
+.s7-item-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.s7-item-tools {
+  margin-top: var(--space-xxs);
+  align-items: center;
+}
+.s7-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs);
+  align-items: center;
+  margin: var(--space-xxs) 0 0;
+}
+.s7-source-pick {
+  margin: var(--space-xs) 0 0;
+  max-height: 16rem;
+  overflow: auto;
+  display: grid;
+  gap: 2px;
+}
+.s7-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  padding: var(--space-xs);
+  background: var(--color-surface-pearl);
+  border-radius: 6px;
+}
+.s7-detail label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.s7-detail p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* 메모·붙여 넣은 의견 */
+.s7-note-row {
+  display: flex;
+  gap: var(--space-xs);
+  align-items: flex-start;
+  flex-wrap: wrap;
+  margin: var(--space-xs) 0;
+}
+.s7-note-row input {
+  flex: 0 1 12rem;
+  min-width: 0;
+}
+.s7-note-row textarea {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+/* 제안함 */
+.s7-sug-list {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.s7-sug-list li {
+  border-left: 3px solid var(--color-primary-light);
+  padding: var(--space-xxs) var(--space-xs);
+  background: var(--color-canvas-warm);
+}
+.s7-sug-list li > * + * {
+  margin-top: var(--space-xxs);
+}
+
+/* 지난 회고 카드 */
+.s7-prev > * + * {
+  margin-top: var(--space-sm);
+}
+.s7-cand-list,
+.s7-carry-list {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+}
+.s7-cand-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  border-top: 1px solid var(--color-divider-soft);
+  padding: var(--space-xs) 0;
+}
+.s7-carry-item {
+  border-top: 1px solid var(--color-divider-soft);
+  padding: var(--space-xs) 0;
+}
+.s7-carry-item > * + * {
+  margin-top: var(--space-xxs);
+}
+.s7-offsets h3,
+.s7-prev-venue h3 {
+  margin: 0 0 var(--space-xxs);
+}
+.s7-draft {
+  margin-top: var(--space-xs);
+}
+.s7-import {
+  align-items: center;
+}

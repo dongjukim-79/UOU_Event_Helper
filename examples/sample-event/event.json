@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "e_sample0000000000000000001",
+  "revision": 0,
+  "title": "2027 가상 연구성과 공유회",
+  "kind": "공유회",
+  "purpose": "가상 연구센터 소속 연구팀의 한 해 성과를 공유하고 협력 과제를 찾는다.",
+  "summary": "연구팀별 성과 발표 3건과 질의응답, 협력 과제 토론으로 구성한 반나절 행사.",
+  "starts_at": "2027-03-19T14:00:00+09:00",
+  "ends_at": "2027-03-19T17:00:00+09:00",
+  "venue": {
+    "name": "가상관 101호",
+    "kind": "강의실",
+    "map_url": null
+  },
+  "audience": {
+    "description": "교원·직원·대학원생",
+    "capacity": 40,
+    "external": false
+  },
+  "organizer": {
+    "department": "가상연구센터",
+    "co_hosts": []
+  },
+  "program": [
+    { "start": "14:00", "end": "14:10", "title": "개회 및 인사말", "owner": "센터장" },
+    { "start": "14:10", "end": "15:10", "title": "연구팀 성과 발표 (3팀)", "owner": "각 연구팀" },
+    { "start": "15:10", "end": "15:30", "title": "휴식", "owner": "" },
+    { "start": "15:30", "end": "16:40", "title": "협력 과제 토론", "owner": "진행자" },
+    { "start": "16:40", "end": "17:00", "title": "정리 및 폐회", "owner": "센터장" }
+  ],
+  "budget": {
+    "source": "가상 연구지원사업비",
+    "items": [
+      { "name": "다과비", "unit_price": 5000, "quantity": 40, "unit": "명", "note": "" },
+      { "name": "자료집 인쇄", "unit_price": 3000, "quantity": 45, "unit": "부", "note": "여분 5부" },
+      { "name": "현수막", "unit_price": 80000, "quantity": 1, "unit": "개", "note": "" }
+    ]
+  },
+  "template_bundle": "example-default",
+  "modules": ["schedule"],
+  "notes": "지어낸 예시 행사다. 실제 기관·인물·연락처와 관계없다.",
+  "created_at": "2027-01-15T09:00:00+09:00",
+  "updated_at": "2027-01-15T09:00:00+09:00"
+}

@@ -1,0 +1,50 @@
+/* 홍보물 판형 틀 공통(docs/stage4-design.md 2-7 4번 — 자산(S) 갈래).
+   토큰만 쓴다: 판형(--page-w·--page-h·--u·--safe·--fs-floor)·글자 단계(--fs-*)·간격(--sp-*)·색(--c-*·--t-*)·
+   글꼴(--font·--w-*)은 껍데기가 :root에 싣고, 틀은 var()로만 읽는다. 절대 길이 단위를 쓰지 않는다.
+   틀이 모양을 주는 강조는 <strong>(굵기)과 [data-em](--t-accent 색) 두 가지뿐이다. */
+main.ft{position:relative;box-sizing:border-box;display:grid;width:var(--page-w);height:var(--page-h);margin:0;
+  overflow:hidden;padding:var(--safe);padding-block:max(var(--safe),var(--keep,0%));
+  background:var(--t-bg);color:var(--t-fg);font-family:var(--font);font-weight:var(--w-regular,400);
+  line-height:1.7;word-break:keep-all;overflow-wrap:break-word;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact}
+:where(main.ft) *{box-sizing:border-box;margin:0;padding:0}
+main.ft > :not(.ft-deco){position:relative;z-index:1;min-width:0}
+main.ft strong{font-weight:var(--w-bold,700)}
+main.ft em{font-style:normal;font-weight:var(--w-semibold,600)}
+main.ft [data-em]{color:var(--t-accent)}
+main.ft .fact[data-fact="일시"],main.ft .fact[data-fact="시간"]{white-space:nowrap}
+
+/* safe center: 머리 묶음이 칸보다 크면 위가 아니라 아래로 넘치게 한다 — 가운데 맞춤 그대로면 위쪽 안전 여백
+   안으로 올라가 맞춤 고리(겹침·넘침)에 걸리지 않고 '안전 여백' 주의만 남았다(실측 갈래 2026-11-17, a4_l·a3_l·16:9) */
+.ft-head{grid-area:head;display:flex;flex-direction:column;justify-content:safe center;gap:var(--sp-2,calc(var(--u)*2))}
+.ft-eyebrow{font-size:var(--fs-lead);font-weight:var(--w-semibold,600);line-height:1.4}
+.ft-title{font-size:var(--fs-display);font-weight:var(--w-bold,700);line-height:1.2;letter-spacing:-0.03em}
+.ft-subtitle{font-size:var(--fs-lead);line-height:1.5}
+
+.ft-program{grid-area:program;font-size:var(--fs-body);line-height:1.65}
+.ft-program table{border-collapse:collapse}
+.ft-program th,.ft-program td{padding:0 var(--sp-1,var(--u)) 0 0;text-align:left;vertical-align:top;font-weight:inherit}
+
+.ft-info{grid-area:info;align-self:end;display:flex;flex-direction:column;gap:var(--sp-2,calc(var(--u)*2))}
+.ft-facts{font-size:var(--fs-body);line-height:1.7}
+.ft-label{font-weight:var(--w-bold,700);margin-right:0.6em}
+.ft-cta{font-size:var(--fs-lead);font-weight:var(--w-bold,700);line-height:1.4}
+.ft-host{grid-area:host;align-self:end;font-size:var(--fs-caption);line-height:1.65}
+
+.ft-qr{grid-area:qr;align-self:end;width:var(--qr-side);height:var(--qr-side);background:var(--c-canvas);line-height:0}
+.ft-qr svg{display:block;width:100%;height:100%}
+
+.ft-logo{grid-area:logo;align-self:end;justify-self:start;height:var(--logo-h);line-height:0}
+.ft-logo img{display:block;height:100%;width:auto}
+/* 흰색판이 없는 시그니처를 짙은 바탕에 둘 때: 흰 바탕 상자 위 원색(질문 13 (a), 재채색 금지) */
+.ft-logo[data-white="box"]{background:var(--c-canvas);padding:calc(var(--logo-h) * 0.18);
+  height:calc(var(--logo-h) * 1.36);border-radius:var(--radius,0)}
+
+/* 장식(--t-deco): 안전 여백 안에만 그린다 — 글자·로고·QR과 겹치지 않는다. 글자 없음 */
+.ft-deco{position:absolute;inset:0;z-index:0;pointer-events:none}
+main.ft[data-deco="bar"] .ft-deco::before{content:"";position:absolute;left:0;top:0;bottom:0;
+  width:calc(var(--safe) * 0.5);background:var(--t-accent)}
+main.ft[data-deco="band"] .ft-deco::before{content:"";position:absolute;left:0;right:0;bottom:0;
+  height:calc(var(--safe) * 0.5);background:var(--t-accent)}
+main.ft[data-deco="frame"] .ft-deco::before{content:"";position:absolute;inset:calc(var(--safe) * 0.3);
+  border:calc(var(--safe) * 0.08) solid var(--t-accent)}

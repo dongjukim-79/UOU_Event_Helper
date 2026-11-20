@@ -1,0 +1,51 @@
+/* 5단계 설치 안내 화면(AttendeeSettingsPage) 전용. 색·간격은 styles.css 토큰만 쓴다(DESIGN-UOU.md). 공용은 stage5.css. */
+
+.s5w-toc ol {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-xxs);
+}
+.s5w-toc li.now a {
+  font-weight: 700;
+}
+.s5w-step {
+  scroll-margin-top: var(--space-md);
+}
+.s5w-step h2 {
+  margin-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.s5w-step.now {
+  border-left: 4px solid var(--color-status-caution);
+}
+.s5w-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.8em;
+  height: 1.8em;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 0.85em;
+}
+.s5w-sub {
+  margin: var(--space-sm) 0 var(--space-xxs);
+  font-size: 1em;
+}
+.s5w-shot {
+  border: 1px dashed var(--color-hairline);
+  padding: var(--space-xs);
+  margin: var(--space-xs) 0;
+}
+.s5w-save {
+  margin-top: var(--space-xs);
+}
+.s5w-rate input {
+  max-width: 8em;
+}

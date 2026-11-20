@@ -1,0 +1,35 @@
+<style>
+/* 정상 표본(오탐 0 확인용) — 2-5 계약대로 토큰 단위만 쓴 포스터. 문구·값은 지어낸 것.
+   {{QR}}·{{LOGO}}는 시험 코드가 끼운다(로고 img는 route로 공급). */
+:root{--t-bg:var(--c-primary);--t-fg:var(--c-on-dark);--t-accent:var(--c-accent);--t-deco:band}
+main[data-role="poster"]{background:var(--t-bg);color:var(--t-fg);padding:calc(var(--safe) + var(--sp-3));
+  display:flex;flex-direction:column;gap:var(--sp-3)}
+[data-role="eyebrow"]{font-size:var(--fs-lead);font-weight:var(--w-semibold);color:var(--t-accent)}
+[data-role="title"]{font-size:var(--fs-hero);font-weight:var(--w-bold);line-height:1.15;letter-spacing:-0.03em;margin:0}
+[data-role="title"] [data-em]{color:var(--t-accent)}
+[data-role="subtitle"]{font-size:var(--fs-lead);margin:0;line-height:1.5}
+[data-role="facts"]{font-size:var(--fs-body);line-height:1.7;margin:0}
+[data-role="facts"] b{font-weight:var(--w-bold);color:var(--t-accent);margin-right:0.5em}
+[data-role="cta"]{font-size:var(--fs-title);font-weight:var(--w-bold);margin:0}
+.bottom{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:var(--sp-4)}
+[data-role="host"]{font-size:var(--fs-caption)}
+[data-slot="logo"]{height:calc(7 * var(--u));background:var(--c-canvas);padding:var(--sp-1);border-radius:var(--radius)}
+[data-slot="logo"] img{height:100%;width:auto;display:block}
+[data-slot="qr"]{width:calc(20 * var(--u));background:var(--c-canvas)}
+[data-slot="qr"] svg{display:block;width:100%;height:auto}
+</style>
+<main data-role="poster">
+<div data-role="eyebrow">교직원 함께 배우기</div>
+<h1 data-role="title">생성형 <span data-em>AI</span> 활용<br>사례 공유회</h1>
+<p data-role="subtitle">부서마다 써 본 방법을 나누고 함께 정리합니다</p>
+<div data-role="facts">
+<div><b>일시</b><span class="fact" data-fact="일시">2026. 12. 10.(목) 14:00~16:00</span></div>
+<div><b>장소</b><span class="fact" data-fact="장소">가상관 2층 세미나실</span></div>
+<div><b>대상</b><span class="fact" data-fact="대상">교직원 누구나</span></div>
+</div>
+<p data-role="cta">아래 QR로 신청하세요</p>
+<div class="bottom">
+<div><div data-slot="logo">{{LOGO}}</div><div data-role="host"><span class="fact" data-fact="주최">주최 가상행정팀</span></div></div>
+<div data-slot="qr">{{QR}}</div>
+</div>
+</main>

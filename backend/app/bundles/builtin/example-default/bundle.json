@@ -1,0 +1,41 @@
+{
+  "id": "example-default",
+  "name": "기본 묶음(내장 예시)",
+  "builtin": true,
+  "org_label": "",
+  "dept_label": "",
+  "funding_label": "",
+  "kordoc_version": "",
+  "kinds": [],
+  "options": {
+    "numbering": ["1.", "가.", "1)", "가)", "(1)", "(가)", "①", "㉮"],
+    "bullets_allowed": ["□", "○", "ㅇ", "-", "ㆍ"],
+    "overview_style": "table",
+    "total_row": "bottom",
+    "money_hangul": {"coop_letter": true, "plan": true, "in_tables": false},
+    "require_end_mark": {},
+    "end_after_table": true,
+    "banned_phrases": ["무궁한 발전"],
+    "unit_limits": {},
+    "venue_rules_extra": [],
+    "coop_presets": {
+      "세미나": [
+        {"department": "시설관리팀", "request": "행사장 집기(책상·의자) 배치 협조"},
+        {"department": "정보통신처", "request": "음향·네트워크 지원"}
+      ],
+      "공유회": [
+        {"department": "시설관리팀", "request": "행사장 집기(책상·의자) 배치 협조"},
+        {"department": "정보통신처", "request": "음향·네트워크 지원"},
+        {"department": "대외홍보팀", "request": "행사 보도 협조"}
+      ],
+      "경진대회": [
+        {"department": "시설관리팀", "request": "행사장 집기(책상·의자) 배치 협조"},
+        {"department": "정보통신처", "request": "음향·네트워크 지원"},
+        {"department": "대외홍보팀", "request": "행사 보도 협조"}
+      ]
+    },
+    "font_fallback": "신명조"
+  },
+  "created_at": "2026-11-16T00:00:00Z",
+  "updated_at": "2026-11-16T00:00:00Z"
+}

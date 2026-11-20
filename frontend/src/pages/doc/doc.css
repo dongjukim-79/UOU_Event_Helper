@@ -1,0 +1,250 @@
+/*
+ * 문서 화면(pages/DocPage.tsx) 전용 스타일. styles.css의 토큰만 쓴다(DESIGN-UOU.md).
+ * 노랑은 포커스·강조에만, 상태는 글자와 함께, 버튼 4px, 터치 44px.
+ */
+
+.doc-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxs) 6px;
+  align-items: center;
+  margin-top: var(--space-xxs);
+}
+
+/* 위 도구 줄: 추가 지침 칸이 남은 너비를 쓴다 */
+.doc-grow {
+  flex: 1 1 16rem;
+}
+.doc-toolbar .row-gap.wrap {
+  margin-bottom: var(--space-xs);
+}
+.doc-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-lg);
+}
+
+/* 진행 표시: 줄 하나 + 돌아가는 점(움직임 줄이기 설정이면 멈춘다) */
+.doc-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin-top: var(--space-sm);
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--color-hairline);
+  border-left: 4px solid var(--color-primary);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-pearl);
+  color: var(--color-ink-muted-80);
+}
+.doc-progress > span:not(.doc-spinner) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.doc-spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid var(--color-hairline);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: doc-spin 0.9s linear infinite;
+}
+@keyframes doc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-spinner {
+    animation: none;
+  }
+}
+
+/* 편집·미리보기 탭(tab-active/inactive: 초록 글자 + 2px 밑줄) */
+.doc-tabs {
+  display: flex;
+  gap: var(--space-xxs);
+  border-bottom: 1px solid var(--color-hairline);
+  margin-bottom: var(--space-md);
+  flex-wrap: wrap;
+}
+.doc-tabs button {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--color-ink-muted-60);
+  padding: var(--space-sm) var(--space-md);
+}
+.doc-tabs button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--color-primary);
+  border-color: transparent;
+  border-bottom-color: var(--color-hairline);
+}
+.doc-tabs button[aria-selected='true'] {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+.doc-tabs .doc-tab-note {
+  margin-left: auto;
+  align-self: center;
+}
+
+.doc-editor {
+  min-height: 60vh;
+  resize: vertical;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+.doc-edit-actions {
+  margin-top: var(--space-sm);
+}
+
+/* 사실 대조 목록: 줄이 있는 항목은 눌러 그 줄로 */
+.doc-findings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-xs);
+}
+.doc-findings li {
+  border-left: 4px solid var(--color-status-caution-line);
+  padding: var(--space-xxs) var(--space-xs) var(--space-xxs) var(--space-sm);
+  background: var(--color-canvas);
+}
+.doc-findings li.err {
+  border-left-color: var(--color-status-error);
+}
+.doc-findings p {
+  margin: 2px 0 0;
+}
+.doc-linkbtn {
+  background: transparent;
+  border: none;
+  color: var(--color-link-on-light);
+  padding: 0;
+  min-height: var(--touch);
+  font-size: var(--font-caption-size);
+  justify-content: flex-start;
+}
+.doc-linkbtn:hover:not(:disabled) {
+  background: transparent;
+  border: none;
+  color: var(--color-link-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.doc-excerpt {
+  overflow-wrap: anywhere;
+}
+/* 학외 전송 확인 — 카드 안에 놓이므로 카드를 겹치지 않고 알림 모양으로 */
+.doc-mask {
+  border: 1px solid var(--color-status-caution-line);
+  border-left: 4px solid var(--color-status-caution);
+  border-radius: var(--rounded-md);
+  background: var(--color-status-caution-bg);
+  padding: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-sm);
+}
+.doc-mask h3 {
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  margin: 0 0 var(--space-xs);
+}
+
+/* 긴 버튼 이름(예: '내부결재 기안 본문 HWPX 내려받기')이 375px 폭에서 넘치지 않게 줄을 바꾼다 */
+.doc-page button {
+  white-space: normal;
+  text-align: center;
+}
+/* 다만 표 칸의 짧은 버튼('빼기')은 글자 단위로 쪼개지지 않게 둔다 */
+.doc-page button.small-btn {
+  white-space: nowrap;
+}
+.doc-mask-list label.check {
+  align-items: flex-start;
+}
+.doc-mask-list input[type='checkbox'] {
+  margin-top: 4px;
+}
+
+.doc-copy {
+  display: grid;
+  gap: var(--space-xs);
+  margin: var(--space-sm) 0;
+}
+.doc-files li {
+  border-top: 1px solid var(--color-divider-soft);
+  padding-top: var(--space-xs);
+}
+.doc-warn-list {
+  margin: var(--space-xxs) 0 0;
+  padding-left: 1.1rem;
+}
+.doc-check-gap {
+  margin-bottom: var(--space-md);
+}
+.doc-result-row {
+  margin-bottom: var(--space-xs);
+}
+.doc-history li {
+  border-top: 1px solid var(--color-divider-soft);
+  padding-top: var(--space-xs);
+}
+.doc-compare {
+  border-left: 4px solid var(--color-primary);
+}
+.doc-compare .md-view {
+  max-height: 70vh;
+  overflow: auto;
+}
+.doc-inputs fieldset .table-wrap {
+  margin-bottom: var(--space-xs);
+}
+
+@media (max-width: 640px) {
+  .doc-tabs .doc-tab-note {
+    margin-left: 0;
+    width: 100%;
+  }
+  .doc-editor {
+    min-height: 50vh;
+  }
+}
+
+/* 장소 기한 주의 띠(장소 확보·협조 공문) — 주의 색은 글자·배지와 함께 */
+.notice-caution {
+  border-color: var(--color-status-caution-line);
+  border-left-color: var(--color-status-caution);
+  background: var(--color-status-caution-bg);
+  color: var(--color-ink);
+}
+
+/* PDF 미리보기: 폭에 맞추고 높이는 화면 비율로(375px에서도 가로 넘침 없음) */
+.doc-pdf-head {
+  margin: var(--space-sm) 0 var(--space-xxs);
+  align-items: flex-end;
+}
+.doc-pdf-pick select {
+  max-width: 100%;
+}
+.doc-pdf-frame {
+  display: block;
+  width: 100%;
+  height: 75vh;
+  min-height: 420px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--rounded-md);
+  background: var(--color-surface-pearl);
+}
+@media (max-width: 640px) {
+  .doc-pdf-frame {
+    height: 60vh;
+    min-height: 320px;
+  }
+}
