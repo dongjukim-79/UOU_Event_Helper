@@ -20,3 +20,11 @@ export function latestAiGeneration(gens: GenerationRecord[]): GenerationRecord |
     if (g.kind !== 'user' && !isDiscardedRewrite(g, gens) && (!best || g.created_at > best.created_at)) best = g
   return best
 }
+
+/** 바깥 Claude(MCP 커넥터) 출처 배지 문구. 앱이 쓴 생성본·사용자 수정본이면 null.
+ * provider_id가 있으면 앱 공급자로 검토·재작성을 거친 것이다(docs/mcp-design.md 12장 4). 검토가 실패했으면 그대로 알린다. */
+export function externalSourceLabel(g: Pick<GenerationRecord, 'kind' | 'provider_id' | 'review_failed'>): string | null {
+  if (g.kind !== 'external') return null
+  if (!g.provider_id) return '바깥 Claude 작성'
+  return g.review_failed ? '바깥 Claude 작성 · 앱 검토 실패' : '바깥 Claude 작성 · 앱 검토 거침'
+}

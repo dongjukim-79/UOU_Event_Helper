@@ -118,7 +118,7 @@ def test_manifest_rejects_unknown_roster_field_and_fills_doc_screen():
 
 def test_stage3_modules_closed_by_default_and_open_by_flag(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1   # 2단계 배포는 사용자 확인 뒤
+    assert registry.IMPLEMENTED_STAGE == 2   # 2단계 공개(2026-11-21). 3단계는 아직 플래그로만
     assert not any(registry.get(mid).implemented for mid in STAGE3)
     monkeypatch.setenv(registry.ENV_MODULES, "roster,signin_paper")
     assert registry.get("roster").implemented and registry.get("signin_paper").implemented

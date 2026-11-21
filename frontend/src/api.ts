@@ -480,7 +480,9 @@ export interface ReviewNote {
 export interface GenerationRecord {
   id: string // 'g_…' 생성본(AI 또는 코드), 'u_…' 보존한 사용자 수정본
   created_at: string
-  kind: 'ai' | 'code' | 'user' // code = AI 없이 코드가 만든 생성본(행사 예산표)
+  // code = AI 없이 코드가 만든 생성본(행사 예산표). external = 바깥 Claude(데스크톱·Claude Code MCP 커넥터)가 쓴
+  // 표식 원고에 앱이 블록을 끼우고 앱 공급자로 검토·재작성을 거친 생성본(docs/mcp-design.md 12장 4)
+  kind: GenerationKind
   file: string
   sha256: string
   provider_id: string | null
@@ -496,7 +498,13 @@ export interface GenerationRecord {
   elapsed_s: number
   queue_wait_s: number
   llm_s: number
+  // MCP 커넥터(기본값 — 옛 기록에는 없다). kind external이면 author 'external:claude-mcp', provider_id·model은 검토에 쓴 앱 공급자
+  author?: string | null
+  note?: string // 바깥 작성자가 남긴 한 줄 메모(submit_draft note)
 }
+
+export const GENERATION_KINDS = ['ai', 'code', 'user', 'external'] as const
+export type GenerationKind = (typeof GENERATION_KINDS)[number]
 
 export type ExportFormat = 'hwpx' | 'pdf' | 'txt' // txt = 전자결재 본문 평문
 export type ExportRole = 'main' | 'attachment' | 'approval_body' | 'summary' // summary = 7단계 결과보고 1장 요약
@@ -512,6 +520,35 @@ export interface ExportRecord {
   warnings: string[]
   at: string
   pages?: number | null // 7단계: 쪽 수(1장 요약 쪽수 경고)
+}
+
+// ---- MCP 커넥터 접근(설정 화면, app/api/mcp.py·app/mcp_access.py, docs/mcp-design.md 5-5·9장) ---------------
+
+/** 커넥터 수준. off = 토큰 없음, read = 읽기만(기본), brief = + 작성 지침·저장 없는 검사, write = + 초안 저장(생성본으로만). */
+export const MCP_LEVELS = ['off', 'read', 'brief', 'write'] as const
+export type McpLevel = (typeof MCP_LEVELS)[number]
+
+/** 등록 문구(화면에 보여 주고 복사만 한다 — 앱은 claude_desktop_config.json 등 사용자 설정 파일을 고치지 않는다). 비밀값 없음. */
+export interface McpRegisterHint {
+  command: string // 다리 실행 파일(같은 venv의 uou-event-helper-mcp)
+  desktop_json: string // claude_desktop_config.json의 mcpServers 항목
+  claude_code: string // claude mcp add 한 줄
+}
+
+/** GET·PUT /api/mcp/access(브라우저 토큰 전용). 토큰 값은 내주지 않는다(다리는 session.json에서 읽는다). */
+export interface McpAccessView {
+  level: McpLevel
+  enabled: boolean // MCP 토큰이 발급돼 있는가(off면 거짓)
+  issued_at: string | null
+  session_file: string | null // 다리가 읽는 session.json 위치
+  levels: McpLevel[]
+  external_modules: string[] // 바깥 초안을 받는 모듈(1차: coop_letter·plan)
+  registration: McpRegisterHint
+}
+
+/** PUT /api/mcp/access 본문. 바꾸면 토큰을 새로 발급한다(옛 토큰은 바로 403). 같은 수준을 다시 보내면 재발급만. */
+export interface McpAccessUpdate {
+  level: McpLevel
 }
 
 // ---- 작업 ----------------------------------------------------------------------
@@ -3648,6 +3685,10 @@ export const api = {
   checkProvider: (id: string) => request<ProviderStatus>('POST', `/api/providers/${enc(id)}/check`),
   // 저장하지 않은 공급자 점검(처음 실행·추가 중, D7)
   checkProviderConfig: (config: ProviderConfig) => request<ProviderStatus>('POST', '/api/providers/check', config),
+
+  // MCP 커넥터 접근(설정 화면 'Claude 데스크톱 연결'). 브라우저 토큰으로만 부른다 — MCP 토큰으로는 403
+  getMcpAccess: () => request<McpAccessView>('GET', '/api/mcp/access'),
+  putMcpAccess: (level: McpLevel) => request<McpAccessView>('PUT', '/api/mcp/access', { level } satisfies McpAccessUpdate),
 
   // 행사
   listEvents: () => request<EventListView>('GET', '/api/events'),

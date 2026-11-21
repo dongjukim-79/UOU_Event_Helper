@@ -56,7 +56,7 @@ def test_stage4_module_declarations():
 
 def test_stage4_closed_by_default_and_open_by_flag(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1   # 4단계 작업에서 올리지 않는다(1-2 선행 조건)
+    assert registry.IMPLEMENTED_STAGE == 2   # 2단계까지 공개(2026-11-21). 4단계는 플래그로만
     assert not any(registry.get(mid).implemented for mid in STAGE4)
     monkeypatch.setenv(registry.ENV_MODULES, "poster")
     assert registry.get("poster").implemented

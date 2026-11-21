@@ -520,9 +520,9 @@ def test_secret_prefixes_frsubmit_frinbox(cfg, root, mem_keyring):
 # 등록부(6-1·7장·9-2·9-4)
 # =============================================================================
 
-def test_stage_still_1_and_stage7_closed(monkeypatch):
+def test_stage_still_2_and_stage7_closed(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2
     for mid in ("report", "retro"):
         assert not registry.get(mid).implemented
     # 질문 6-1 (a): 앱 전역 모듈은 단계 공개의 예외
@@ -594,13 +594,14 @@ def test_held_modules(monkeypatch):
 
 def test_preview_modules_registry(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    registry.set_preview_modules(["plan", "없는모듈", 3])
-    assert registry.preview_modules() == {"plan"}
-    assert registry.get("plan").implemented and registry.is_preview(registry.get("plan"))
-    assert not registry.get("press").implemented
-    assert not registry.is_preview(registry.get("schedule"))
+    # 2단계는 공개됐으므로(2026-11-21) 공개 단계 밖인 3단계 모듈로 본다
+    registry.set_preview_modules(["roster", "없는모듈", 3])
+    assert registry.preview_modules() == {"roster"}
+    assert registry.get("roster").implemented and registry.is_preview(registry.get("roster"))
+    assert not registry.get("nameplate").implemented
+    assert not registry.is_preview(registry.get("schedule")) and not registry.is_preview(registry.get("plan"))
     registry.set_preview_modules(())
-    assert not registry.get("plan").implemented
+    assert not registry.get("roster").implemented
 
 
 def test_preview_modules_via_settings_and_app(cfg, root, monkeypatch):

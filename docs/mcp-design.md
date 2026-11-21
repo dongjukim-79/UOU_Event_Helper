@@ -1,6 +1,6 @@
 # 행사도우미 MCP 커넥터 설계 (데스크톱·Claude Code용)
 
-> 상태: 설계안 (2026-11-21). 코드는 아직 없다.
+> 상태: 1차 구현 (2026-11-21). 백엔드 7장·다리 8장·등록 9장. 프런트 배지(7-6)는 별도.
 > 바탕: 설계안 셋(안 1 얇은 HTTP 다리, 안 2 직접 import, 안 3 업무 흐름 중심)을 심사해 안 3을 뼈대로 삼고 안 1·안 2의 장점을 붙였다. 심사표는 맨 끝 부록에 있다.
 > 관련 문서: `decisions.md`(결정 5·7·16·27, 2026-11-20~21 LLM 결정), `stage2-design.md`(사용자 수정본 보호), `changes-design.md`(바뀜 판정).
 
@@ -259,7 +259,17 @@
 
 ## 9. 등록 방법
 
-**Claude 데스크톱** — `~/Library/Application Support/Claude/claude_desktop_config.json`의 `mcpServers`에 추가. 비밀값 없음.
+> 1차 구현(2026-11-21) 기준. 경로는 이 저장소를 `/Users/<이름>/Dev/UOU_Event_Helper`에 둔 맥 예다. 다른 곳이면 앞부분만 바꾼다.
+> 앱은 사용자 설정 파일(`claude_desktop_config.json` 등)을 고치지 않는다. 앱의 `GET /api/mcp/access`가 이 PC의 실제 경로로 된 등록 문구를 돌려주고, 사람이 붙여 넣는다.
+
+**설치(한 번)** — 백엔드와 같은 venv에 선택 의존성으로 넣는다. `mcp==1.30.0`(공식 MCP Python SDK, MIT)으로 고정했다. 2.x는 `httpx2` 등 의존이 갈라져 앱 venv와 겹치므로 1.x 마지막 판을 쓴다.
+```bash
+cd /Users/<이름>/Dev/UOU_Event_Helper/backend
+.venv/bin/pip install -e '.[mcp]'
+# → .venv/bin/uou-event-helper-mcp 생성(= python -m mcp_bridge)
+```
+
+**Claude 데스크톱** — `~/Library/Application Support/Claude/claude_desktop_config.json`(윈도우 `%APPDATA%\Claude\claude_desktop_config.json`)의 `mcpServers`에 추가. 비밀값 없음.
 ```json
 {
   "mcpServers": {
@@ -271,20 +281,34 @@
   }
 }
 ```
-- `UOU_EVENT_HELPER_MCP_LEVEL`: `read`(쓰기·작성 도구 3개를 목록에서 뺌, 기본값) 또는 `draft`.
-- venv 경로는 실제 설치 위치에 맞춘다. 등록 뒤 데스크톱을 다시 켠다.
+- `UOU_EVENT_HELPER_MCP_LEVEL`: `read`(쓰기·작성 도구 3개를 목록에서 뺌, 기본값) 또는 `draft`. 그 밖의 값은 `read`로 본다.
+- 실제 허용은 앱 설정의 커넥터 권한(`off`·`read`·`brief`·`write`, `<config_dir>/mcp_access.json`)이 정한다. 다리 수준은 목록을 줄이는 이중 장치다. 앱 권한이 모자라면 다리는 요청을 보내지 않고 `connector_level`(필요한 권한 이름 포함)로 안내한다.
+- 앱 설정 폴더를 바꿔 쓰면(`UOU_EVENT_HELPER_CONFIG_DIR`) 같은 값을 `env`에 넣는다. 앱이 그 환경변수로 켜져 있으면 `GET /api/mcp/access`의 등록 문구에 이미 들어 있다.
+- 등록 뒤 데스크톱을 다시 켠다.
 
 **Claude Code**
 ```bash
 claude mcp add uou-event-helper -s user -e UOU_EVENT_HELPER_MCP_LEVEL=draft -- \
   /Users/<이름>/Dev/UOU_Event_Helper/backend/.venv/bin/uou-event-helper-mcp
 ```
+- 읽기만 붙여 써 보려면(11장 1차 (a)) `UOU_EVENT_HELPER_MCP_LEVEL=read`로 등록한다.
+- 프롬프트는 `/mcp__uou-event-helper__write_plan <행사>`·`write_doc`·`weekly_checkup`.
 
 **재귀 없음**: 앱이 띄우는 클로드 CLI는 `--strict-mcp-config --tools ""`로 사용자 MCP를 끈다(llm/cli.py). 전역 등록해도 앱 안 생성이 이 MCP를 다시 부르지 않는다.
 
-**동료 배포**: README에 "선택: 데스크톱 커넥터" 절을 두고 `pip install -e 'backend[mcp]'` 한 줄과 위 JSON을 싣는다. 2차에서 앱 설정 화면에 "커넥터 등록 문구 복사" 버튼을 검토한다.
+**동료 배포**: README "선택: Claude 데스크톱·Claude Code 커넥터" 절에 설치 한 줄과 위 JSON·명령을 실었다. 앱 설정 화면의 "커넥터 등록 문구 복사" 버튼은 `GET /api/mcp/access`의 `registration`을 쓰면 된다.
 
----
+### 9-1. 다리 구현 메모 (1차)
+- 파일: `backend/mcp_bridge/` — `__main__.py`(진입점, stdout 보호), `server.py`(도구 6개·prompts 3개·resources 2개·instructions), `session.py`(session.json·pid·config_dir), `client.py`(허용 목록·403 재독·오류 꼴), `envelope.py`(데이터 봉투), `texts.py`(지침·prompt·resource 글, 표식 사전 사본).
+- stdout 보호: 시작할 때 프로토콜용 fd를 복제해 두고 fd 1을 stderr로 돌린다. 어떤 라이브러리가 print를 해도 프로토콜 줄에 섞이지 않는다.
+- pid 확인: 유닉스는 `os.kill(pid, 0)`. 윈도우에서는 `os.kill`이 프로세스를 끝내므로 `OpenProcess`·`GetExitCodeProcess`로 본다.
+- 3장 표에서 달라진 것
+  - `read_doc`에 `job_id?`를 더했다. `submit_draft`가 돌려준 작업의 검토·재작성 결과(`DraftStatus`)를 함께 낸다(12장 4의 "결과는 read_doc으로 확인"). 작업이 아직 돌고 있으면 다리가 최대 40초(`JOB_WAIT_S`) 2초 간격으로 기다렸다 낸다 — 실제 claude -p 시험에서 모델이 곧바로 세 번 되묻고 '진행 중'으로 끝낸 일이 있어서다.
+  - `check_draft`에 `brief_token?`을 더했다. 주면 지침이 바뀌었는지(`brief_changed`)도 알려 준다.
+  - 쓰기 도구(`get_writing_brief`·`check_draft`·`submit_draft`)에는 `part`를 두지 않았다. 1차 백엔드가 `main`만 받기 때문이다. `read_doc`은 `part`를 받는다(계획서 `approval_body` 읽기).
+  - `module`은 id 또는 이름(예: "계획서")을 받는다. 후보가 여럿이면 `ambiguous_module`.
+  - 표식 사전 resource는 앱 `blocks/markers.py`를 import할 수 없어 계획서·공문용 표식을 사본으로 둔다. 시험이 앱 사전과 글자까지 같은지 확인한다.
+- 결과 봉투: 문서 본문, 행사 purpose·summary·notes·대상 설명·진행표, 직접 넣은 업무 제목·업무 메모, 바뀜 문구, findings의 메시지·발췌, 생성 메모를 봉투에 넣는다. 작성 지침은 따로 `〔행사도우미 작성 지침 — …〕`로 감싼다(원고 작성 기준이지만 그 안의 행사 사실도 사람이 쓴 글이라서).
 
 ## 10. 시험 계획
 

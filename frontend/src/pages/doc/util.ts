@@ -134,12 +134,13 @@ export function latestExports(exports: ExportRecord[]): ExportRecord[] {
 }
 
 // 새 생성본 고르기·버린 재작성본 판정은 node 시험을 위해 generations.ts에 둔다(값 import 없는 순수 모듈).
-export { isDiscardedRewrite, latestAiGeneration } from './generations'
+export { externalSourceLabel, isDiscardedRewrite, latestAiGeneration } from './generations'
 
 /** 생성 기록 종류의 화면 이름. userLabel은 사용자 수정본을 부르는 말(이력 '내 수정본', 비교 '보존한 수정본'). */
 export function generationLabel(kind: GenerationRecord['kind'], userLabel = '내 수정본'): string {
   if (kind === 'ai') return 'AI 생성본'
   if (kind === 'code') return '자동 생성본'
+  if (kind === 'external') return '바깥 Claude 초안' // 출처 배지(externalSourceLabel)를 옆에 함께 단다
   return userLabel
 }
 

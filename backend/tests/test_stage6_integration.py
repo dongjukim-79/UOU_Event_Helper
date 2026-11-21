@@ -149,7 +149,7 @@ def test_registry_modules_match_routes_and_screen():
         assert not {"pumui", "gyeolui"} & set(mm.reads_artifacts), mm.id
         for t in mm.schedule:
             assert not {"pumui", "pumui_submit", "gyeolui", "gyeolui_submit"} & {t.key, *t.depends_on}, (mm.id, t.key)
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2
 
 
 # ---- 공통 회계 경로(app/accounting/api.py) -----------------------------------------------------------------

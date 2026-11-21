@@ -31,3 +31,17 @@ test('새 생성본 알림: 사용자 수정본은 빼고 가장 늦은 생성�
   assert.equal(L.latestAiGeneration([u]), null)
   assert.equal(L.latestAiGeneration([gen('g3', '2026-11-19T12:00:00+09:00', { discarded_rewrite: true, rejected_rewrite: true })]), null)
 })
+
+test('바깥 Claude 배지: external만, 앱 공급자로 검토했으면 "앱 검토 거침"', () => {
+  assert.equal(L.externalSourceLabel(gen('g1', '2026-11-21T10:00:00+09:00')), null)
+  assert.equal(L.externalSourceLabel(gen('u1', '2026-11-21T10:00:00+09:00', { kind: 'user' })), null)
+  assert.equal(L.externalSourceLabel(gen('g2', '2026-11-21T10:00:00+09:00', { kind: 'external', provider_id: 'claude_cli', review_failed: false })), '바깥 Claude 작성 · 앱 검토 거침')
+  assert.equal(L.externalSourceLabel(gen('g3', '2026-11-21T10:00:00+09:00', { kind: 'external', provider_id: null })), '바깥 Claude 작성')
+  assert.equal(L.externalSourceLabel(gen('g4', '2026-11-21T10:00:00+09:00', { kind: 'external', provider_id: 'claude_cli', review_failed: true })), '바깥 Claude 작성 · 앱 검토 실패')
+})
+
+test('새 생성본 알림: 바깥 Claude 초안도 새 생성본으로 고른다', () => {
+  const a = gen('g1', '2026-11-21T09:00:00+09:00')
+  const x = gen('g2', '2026-11-21T11:00:00+09:00', { kind: 'external', provider_id: 'claude_cli' })
+  assert.equal(L.latestAiGeneration([a, x]), x)
+})

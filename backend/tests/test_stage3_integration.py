@@ -139,7 +139,7 @@ def test_routes_answer_through_create_app_without_manual_mount(ctx, monkeypatch)
 def test_stage3_closed_by_default(ctx, monkeypatch):
     _, client, eid, _ = ctx
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2
     for path in (f"/api/events/{eid}/roster", f"/api/events/{eid}/privacy", f"/api/events/{eid}/privacy/alerts",
                  f"/api/events/{eid}/print/nameplate", f"/api/events/{eid}/seating", f"/api/events/{eid}/parking",
                  f"/api/events/{eid}/notice", "/api/parking/check"):

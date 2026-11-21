@@ -13,6 +13,12 @@
 | POST | /api/bundles/{id}/try/{module} | SuggestRequest(추가 지침) → 202 JobView. 지어낸 예시 행사로 생성·내보내기 |
 | GET | /api/bundle-trials/{job_id} | TrialView |
 | GET | /api/bundle-trials/{job_id}/files/{name} | 시험 산출 파일 |
+| GET | /api/events/{id}/docs/{module}/brief | MCP: 작성 지침(BriefView — 앱 초안 지침 그대로 + brief_token) |
+| POST | /api/events/{id}/docs/{module}/check | MCP: 저장 없는 검사(CheckRequest → CheckResult) |
+| POST | /api/events/{id}/docs/{module}/drafts | MCP: 바깥 초안 저장(DraftRequest → 202 DraftAccepted, 검토·재작성 작업) |
+| GET | /api/events/{id}/docs/{module}/drafts/{job_id} | MCP: 바깥 초안 작업 상태·결과(DraftStatus) |
+
+MCP 경로(docs/mcp-design.md 3·7장)는 app.pipeline.external의 공용 함수를 부른다. 1차는 계획서·협조 공문만 쓴다.
 
 진행 상황은 GET /api/jobs/{job_id}(1초 폴링)로 본다. 끝나면(state=done) 문서 화면은 GET …/docs/{module}을 다시 읽는다.
 """
@@ -36,6 +42,7 @@ from app.docs import store as ds
 from app.jobs import JobConflict, JobNotFound
 from app.jobs.api import conflict_error, get_manager, not_found_error
 from app.pipeline import budget as budget_mod
+from app.pipeline import external as ext_mod
 from app.pipeline import export as export_mod
 from app.pipeline import generate as gen
 from app.pipeline import refill as refill_mod
@@ -349,3 +356,113 @@ def bundle_trial_file(request: Request, job_id: str, name: str) -> FileResponse:
     except ds.DocNotFound as e:
         raise ApiError(404, "not_found", str(e)) from e
     return FileResponse(path, filename=path.name)
+
+
+# ---- MCP 커넥터: 지침·검사·바깥 초안(docs/mcp-design.md 3장·7-2·12장) -------------------------------
+
+def _ext_context(request: Request, event_id: str, module_id: str, *, write: bool) -> tuple:
+    ext_mod.open_doc_module(module_id, write=write)
+    return _context(request, event_id, module_id)
+
+
+def _names(request: Request, ctx: DocContext) -> ext_mod.NameFilter:
+    return ext_mod.NameFilter.for_event(ctx.event, ctx.folder, ctx.settings)
+
+
+def _rate(request: Request) -> ext_mod.RateLimiter:
+    r = getattr(request.app.state, "mcp_rate", None)
+    if r is None:
+        r = request.app.state.mcp_rate = ext_mod.RateLimiter()
+    return r
+
+
+def _mcp_jobs(request: Request) -> dict:
+    jobs = getattr(request.app.state, "mcp_jobs", None)
+    if jobs is None:
+        jobs = request.app.state.mcp_jobs = {}
+    return jobs
+
+
+@router.get("/api/events/{event_id}/docs/{module_id}/brief", response_model=ext_mod.BriefView)
+async def external_brief(request: Request, event_id: str, module_id: str, part: str | None = None) -> ext_mod.BriefView:
+    ext_mod.main_part(part)
+    _, ctx = await asyncio.to_thread(_ext_context, request, event_id, module_id, write=True)
+    prep = await asyncio.to_thread(ext_mod.prepare, ctx)
+    return await asyncio.to_thread(ext_mod.brief, prep)
+
+
+@router.post("/api/events/{event_id}/docs/{module_id}/check", response_model=ext_mod.CheckResult)
+async def external_check(request: Request, event_id: str, module_id: str, body: ext_mod.CheckRequest,
+                         part: str | None = None) -> ext_mod.CheckResult:
+    """저장 없는 검사 — 디스크에 아무것도 쓰지 않는다. 끼운 최종 본문은 돌려주지 않는다(실명이 들어가므로)."""
+    ext_mod.main_part(part)
+    ext_mod.check_size(body.markdown)
+    _, ctx = await asyncio.to_thread(_ext_context, request, event_id, module_id, write=True)
+    prep = await asyncio.to_thread(ext_mod.prepare, ctx)
+    names = await asyncio.to_thread(_names, request, ctx)
+    return await asyncio.to_thread(ext_mod.check, prep, body.markdown, names)
+
+
+@router.post("/api/events/{event_id}/docs/{module_id}/drafts", response_model=ext_mod.DraftAccepted,
+             status_code=202)
+async def external_draft(request: Request, event_id: str, module_id: str, body: ext_mod.DraftRequest,
+                         part: str | None = None) -> ext_mod.DraftAccepted:
+    """바깥 초안 저장. 순서: 열림·크기 → 필수 기본정보(422 missing_inputs) → 지침 지문(409 stale_brief) →
+    모르는 표식(422 invalid_markers) → 분당 상한(429 rate_limited) → 작업 등록(409 job_busy).
+    작업 안에서 앱 [만들기]와 같은 정리·블록·검사·검토·재작성을 돌리고 생성본으로 남긴다(adopt='never')."""
+    ext_mod.main_part(part)
+    ext_mod.check_size(body.markdown)
+    store, ctx = await asyncio.to_thread(_ext_context, request, event_id, module_id, write=True)
+    prep = await asyncio.to_thread(ext_mod.prepare, ctx)
+    size, _ = await asyncio.to_thread(ext_mod.validate_submit, prep, body)
+    names = await asyncio.to_thread(_names, request, ctx)
+    manager = get_manager(request)
+    queue = manager.queue
+    reviewed = bool(ctx.module.review_rewrite)
+    if manager.running(event_id, module_id) is not None:
+        raise ext_mod.ExternalError(409, "job_busy", "이 문서는 앱에서 작업 중입니다 — 앱 작업이 끝난 뒤 다시 저장하세요.")
+    _rate(request).take(event_id, module_id)
+    source = gen.ExternalSource(markdown={ds.MAIN: body.markdown}, note=body.note.strip(), author=ext_mod.AUTHOR)
+    expected = "kept_as_new_draft" if ds.current_sha(ctx.folder, module_id) is not None else "became_current"
+
+    async def run(job):
+        rec = {"tool": "submit_draft", "event_id": event_id, "module_id": module_id, "job_id": job.job_id,
+               "note": source.note, "bytes": size}
+        try:
+            outcome = await gen.run(prep, job, queue, store=store, event_id=event_id, external=source)
+        except BaseException as e:
+            await asyncio.to_thread(ext_mod.write_log, ctx.folder,
+                                    {**rec, "state": "cancelled" if isinstance(e, asyncio.CancelledError) else "failed",
+                                     "error": type(e).__name__})
+            raise
+        result = await asyncio.to_thread(ext_mod.draft_result, ctx.event, ctx.folder, module_id, outcome, names)
+        await asyncio.to_thread(ext_mod.write_log, ctx.folder,
+                                {**rec, "state": "done", "generation_id": result.generation_id,
+                                 "outcome": result.outcome, "reviewed": result.reviewed})
+        return result
+
+    try:
+        view = manager.submit(event_id, module_id, run, provider=prep.provider if reviewed else None,
+                              kind=ext_mod.JOB_KIND, initial_state="checking", depends_on=[])
+    except JobConflict as e:
+        raise ext_mod.ExternalError(409, "job_busy", "이 문서는 앱에서 작업 중입니다 — 앱 작업이 끝난 뒤 다시 저장하세요.") from e
+    _mcp_jobs(request)[view.id] = (event_id, module_id)
+    return ext_mod.DraftAccepted(
+        job_id=view.id, job=view, expected_outcome=expected, review_after_submit=reviewed, bytes=size,
+        status_path=f"/api/events/{event_id}/docs/{module_id}/drafts/{view.id}",
+        app_hint=ext_mod.APP_HINT_CURRENT if expected == "became_current" else ext_mod.APP_HINT)
+
+
+@router.get("/api/events/{event_id}/docs/{module_id}/drafts/{job_id}", response_model=ext_mod.DraftStatus)
+async def external_draft_status(request: Request, event_id: str, module_id: str, job_id: str) -> ext_mod.DraftStatus:
+    if _mcp_jobs(request).get(job_id) != (event_id, module_id):
+        raise not_found_error(job_id)
+    manager = get_manager(request)
+    try:
+        view = await manager.get_live(job_id)
+    except JobNotFound:
+        raise not_found_error(job_id) from None
+    result = manager.result(job_id) if view.state == "done" else None
+    return ext_mod.DraftStatus(job=view, done=view.state in ("done", "failed", "cancelled"),
+                               result=result if isinstance(result, ext_mod.DraftResult) else None,
+                               error=view.error)

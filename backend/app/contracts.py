@@ -765,8 +765,10 @@ class GenerationRecord(BaseModel):
     id: str                             # 'g_' + 시각, 사용자판은 'u_' + 시각
     created_at: datetime
     # ai = AI가 쓴 생성본, code = AI 없이 코드가 전부 만든 생성본(행사 예산표 문서),
-    # user = 채택·덮어쓰기 때 보존한 사용자 수정본(id 머리 'u_'와 같음)
-    kind: Literal["ai", "code", "user"] = "ai"
+    # user = 채택·덮어쓰기 때 보존한 사용자 수정본(id 머리 'u_'와 같음),
+    # external = 바깥 Claude(데스크톱·Claude Code MCP 커넥터)가 쓴 표식 원고에 앱이 블록을 끼우고 앱 공급자로
+    # 검토·재작성을 거친 생성본(docs/mcp-design.md 12장 4). provider_id·model은 검토에 쓴 앱 공급자다
+    kind: Literal["ai", "code", "user", "external"] = "ai"
     file: str                           # generations/<id>.md
     sha256: str
     provider_id: str | None = None
@@ -782,6 +784,9 @@ class GenerationRecord(BaseModel):
     elapsed_s: float = 0.0              # 전체(= queue_wait_s + llm_s + 코드 처리)
     queue_wait_s: float = 0.0           # 앱 안 대기
     llm_s: float = 0.0                  # AI 호출 시간 합(서버 쪽 대기 포함). 완료 조건 5의 기준
+    # ---- MCP 커넥터(docs/mcp-design.md, 기본값 — 옛 meta.json도 그대로 읽힌다) ----
+    author: str | None = None           # 원고를 쓴 쪽. kind external이면 'external:claude-mcp'
+    note: str = ""                      # 바깥 작성자가 남긴 한 줄 메모(submit_draft note)
 
 
 class ExportRecord(BaseModel):

@@ -286,17 +286,20 @@ def test_manifest_rejects_bad_numbers(field, value):
 
 def test_module_flag_env(monkeypatch, client):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1
-    assert not registry.get("plan").implemented
-    monkeypatch.setenv(registry.ENV_MODULES, " budget_table , plan,,없는모듈")
-    assert registry.enabled_flags() == {"budget_table", "plan", "없는모듈"}
-    assert registry.get("plan").implemented and registry.get("budget_table").implemented
-    assert not registry.get("press").implemented and registry.get("schedule").implemented
+    # 2단계는 공개됐다(2026-11-21, docs/mcp-design.md 12장 2) — 플래그는 그 뒤 단계 모듈을 하나씩 연다
+    assert registry.IMPLEMENTED_STAGE == 2
+    assert registry.get("plan").implemented and not registry.get("roster").implemented
+    monkeypatch.setenv(registry.ENV_MODULES, " roster , poster,,없는모듈")
+    assert registry.enabled_flags() == {"roster", "poster", "없는모듈"}
+    assert registry.get("roster").implemented and registry.get("poster").implemented
+    assert not registry.get("banner").implemented and registry.get("schedule").implemented
     # 7단계 앱 전역 모듈(기능 요청·요청함)은 단계 공개의 예외(stage7-design 질문 6-1 (a))
-    assert [m.id for m in registry.enabled_modules()] == ["schedule", "plan", "budget_table",
-                                                        "feature_request", "feature_inbox"]
+    assert [m.id for m in registry.enabled_modules()] == [
+        "schedule", "plan", "budget_table", "coop_letter", "venue", "scenario", "press", "roster", "poster",
+        "feature_request", "feature_inbox"]
     mods = {m["id"]: m for m in client.get("/api/modules").json()}
-    assert mods["plan"]["implemented"] and not mods["coop_letter"]["implemented"]
+    assert mods["plan"]["implemented"] and mods["coop_letter"]["implemented"] and not mods["plan"]["preview"]
+    assert mods["roster"]["implemented"] and mods["roster"]["env_flag"] and not mods["banner"]["implemented"]
 
 
 # ---- 요청 단위 timeout ------------------------------------------------------

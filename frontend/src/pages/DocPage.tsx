@@ -29,7 +29,7 @@ import BudgetSuggest from './doc/BudgetSuggest'
 import ExportPanel from './doc/ExportPanel'
 import InputsForm from './doc/InputsForm'
 import PdfPreview from './doc/PdfPreview'
-import { generationLabel, isDiscardedRewrite, isDocModule, latestAiGeneration, refillKeyLabel, seconds, shortStamp } from './doc/util'
+import { externalSourceLabel, generationLabel, isDiscardedRewrite, isDocModule, latestAiGeneration, refillKeyLabel, seconds, shortStamp } from './doc/util'
 import './doc/doc.css'
 import ReportPage from './stage7/ReportPage'
 
@@ -404,7 +404,16 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
 
       {newest && (
         <div className="notice notice-info" role="note">
-          <strong>새 생성본이 있습니다</strong> ({shortStamp(newest.created_at)}). 직접 고친 현재본은 그대로 두었습니다.
+          <strong>새 생성본이 있습니다</strong> ({shortStamp(newest.created_at)}).{' '}
+          {newest.kind === 'external'
+            ? '바깥 Claude(데스크톱 연결)가 쓴 초안입니다. 현재본은 그대로 두었으니 비교해 보고 고르세요.'
+            : '직접 고친 현재본은 그대로 두었습니다.'}
+          {externalSourceLabel(newest) && (
+            <>
+              {' '}
+              <Badge tone="info">{externalSourceLabel(newest)}</Badge>
+            </>
+          )}
           <div className="notice-actions row-gap wrap">
             <button type="button" className="secondary small-btn" disabled={busy} onClick={() => void view(newest)}>
               새 생성본 보기
@@ -424,6 +433,12 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
           <div className="page-head">
             <h2 id="cmp-h">
               {generationLabel(viewing.rec.kind, '보존한 수정본')} · {shortStamp(viewing.rec.created_at)}
+              {externalSourceLabel(viewing.rec) && (
+                <>
+                  {' '}
+                  <Badge tone="info">{externalSourceLabel(viewing.rec)}</Badge>
+                </>
+              )}
             </h2>
             <div className="row-gap wrap">
               {viewing.text.sha256 !== doc.sha256 && (
@@ -437,6 +452,9 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
             </div>
           </div>
           {viewing.text.sha256 === doc.sha256 && <p className="small muted">지금 현재본과 같은 판입니다.</p>}
+          {viewing.rec.kind === 'external' && viewing.rec.note && (
+            <p className="small muted">바깥 Claude 메모: {viewing.rec.note}</p>
+          )}
           <MarkdownView markdown={viewing.text.markdown} />
         </section>
       )}
@@ -673,19 +691,21 @@ function HistoryPanel({
                 <strong className="small">{generationLabel(g.kind)}</strong>
                 <span className="small muted">{shortStamp(g.created_at)}</span>
                 {g.sha256 === currentSha && <Badge tone="ok">현재본</Badge>}
+                {externalSourceLabel(g) && <Badge tone="info">{externalSourceLabel(g)}</Badge>}
                 {isDiscardedRewrite(g, gens) ? (
                   <Badge tone="warn">재작성본(남기지 않음)</Badge>
                 ) : (
                   g.rejected_rewrite && <Badge tone="plain">재작성본을 버리고 남긴 초안</Badge>
                 )}
               </div>
-              {g.kind === 'ai' && (
+              {(g.kind === 'ai' || g.kind === 'external') && (
                 <p className="small muted">
-                  {[g.model, g.elapsed_s ? `${seconds(g.elapsed_s)}` : '', g.queue_wait_s >= 1 ? `대기 ${seconds(g.queue_wait_s)}` : '', g.rewrite_rounds ? `다시 쓰기 ${g.rewrite_rounds}회` : '', g.review_failed ? '검토 실패' : '']
+                  {[g.kind === 'external' && g.model ? `검토 ${g.model}` : g.model, g.elapsed_s ? `${seconds(g.elapsed_s)}` : '', g.queue_wait_s >= 1 ? `대기 ${seconds(g.queue_wait_s)}` : '', g.rewrite_rounds ? `다시 쓰기 ${g.rewrite_rounds}회` : '', g.review_failed ? '검토 실패' : '']
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
               )}
+              {g.kind === 'external' && g.note && <p className="small muted">메모: {g.note}</p>}
               <div className="row-gap wrap">
                 <button type="button" className="secondary small-btn" disabled={busy} onClick={() => onView(g)}>
                   보기

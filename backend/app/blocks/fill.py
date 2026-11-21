@@ -598,6 +598,38 @@ def strip_boundaries(markdown: str) -> str:
     return "\n".join(out)
 
 
+# ---- 접기(MCP 커넥터 read_doc, docs/mcp-design.md 7-3) -----------------------------------
+
+class BoundariesBroken(ValueError):
+    """경계 주석 짝이 맞지 않아 블록을 표식으로 접을 수 없다. 실명이 새지 않게 본문을 내보내지 않는다."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("경계 주석이 깨져 표식 원고로 바꿀 수 없습니다: " + "; ".join(problems))
+        self.problems = problems
+
+
+def unfill_blocks(markdown: str) -> str:
+    """끼운 고정 블록(<!-- block:… -->…<!-- /block -->)을 원래 표식(〔…〕)으로 되돌린다.
+
+    insert_blocks의 거꾸로다: 줄 묶음 블록은 표식 한 줄, 줄 안 블록은 그 자리 표식. 경계 밖 글은 그대로 둔다.
+    경계가 깨졌으면(짝 없음·겹침) BoundariesBroken — 블록 안 이름·연락처가 그대로 나가는 것보다 거부가 낫다.
+    """
+    crlf = "\r\n" in markdown
+    text = _lf(markdown)
+    parsed = parse_boundaries(text)
+    if parsed.problems:
+        raise BoundariesBroken([msg for _, msg in parsed.problems])
+    out: list[str] = []
+    pos = 0
+    for span in sorted(parsed.spans, key=lambda s: s.start):
+        out.append(text[pos:span.start])
+        out.append(marker(span.key))
+        pos = span.end
+    out.append(text[pos:])
+    folded = "".join(out)
+    return folded.replace("\n", "\r\n") if crlf else folded
+
+
 # ---- 다시 채우기 ---------------------------------------------------------------------
 
 class RefillRefused(Exception):
@@ -746,5 +778,5 @@ __all__ = [
     "MARKERS", "RequiredBlock", "REQUIRED_BLOCKS", "default_required", "required_from_skeleton",
     "skeleton_missing", "InsertResult", "insert_blocks", "strip_boundaries", "RefillRefused",
     "RefillResult", "refill", "check_blocks", "parse_boundaries", "BlockSpan", "sha256", "short_sha",
-    "safe_content", "malformed_hint",
+    "safe_content", "malformed_hint", "unfill_blocks", "BoundariesBroken",
 ]

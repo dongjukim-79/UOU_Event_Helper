@@ -82,7 +82,7 @@ def rec(n: int, text: str = "가상 요청 글입니다.", **kw) -> FRInboxRecor
 # ============================================================================
 
 def test_feature_modules_open_with_stage_one():
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2   # 단계와 상관없이 열린다(2단계 공개 뒤에도)
     assert registry.is_enabled(registry.get("feature_request"))
     assert registry.is_enabled(registry.get("feature_inbox"))
     fi = registry.get("feature_inbox")

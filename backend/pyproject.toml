@@ -32,16 +32,23 @@ dev = [
 test = [
     "zxing-cpp==3.1.1",
 ]
+# 선택: Claude 데스크톱·Claude Code 커넥터 다리(mcp_bridge, docs/mcp-design.md 8·9장). 공식 MCP Python SDK, MIT.
+# 1.x 마지막 판으로 고정한다(2.x는 httpx2 등 의존이 갈라져 앱 venv와 겹친다). 설치: pip install -e '.[mcp]'
+mcp = [
+    "mcp==1.30.0",
+]
 
 [project.scripts]
 uou-event-helper = "app.main:run"
+# 커넥터 다리(stdio MCP 서버). `[mcp]` 선택 의존성이 있어야 돈다
+uou-event-helper-mcp = "mcp_bridge.__main__:main"
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "mcp_bridge*"]
 
 # 2단계: 파이썬이 아닌 앱 자료(지침 파일, 내장 양식 묶음, kordoc 고정 설치 목록·회귀 지문).
 # node_modules는 넣지 않는다 — 설치 스크립트(scripts/install_exporter.*)가 npm ci로 받는다.

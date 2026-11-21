@@ -28,9 +28,12 @@ def test_ids_unique():
 
 def test_implemented_stage(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)   # 개발용 공개 플래그가 켜져 있어도 같은 결과
-    assert registry.IMPLEMENTED_STAGE == 1
+    # 2026-11-21 대표 결정(docs/mcp-design.md 12장 2): 2단계(글 문서)를 모든 사용자에게 공개
+    assert registry.IMPLEMENTED_STAGE == 2
     assert registry.get("schedule").implemented
-    assert not registry.get("plan").implemented
+    assert all(registry.get(m).implemented for m in ("plan", "budget_table", "coop_letter", "venue", "scenario", "press"))
+    assert not registry.is_preview(registry.get("plan"))
+    assert not registry.get("roster").implemented
 
 
 def test_get_unknown():

@@ -1,4 +1,8 @@
-"""앱 생성·실행. 127.0.0.1에만 열고, 시작할 때 만든 토큰이 있어야 /api를 쓸 수 있다."""
+"""앱 생성·실행. 127.0.0.1에만 열고, 시작할 때 만든 토큰이 있어야 /api를 쓸 수 있다.
+
+토큰은 둘이다: 브라우저 토큰(쿠키·헤더, 모든 /api)과 MCP 커넥터 토큰(헤더만, 허용 목록 경로만 — app.mcp_access,
+docs/mcp-design.md 5-5). 둘 다 session.json(0600)에 쓴다.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -19,9 +23,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app import mcp_access
 from app import secrets as secret_store
 from app import settings as settings_mod
 from app.api import brand as brand_api
+from app.api import mcp as mcp_api
 from app.api import events as events_api
 from app.api import system as system_api
 from app.api import attendee_pages as attendee_pages_api
@@ -39,6 +45,7 @@ from app.exporter import api as exporter_api
 from app.jobs import api as jobs_api
 from app.pipeline import api as pipeline_api
 from app.pipeline import hooks as pipeline_hooks
+from app.pipeline.external import ExternalError
 from app.notice import api as notice_api
 from app.parking import api as parking_api
 from app.parking import runner as parking_runner
@@ -75,8 +82,11 @@ _NOT_BUILT = """<!doctype html><html lang="ko"><meta charset="utf-8"><title>행�
 API는 동작 중입니다.</p></body></html>"""
 
 
-def _error(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse(ErrorBody(error=message, code=code).model_dump(), status_code=status)
+def _error(status: int, code: str, message: str, extra: dict | None = None) -> JSONResponse:
+    body = ErrorBody(error=message, code=code).model_dump()
+    if extra:
+        body.update({k: v for k, v in extra.items() if k not in body})
+    return JSONResponse(body, status_code=status)
 
 
 def _host_ok(host: str, port: int | None, dev: bool) -> bool:
@@ -127,8 +137,10 @@ def _load_preview_modules(cfg: Path) -> None:
 
 
 def create_app(*, config_dir: Path | None = None, token: str | None = None,
-               port: int | None = None, frontend_dist: Path | None = None) -> FastAPI:
-    """port를 주면 Host 헤더의 포트까지 확인한다(run()이 준다)."""
+               port: int | None = None, frontend_dist: Path | None = None,
+               mcp_token: str | None = None) -> FastAPI:
+    """port를 주면 Host 헤더의 포트까지 확인한다(run()이 준다). mcp_token을 주면 MCP 토큰으로 그 값을 쓴다
+    (시험용 — 수준은 설정 폴더의 mcp_access.json, 없으면 read)."""
     @asynccontextmanager
     async def lifespan(a: FastAPI):
         # ---- 3단계 시작 정리(docs/stage3-design.md 2-2·4-4) — 실패해도 앱은 뜬다 ----
@@ -160,6 +172,9 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     app = FastAPI(title="행사도우미", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.config_dir = Path(config_dir) if config_dir else settings_mod.config_dir()
     app.state.token = token or secrets.token_urlsafe(32)
+    app.state.mcp = mcp_access.McpAccess.start(app.state.config_dir, token=mcp_token)
+    app.state.session_file = None       # run()이 session.json 위치·포트·pid를 넣는다(설정 화면이 토큰을 새로 쓸 때)
+    app.state.session_info = None
     app.state.today = None  # 시험에서 날짜를 고정할 때 바꾼다
     _load_preview_modules(app.state.config_dir)
     dev = os.environ.get(ENV_DEV) == "1"
@@ -169,6 +184,14 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
         return _error(exc.status, exc.code, exc.message)
+
+    @app.exception_handler(ExternalError)
+    async def _external_error(_: Request, exc: ExternalError):
+        # MCP 경로(app.pipeline.external): ErrorBody + 덧붙임 칸(fields·markers·brief_token·retry_after_s 등)
+        resp = _error(exc.status, exc.code, exc.message, exc.extra)
+        if exc.status == 429 and "retry_after_s" in exc.extra:
+            resp.headers["Retry-After"] = str(exc.extra["retry_after_s"])
+        return resp
 
     @app.exception_handler(NotFound)
     async def _not_found(_: Request, exc: NotFound):
@@ -212,6 +235,14 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
             return _error(403, "forbidden", "허용되지 않은 주소로 접속했습니다. 127.0.0.1 주소로 여세요.")
         if request.url.path.startswith("/api"):
             header = request.headers.get(HEADER)
+            mcp = app.state.mcp
+            if header and mcp.token and hmac.compare_digest(header.encode(), mcp.token.encode()):
+                # MCP 커넥터 토큰: 허용 목록(메서드 + 경로 꼴 + 수준)만. 쿠키로는 받지 않는다
+                if not mcp_access.allowed(mcp.level, request.method, request.url.path,
+                                          dict(request.query_params)):
+                    return _error(403, "forbidden", "행사도우미 커넥터 권한으로는 할 수 없는 요청입니다. "
+                                                    "앱 화면에서 하거나, 설정의 커넥터 권한을 확인하세요.")
+                return await call_next(request)
             given = header or request.cookies.get(COOKIE) or ""
             if not hmac.compare_digest(given.encode(), app.state.token.encode()):
                 return _error(403, "forbidden", "접속 확인이 필요합니다. 앱을 시작할 때 보여 준 주소로 다시 여세요.")
@@ -236,6 +267,7 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
 
     app.include_router(events_api.router)
     app.include_router(system_api.router)
+    app.include_router(mcp_api.router)          # MCP 커넥터 접근 설정(수준·토큰 발급, docs/mcp-design.md 5-5)
     app.include_router(brand_api.router)
     # ---- 2단계 라우터 — 모두 SPA 폴백(아래 /{path:path})보다 먼저 등록한다 ----
     app.include_router(pipeline_api.router)     # 생성·이름 후보·다시 채우기·내보내기·예산 제안·견본 시험
@@ -325,10 +357,9 @@ def _bind(start: int) -> tuple[socket.socket, int]:
                      f"{ENV_PORT} 환경변수로 다른 포트를 지정하세요. ({last})")
 
 
-def _write_session(path: Path, port: int, token: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps({"port": port, "token": token, "pid": os.getpid()}, ensure_ascii=False)
-    settings_mod.write_atomic(path, data, mode=0o600)
+def _write_session(path: Path, port: int, token: str, mcp: mcp_access.McpAccess | None = None) -> None:
+    """session.json(0600): port·token·pid + MCP 커넥터 토큰(mcp_token·mcp_level). 다리는 호출마다 다시 읽는다."""
+    mcp_access.write_session_file(path, port, token, os.getpid(), mcp)
 
 
 def _remove_session(path: Path) -> None:
@@ -353,7 +384,9 @@ def run() -> None:
     token = secrets.token_urlsafe(32)
     app = create_app(config_dir=cfg, token=token, port=port)
     session = cfg / SESSION_FILE
-    _write_session(session, port, token)
+    app.state.session_file = session
+    app.state.session_info = {"port": port, "pid": os.getpid()}
+    _write_session(session, port, token, app.state.mcp)
 
     url = f"http://127.0.0.1:{port}/auth?t={token}"
     print(f"{url} 을 브라우저로 여세요", flush=True)

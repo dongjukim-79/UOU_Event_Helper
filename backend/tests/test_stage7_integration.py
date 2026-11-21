@@ -179,9 +179,9 @@ def test_stage7_routes_registered_before_spa(cfg, root, monkeypatch, method, pat
 
 
 def test_scope_app_modules_open_without_flag_and_event_modules_closed(cfg, root, monkeypatch):
-    """IMPLEMENTED_STAGE=1 그대로: 요청 탭·요청함은 열려 있고(질문 6-1 (a)), 결과보고·회고는 닫혀 있다."""
+    """IMPLEMENTED_STAGE=2(2단계 공개): 요청 탭·요청함은 열려 있고(질문 6-1 (a)), 결과보고·회고는 닫혀 있다."""
     monkeypatch.delenv("UOU_EVENT_HELPER_MODULES", raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2
     client = make_client(cfg, root)
     eid = _event(client)
     assert client.get("/api/requests").status_code == 200

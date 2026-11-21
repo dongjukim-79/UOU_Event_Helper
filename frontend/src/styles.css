@@ -1246,3 +1246,18 @@ details > summary {
   flex-wrap: wrap;
   gap: var(--space-xs) var(--space-md);
 }
+
+/* 설정 'Claude 데스크톱 연결(MCP)' 등록 문구 — 글자로만 보이고 복사한다 */
+.code-block {
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--color-canvas-warm);
+  border: 1px solid var(--color-hairline);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+  max-height: 40vh;
+  overflow: auto;
+}
+.mcp-levels { border: 0; padding: 0; margin: 0 0 var(--space-xs); }
+.mcp-level-help { margin: 0 0 0.5rem 1.6rem; }

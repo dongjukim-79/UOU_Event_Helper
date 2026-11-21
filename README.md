@@ -62,6 +62,56 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1   # 윈도우
 
 예시 행사로 살펴보려면 [`examples/sample-event`](examples/sample-event) 폴더를 행사 루트에 복사한다([`examples/README.md`](examples/README.md)).
 
+## 선택: Claude 데스크톱·Claude Code 커넥터
+
+Claude 데스크톱(또는 Claude Code) 대화창에서 "2차 공유회 계획서 초안 써서 저장해 줘"처럼 말하면, Claude가 행사도우미의 행사 사실·작성 지침을 읽고 계획서·협조 공문 초안을 **새 초안(생성본)** 으로 저장하게 하는 MCP 커넥터다. 설계는 [`docs/mcp-design.md`](docs/mcp-design.md).
+
+- 커넥터(`backend/mcp_bridge`)는 얇은 다리다. 판정·검사·표 끼우기는 켜져 있는 앱이 한다. **앱을 먼저 켜 둬야 한다**(꺼져 있으면 "행사도우미 앱을 먼저 켜 주세요"로 끝나고, 앱을 대신 띄우지 않는다).
+- 저장은 늘 초안이다. 문서가 아직 없으면 첫 초안이 바로 현재본이 되고, 현재본이 있으면 앱 화면에서 사람이 [새 초안 비교 → 바꾸기]로 고른다. 저장 뒤 앱이 자기 AI 공급자로 검토·재작성을 한 번 더 돌린다. 내보내기·결재·발송은 지금처럼 사람이 한다.
+- 커넥터가 할 수 있는 범위는 앱 설정의 **커넥터 권한**(끔·읽기·지침·검사·초안 저장, 기본 읽기)이 정한다. 권한을 바꾸면 커넥터 토큰이 새로 발급된다. 토큰은 앱이 `session.json`(설정 폴더, 0600)에 쓰고 커넥터가 호출마다 다시 읽으므로 등록 문구에는 비밀값이 없다.
+
+### 1) 설치 (한 번)
+
+```bash
+cd backend
+.venv/bin/pip install -e '.[mcp]'          # 윈도우: .venv\Scripts\pip.exe install -e ".[mcp]"
+```
+
+같은 가상환경에 `uou-event-helper-mcp` 실행 파일이 생긴다(`python -m mcp_bridge`로도 돈다). 공식 MCP Python SDK `mcp==1.30.0`(MIT)을 쓴다.
+
+### 2) 등록
+
+아래 경로는 이 저장소를 `/Users/<이름>/Dev/UOU_Event_Helper`에 둔 맥 기준이다. 다른 곳에 두었으면 앞부분을 바꾼다(앱의 `GET /api/mcp/access`가 이 PC의 실제 경로로 된 등록 문구를 돌려준다). 앱은 사용자 설정 파일을 고치지 않는다 — 아래 내용을 직접 넣는다.
+
+**Claude 데스크톱** — `~/Library/Application Support/Claude/claude_desktop_config.json`(윈도우 `%APPDATA%\Claude\claude_desktop_config.json`)의 `mcpServers`에 추가하고 데스크톱을 다시 켠다.
+
+```json
+{
+  "mcpServers": {
+    "uou-event-helper": {
+      "command": "/Users/<이름>/Dev/UOU_Event_Helper/backend/.venv/bin/uou-event-helper-mcp",
+      "args": [],
+      "env": { "UOU_EVENT_HELPER_MCP_LEVEL": "draft" }
+    }
+  }
+}
+```
+
+**Claude Code**
+
+```bash
+claude mcp add uou-event-helper -s user -e UOU_EVENT_HELPER_MCP_LEVEL=draft -- \
+  /Users/<이름>/Dev/UOU_Event_Helper/backend/.venv/bin/uou-event-helper-mcp
+```
+
+- `UOU_EVENT_HELPER_MCP_LEVEL`: `read`(행사 찾기·개요·문서 읽기 3개만, 기본값) 또는 `draft`(작성 지침·검사·초안 저장까지 6개). 실제 허용은 앱 설정의 커넥터 권한이 정한다(초안 저장은 '초안 저장' 권한).
+- 앱 설정 폴더를 바꿔 쓰는 경우(`UOU_EVENT_HELPER_CONFIG_DIR`)에는 같은 값을 `env`에 넣는다.
+- 앱 안 [만들기]가 띄우는 클로드 CLI는 사용자 MCP를 끄고 돌므로, 전역으로 등록해도 앱이 이 커넥터를 다시 부르지 않는다.
+
+### 3) 써 보기
+
+앱을 켠 뒤 대화창에서 "이번 주 행사도우미 할 일 알려 줘"(읽기), "○○ 공유회 계획서 초안 써서 저장해 줘"(초안). Claude는 저장 전에 무엇을 어디에 저장하는지 요약을 보이고 승인을 받는다. 데스크톱 `+` 메뉴(Claude Code는 `/mcp__uou-event-helper__write_plan`)에 `write_plan`·`write_doc`·`weekly_checkup` 프롬프트가 있다.
+
 ## 개발
 
 백엔드는 개발 모드(`UOU_EVENT_HELPER_DEV=1`)로, 프런트는 Vite 개발 서버로 따로 띄운다.
@@ -104,6 +154,7 @@ backend/            Python(FastAPI) 백엔드
     checks/         사실 대조, 학교 서식 규칙 검사
     schedule/       D-day 기본 업무, 날짜 계산, 공휴일
     api/            HTTP 엔드포인트
+  mcp_bridge/       선택: Claude 데스크톱·Claude Code 커넥터(stdio MCP 서버, app.*를 import하지 않는 얇은 다리)
   tests/
 frontend/           React + Vite + TypeScript 화면
 examples/           지어낸 예시 행사와 공급자 설정 예시

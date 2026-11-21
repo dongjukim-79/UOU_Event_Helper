@@ -62,9 +62,9 @@ def mem_keyring():
 
 # ---- 단계·등록부 -------------------------------------------------------------------------
 
-def test_implemented_stage_stays_1_and_stage5_closed(monkeypatch):
+def test_implemented_stage_stays_2_and_stage5_closed(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2
     for mid in registry.ATTENDEE_PAGE_MODULES:
         assert not registry.get(mid).implemented
     assert not registry.attendee_pages_enabled()

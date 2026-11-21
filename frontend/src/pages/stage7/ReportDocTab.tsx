@@ -701,7 +701,7 @@ function History({
         <ul className="plain-list report-files">
           {list.map((g) => (
             <li key={g.id}>
-              <strong className="small">{g.kind === 'ai' ? 'AI 생성본' : g.kind === 'code' ? '자동 생성본' : '내 수정본'}</strong>{' '}
+              <strong className="small">{g.kind === 'ai' ? 'AI 생성본' : g.kind === 'code' ? '자동 생성본' : g.kind === 'external' ? '바깥 Claude 초안' : '내 수정본'}</strong>{' '}
               <span className="small muted">{shortStamp(g.created_at)}</span> {isDiscardedRewrite(g, gens) ? (
                 <Badge tone="warn">재작성본(남기지 않음)</Badge>
               ) : (

@@ -39,9 +39,9 @@ NOW = datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)
 
 # ---- 등록부(1-4·7-1) ----------------------------------------------------------------------
 
-def test_implemented_stage_stays_1(monkeypatch):
+def test_implemented_stage_stays_2(monkeypatch):
     monkeypatch.delenv(registry.ENV_MODULES, raising=False)
-    assert registry.IMPLEMENTED_STAGE == 1
+    assert registry.IMPLEMENTED_STAGE == 2
     for mid in registry.ACCOUNTING_MODULES:
         m = registry.get(mid)
         assert m.stage == 6 and not m.implemented

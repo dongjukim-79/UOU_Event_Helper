@@ -10,6 +10,7 @@
 | POST | /api/events/{id}/docs/{module}/dismiss/{gen_id} | 새 초안 버리기(has_newer_generation 끔) |
 | GET | /api/events/{id}/docs/{module}/files/{name}?inline=1 | 내보낸 파일(경로 탈출 차단). inline=1이면 PDF만 화면 안 미리보기(inline) |
 | GET / PUT | /api/events/{id}/private/names | 내빈·사회자 이름, 행사별 이름 사전 |
+| GET | …/docs/{module}?view=markers, …/generations/{gen_id}?view=markers | MCP: 표식 원고 보기(블록을 표식으로 접고 블록 밖 사전 이름은 〔이름〕). 경계가 깨지면 422 boundaries_broken |
 
 part는 'main'(document.md, 기본) 또는 'approval_body'(계획서의 내부결재 기안 본문).
 이 라우터는 main.py에 등록하지 않았다 — 통합 단계가 SPA 라우트보다 먼저 등록한다.
@@ -127,9 +128,34 @@ def _guard(fn, *args, **kw):
         raise ApiError(422, "invalid", str(e)) from e
 
 
-@router.get("/{event_id}/docs/{module_id}", response_model=DocView)
-def get_doc(request: Request, event_id: str, module_id: str, part: str = Query(ds.MAIN)) -> DocView:
+def _markers_names(request: Request, event: Event, folder: Path):
+    from app.api.deps import load_settings
+    from app.pipeline import external as ext_mod
+    return ext_mod.NameFilter.for_event(event, folder, load_settings(request))
+
+
+def _markers_view(request: Request, event: Event, folder: Path, module_id: str, part: str):
+    """MCP read_doc(docs/mcp-design.md 3장·7-2): 열린 모듈만, 표식 원고 형태로."""
+    from app.pipeline import external as ext_mod
+    ext_mod.open_doc_module(module_id)
+    disk = ds.read_part(folder, module_id, part)
+    meta = ds.read_meta(folder, module_id)
+    findings = doc_stale.current_findings(event, folder, module_id, meta, disk, part)
+    lookup = getattr(request.app.state, "doc_job_lookup", None)
+    job = lookup(event.id, module_id) if lookup is not None else None
+    return ext_mod.doc_markers_view(event, folder, module_id, part, _markers_names(request, event, folder),
+                                    findings, job)
+
+
+@router.get("/{event_id}/docs/{module_id}", response_model=None)
+def get_doc(request: Request, event_id: str, module_id: str, part: str = Query(ds.MAIN),
+            view: str | None = Query(None)):
+    """DocView. view=markers면 MCP용 표식 원고 보기(app.pipeline.external.MarkersView)."""
     _, event, folder = _open(request, event_id, module_id, part)
+    if view == "markers":
+        return _guard(_markers_view, request, event, folder, module_id, part)
+    if view is not None:
+        raise ApiError(422, "invalid", f"알 수 없는 보기: {view}")
     return _guard(build_view, request, event, folder, module_id, part)
 
 
@@ -156,10 +182,18 @@ def put_inputs(request: Request, event_id: str, module_id: str, body: dict = Bod
     return _guard(build_view, request, event, folder, module_id)
 
 
-@router.get("/{event_id}/docs/{module_id}/generations/{gen_id}", response_model=GenerationText)
+@router.get("/{event_id}/docs/{module_id}/generations/{gen_id}", response_model=None)
 def get_generation(request: Request, event_id: str, module_id: str, gen_id: str,
-                   part: str = Query(ds.MAIN)) -> GenerationText:
-    _, _, folder = _open(request, event_id, module_id, part)
+                   part: str = Query(ds.MAIN), view: str | None = Query(None)):
+    """생성본 원고(GenerationText). view=markers면 MCP용 표식 원고 보기."""
+    _, event, folder = _open(request, event_id, module_id, part)
+    if view == "markers":
+        from app.pipeline import external as ext_mod
+        ext_mod.open_doc_module(module_id)
+        return _guard(ext_mod.generation_markers_view, folder, module_id, gen_id, part,
+                      _markers_names(request, event, folder))
+    if view is not None:
+        raise ApiError(422, "invalid", f"알 수 없는 보기: {view}")
     text = _guard(ds.read_generation, folder, module_id, gen_id, part)
     return GenerationText(id=gen_id, part=part, markdown=text, sha256=ds.sha256_text(text))
 

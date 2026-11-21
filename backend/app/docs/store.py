@@ -179,8 +179,9 @@ class GenerationDraft(BaseModel):
     part_findings: dict[str, list[Finding]] = Field(default_factory=dict)
     block_hashes: dict[str, str] = Field(default_factory=dict)   # 고정 블록 표식 → 원천 값 해시(I가 계산)
     snapshot: Snapshot = Field(default_factory=Snapshot)
-    # 생성 기록 종류: ai(AI가 씀) / code(AI 없이 코드가 전부 만듦 — 행사 예산표). 사용자판(u_)은 저장소가 user로 둔다
-    kind: Literal["ai", "code"] = "ai"
+    # 생성 기록 종류: ai(AI가 씀) / code(AI 없이 코드가 전부 만듦 — 행사 예산표) / external(바깥 Claude가 쓴 원고,
+    # docs/mcp-design.md). 사용자판(u_)은 저장소가 user로 둔다
+    kind: Literal["ai", "code", "external"] = "ai"
     # GenerationRecord의 나머지 필드(provider_id, model, temperature, rewrite_rounds, rejected_rewrite,
     # review, review_failed, bundle_id, bundle_sha256, elapsed_s, queue_wait_s, llm_s)
     info: dict[str, Any] = Field(default_factory=dict)
@@ -1055,18 +1056,28 @@ def _apply_snapshot_part(meta: DocMeta, rec: GenerationRecord, snap: GenSnapshot
     meta.parts[part] = st
 
 
+AdoptPolicy = Literal["auto", "never"]
+
+
 def commit_generation(event: Event, folder: Path, module_id: str, draft: GenerationDraft,
-                      replace_current: bool = False) -> CommitResult:
+                      replace_current: bool = False, adopt: AdoptPolicy = "auto") -> CommitResult:
     """생성본을 저장하고 현재본으로 채택할지 쓰기 직전에 판정한다(CAS).
 
     - part마다: 디스크 원고가 마지막 채택 생성본과 같으면(사용자가 안 고침) 새 생성본으로 바꾼다.
       고쳤으면 그대로 두고 has_newer_generation으로 알린다.
     - replace_current면 바로 바꾸되, 사용자가 고친 현재본은 덮기 전에 사용자판(u_)으로 남긴다(adopt와 같은 규칙).
+    - adopt="never"(MCP 커넥터의 바깥 초안, docs/mcp-design.md 5-1·12장 1): 현재본을 바꾸지 않고 '새 초안 있음'
+      으로만 둔다. 예외는 하나 — 이 문서의 원고 파일이 하나도 없을 때(첫 생성)는 auto와 같이 현재본이 된다.
+      replace_current와 함께 쓰지 않는다.
     - 이 함수는 블로킹 I/O다. 생성 작업(async)에서는 commit_generation_async로 부른다.
     - first_created(원고 파일이 하나도 없다가 이번에 생김)면 호출자가 mark_tasks_in_progress를 부른다.
     - 버린 재작성본은 이 커밋 뒤에 archive_generation으로 남긴다(먼저 불러도 동작은 같다).
     """
     doc_module(module_id)
+    if adopt not in ("auto", "never"):
+        raise ValueError(f"알 수 없는 채택 규칙: {adopt}")
+    if adopt == "never" and replace_current:
+        raise ValueError("adopt='never'와 replace_current는 함께 쓸 수 없습니다")
     fingerprint = draft.snapshot.check_fingerprint or check_fingerprint(event, folder, module_id)
     gen_id = new_generation_id()
     rec, snap = _write_generation_files(folder, module_id, gen_id, draft, fingerprint)
@@ -1084,7 +1095,11 @@ def commit_generation(event: Event, folder: Path, module_id: str, draft: Generat
                 _preserve_user_version(event, folder, module_id, meta, user_parts)
         for part, text in texts.items():
             disk = current_sha(folder, module_id, part)       # 쓰기 직전 디스크 해시(CAS)
-            if replace_current or not user_edited(meta, disk, part):
+            if adopt == "never":
+                take = first                                  # 첫 생성만 현재본(12장 1)
+            else:
+                take = replace_current or not user_edited(meta, disk, part)
+            if take:
                 atomic_write_text(part_path(folder, module_id, part), text)
                 if part == MAIN:
                     _apply_snapshot_main(meta, rec, snap)
@@ -1113,9 +1128,9 @@ def commit_generation(event: Event, folder: Path, module_id: str, draft: Generat
 
 
 async def commit_generation_async(event: Event, folder: Path, module_id: str, draft: GenerationDraft,
-                                  replace_current: bool = False) -> CommitResult:
+                                  replace_current: bool = False, adopt: AdoptPolicy = "auto") -> CommitResult:
     """생성 작업(async)용 — 최종 쓰기 구간을 스레드에서 돌려 이벤트 루프를 막지 않는다."""
-    return await asyncio.to_thread(commit_generation, event, folder, module_id, draft, replace_current)
+    return await asyncio.to_thread(commit_generation, event, folder, module_id, draft, replace_current, adopt)
 
 
 def archive_generation(event: Event, folder: Path, module_id: str, draft: GenerationDraft) -> GenerationRecord:

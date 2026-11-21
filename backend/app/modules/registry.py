@@ -13,7 +13,9 @@ from app.contracts import CheckOptions, CheckProfile
 from app.events.schema import Event
 from app.modules.manifest import ModuleManifest, ScheduleTask
 
-IMPLEMENTED_STAGE = 1
+# 2026-11-21 대표 결정(docs/mcp-design.md 12장 2, decisions.md 3장): 2단계(글 문서)를 모든 사용자에게 공개했다.
+# 3단계부터는 아래 플래그·설정의 '미리 써 보기 모듈'로만 연다.
+IMPLEMENTED_STAGE = 2
 
 # 개발 중 모듈별 공개 플래그(docs/stage2-design.md 9장). 쉼표로 모듈 id를 나열하면
 # IMPLEMENTED_STAGE보다 뒤 단계 모듈도 그 모듈만 연다. 예: UOU_EVENT_HELPER_MODULES=budget_table,plan

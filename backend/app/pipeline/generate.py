@@ -320,6 +320,28 @@ def pin_recipient(module_id: str, values: dict[str, str], body: str) -> str:
     return "\n".join(lines)
 
 
+def tidy_draft(module_id: str, values: dict[str, str], text: str) -> tuple[str, str | None]:
+    """초안 글(AI 답 또는 바깥 Claude가 쓴 표식 원고) → (표식 원고, 계획서 기안 전문).
+
+    정리 순서는 한곳에만 둔다: clean_reply(울타리·경계 주석 꼴 지우기) → pin_recipient(수신·머리 줄 고정)
+    → fold_affiliation_markers(소속 표식 손질) → [계획서] split_approval_lead. 앱 [만들기](write_part)와
+    MCP 커넥터 바깥 초안(app.pipeline.external)이 같은 함수를 부른다(docs/mcp-design.md 7-1).
+    """
+    body = fold_affiliation_markers(module_id, pin_recipient(module_id, values, clean_reply(text)))
+    lead = None
+    if module_id == "plan":
+        body, lead = split_approval_lead(body)
+    return body, lead
+
+
+def part_blocks(ctx: DocContext, body: str) -> BuiltBlocks:
+    """표식 원고에 끼울 고정 블록. 장소 확보는 원고의 '사용 목적·내용' 문장을 정리표 칸에 넣는다."""
+    if ctx.module_id == "venue":
+        purpose, content = venue_lines(body)
+        return ctx.blocks(venue_purpose=purpose, venue_content=content)
+    return ctx.blocks()
+
+
 def lost_markers(before: str, after: str) -> list[str]:
     """재작성 전 원고에 있던 고정 블록 표식 중 재작성본에서 사라진 것.
 
@@ -398,6 +420,8 @@ class Final:
     markdown: str
     findings: list[Finding]
     block_hashes: dict[str, str]
+    supplemented: list[str] = field(default_factory=list)   # 원고에 없어 코드가 보충한 필수 표식
+    inserted: list[str] = field(default_factory=list)       # 끼운 표식
 
 
 def finalize(prep: Prepared, body: str, built: BuiltBlocks, part: str = ds.MAIN) -> Final:
@@ -413,7 +437,8 @@ def finalize(prep: Prepared, body: str, built: BuiltBlocks, part: str = ds.MAIN)
     pairs = [f for f in check_blocks(md) if f.level == "주의" and _BOUNDARY_PAIR in f.message]
     notes = [f for f in built.findings if _note_applies(f, ins.inserted)]
     return Final(markdown=md, findings=list(ins.findings) + notes + pairs + found,
-                 block_hashes=dict(ins.block_hashes))
+                 block_hashes=dict(ins.block_hashes), supplemented=list(ins.supplemented),
+                 inserted=list(ins.inserted))
 
 
 # 블록 입력 부족 '주의' 중 특정 블록에 딸린 것 — 그 블록을 골격이 쓰지 않으면(값 줄을 지침이 채움) 뺀다.
@@ -510,6 +535,19 @@ class Outcome:
     review_failed: bool = False
     rewrite_rounds: int = 0
     adopted_parts: list[str] = field(default_factory=list)   # 7단계: 현재본이 된 part(main·summary·approval_body)
+    reviewed: bool = False              # 바깥 초안(external)에 앱 검토·재작성을 돌렸는지
+    first_created: bool = False         # 이 커밋으로 문서가 처음 생겼는지
+
+
+@dataclass
+class ExternalSource:
+    """바깥 Claude(MCP 커넥터)가 쓴 표식 원고(docs/mcp-design.md 7-1·12장). run(external=)에 넘긴다.
+
+    초안 AI 호출 대신 이 글을 초안으로 쓰고, 정리·블록·검사·검토·재작성·저장은 앱 [만들기]와 같은 함수를 탄다.
+    저장은 adopt='never'(첫 생성만 현재본), 생성 기록 kind는 'external'."""
+    markdown: dict[str, str]                 # part → 표식 원고(1차는 main 하나)
+    note: str = ""
+    author: str = "external:claude-mcp"
 
 
 # ---- 본문 --------------------------------------------------------------------------
@@ -531,27 +569,31 @@ def _label(prep: Prepared, part: str, text: str) -> str:
     return f"{PART_LABELS.get(part, part)} — {text}" if prep.multi_part else text
 
 
-async def write_part(prep: Prepared, pp: PartPrep, job: JobContext, call: Caller) -> PartWritten:
-    """AI part 하나: 초안 → 검사용 사본 대조 → [서술 문서] 검토 → 재작성(상한) → 다시 대조. 더 나쁘면 버린다."""
+async def write_part(prep: Prepared, pp: PartPrep, job: JobContext, call: Caller | None, *,
+                     given: str | None = None) -> PartWritten:
+    """AI part 하나: 초안 → 검사용 사본 대조 → [서술 문서] 검토 → 재작성(상한) → 다시 대조. 더 나쁘면 버린다.
+
+    given을 주면 초안을 AI에게 받지 않고 그 글(바깥 Claude가 쓴 표식 원고, docs/mcp-design.md 12장 4)을 초안으로
+    쓴다. 그 뒤 정리·검사·검토·재작성은 앱 [만들기]와 같다. 검토하지 않는 모듈이면 call이 없어도 된다.
+    """
     ctx = prep.ctx
     mid = ctx.module_id
     part = pp.part
     out = PartWritten(part=part, body="", built=BuiltBlocks(blocks={}))
-    job.set_state("drafting", _label(prep, part, "초안 쓰는 중"))
-    res = await call(draft_request(prep, pp))
-    body = fold_affiliation_markers(mid, pin_recipient(mid, pp.values, clean_reply(res.text)))
-    if mid == "plan":
-        body, out.lead = split_approval_lead(body)
-    if mid == "venue":
-        purpose, content = venue_lines(body)
-        built = ctx.blocks(venue_purpose=purpose, venue_content=content)
+    if given is None:
+        assert call is not None
+        job.set_state("drafting", _label(prep, part, "초안 쓰는 중"))
+        res = await call(draft_request(prep, pp))
+        text = res.text
     else:
-        built = ctx.blocks()
+        text = given
+    body, out.lead = tidy_draft(mid, pp.values, text)
+    built = part_blocks(ctx, body)
     out.built = built
     job.set_state("checking", _label(prep, part, "검사하는 중"))
     current = await asyncio.to_thread(check_copy, prep, body, built, part)
 
-    if ctx.module.review_rewrite:
+    if ctx.module.review_rewrite and call is not None:
         limit = max(1, prep.rewrite_rounds)
         for n in range(1, limit + 1):
             job.set_state("reviewing", _label(prep, part, f"검토하는 중 {n}/{limit}"))
@@ -571,9 +613,7 @@ async def write_part(prep: Prepared, pp: PartPrep, job: JobContext, call: Caller
             feedback = format_feedback(result.feedback if not result.approved else
                                        [x for x in result.feedback if x.severity == "고칠 것"], errors)
             wres = await call(rewrite_request(prep, current.body, feedback, pp))
-            new_body = fold_affiliation_markers(mid, pin_recipient(mid, pp.values, clean_reply(wres.text)))
-            if mid == "plan":
-                new_body, _ = split_approval_lead(new_body)   # 기안 전문은 초안 것을 쓴다(검토·재작성 밖)
+            new_body, _ = tidy_draft(mid, pp.values, wres.text)   # 계획서 기안 전문은 초안 것을 쓴다(검토·재작성 밖)
             out.rounds = n
             job.set_state("checking", _label(prep, part, "다시 쓴 원고 검사하는 중"))
             checked = await asyncio.to_thread(check_copy, prep, new_body, built, part)
@@ -586,11 +626,14 @@ async def write_part(prep: Prepared, pp: PartPrep, job: JobContext, call: Caller
 
 
 async def run(prep: Prepared, job: JobContext, queue: ProviderQueue, *,
-              store=None, event_id: str | None = None) -> Outcome:
+              store=None, event_id: str | None = None, external: ExternalSource | None = None) -> Outcome:
     """JobManager에 넘기는 작업 본문. store·event_id를 주면 처음 만들 때 일정 업무를 '진행 중'으로 올린다.
 
     7단계(질문 7-1): AI part가 둘인 모듈(결과보고)은 한 작업 안에서 켜진 part를 main → summary 차례로 쓰고,
     코드 part(기안 본문)는 마지막에 짓는다. 한 번에 커밋한다(part='summary'면 그 part만 — main 원고·meta 그대로).
+
+    external(MCP 커넥터 바깥 초안)을 주면 초안 AI 호출만 건너뛰고 그 원고로 나머지 단계를 똑같이 밟는다.
+    현재본은 바꾸지 않는다(첫 생성 예외). 일정 '진행 중'·장소 할 일은 현재본이 새로 생긴 때만 넣는다.
     """
     ctx = prep.ctx
     mid = ctx.module_id
@@ -601,7 +644,18 @@ async def run(prep: Prepared, job: JobContext, queue: ProviderQueue, *,
     snapshot = await asyncio.to_thread(refresh_artifact_hashes, prep)
 
     written: dict[str, PartWritten] = {}
-    if mid == "budget_table" and not prep.uses_ai:
+    reviewed = False
+    if external is not None:
+        if not prep.uses_ai:
+            raise PipelineError("이 문서는 바깥 초안을 받지 않습니다")
+        reviewed = bool(ctx.module.review_rewrite)
+        call = make_caller(prep, queue, log) if reviewed else None
+        job.set_state("checking", "바깥 초안 검사하는 중")
+        for pp in prep.parts:
+            if pp.part in external.markdown:
+                written[pp.part] = await write_part(prep, pp, job, call, given=external.markdown[pp.part])
+        job.release_slot()
+    elif mid == "budget_table" and not prep.uses_ai:
         job.set_state("checking", "예산표 만드는 중")
         written[ds.MAIN] = PartWritten(part=ds.MAIN, body=code_body(ctx), built=ctx.blocks())
     elif prep.uses_ai:
@@ -643,12 +697,21 @@ async def run(prep: Prepared, job: JobContext, queue: ProviderQueue, *,
                        review_failed=head.review_failed if head else False,
                        rounds=head.rounds if head else 0,
                        rejected=bool(head and head.rejected is not None))
+    kind = "ai" if prep.uses_ai else "code"
+    if external is not None:
+        kind = "external"
+        info = {**info, "author": external.author, "note": external.note}
+        if not reviewed:   # 검토하지 않았으면 앱 공급자는 이 원고에 손대지 않았다
+            info.update(provider_id=None, model=None, temperature=None)
     draft = ds.GenerationDraft(markdown=final.markdown if final else "", parts=parts,
                                findings=final.findings if final else [], part_findings=part_findings,
                                block_hashes=final.block_hashes if final else {}, snapshot=snapshot, info=info,
-                               kind="ai" if prep.uses_ai else "code", include_main=final is not None,
+                               kind=kind, include_main=final is not None,
                                part_meta=part_meta)
-    commit = await ds.commit_generation_async(ctx.event, ctx.folder, mid, draft, prep.request.replace_current)
+    if external is not None:
+        commit = await ds.commit_generation_async(ctx.event, ctx.folder, mid, draft, False, adopt="never")
+    else:
+        commit = await ds.commit_generation_async(ctx.event, ctx.folder, mid, draft, prep.request.replace_current)
     job.set_generation(commit.generation.id)
     rejected_id = None
     for part, w in written.items():
@@ -668,12 +731,13 @@ async def run(prep: Prepared, job: JobContext, queue: ProviderQueue, *,
                                          "rejected_rewrite": True})})
         rec = await asyncio.to_thread(ds.archive_generation, ctx.event, ctx.folder, mid, rej)
         rejected_id = rejected_id or rec.id
-    if store is not None and event_id is not None:
+    if store is not None and event_id is not None and (external is None or commit.adopted_parts):
         await asyncio.to_thread(after_commit, prep, store, event_id, commit.first_created)
     first = written.get(ds.MAIN) or next(iter(written.values()), None)
     return Outcome(generation_id=commit.generation.id, adopted=commit.adopted, kept_parts=commit.kept_parts,
                    rejected_generation_id=rejected_id, review_failed=any(w.review_failed for w in written.values()),
-                   rewrite_rounds=first.rounds if first else 0, adopted_parts=commit.adopted_parts)
+                   rewrite_rounds=first.rounds if first else 0, adopted_parts=commit.adopted_parts,
+                   reviewed=reviewed, first_created=commit.first_created)
 
 
 def code_body(ctx: DocContext) -> str:

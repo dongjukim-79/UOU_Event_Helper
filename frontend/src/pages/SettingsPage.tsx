@@ -33,6 +33,7 @@ import {
   ProviderFields,
   ProviderKeyField,
 } from '../ProviderEditor'
+import McpConnectorCard from './McpConnectorCard'
 import WebappSettingsCard from './stage5/WebappSettingsCard'
 import ReceiptSettingsCard from './stage6/ReceiptSettingsCard'
 import { InboxAdminSettingsCard, RequestConnectionCard } from './stage7/FeatureRequestSettingsCard'
@@ -159,9 +160,11 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     }
   }
   const retroPaths = draft.retro_library_paths ?? []
-  // 7단계 '미리 써 보기 모듈'(stage7-design 9-4): 단계 공개로 열리지 않은 모듈만 고른다(환경변수로 연 것도 보임)
+  // 7단계 '미리 써 보기 모듈'(stage7-design 9-4): 단계 공개로 열리지 않은 모듈만 고른다(환경변수로 연 것도 보임).
+  // 2단계 글 문서는 2026-11-21부터 모두 공개(docs/mcp-design.md 12장 2) — 예전에 골라 둔 id가 남아 있어도 후보에서 뺀다
+  // (implemented이고 preview가 아니면 단계 공개로 열린 것). 저장된 값은 그대로 두어 지우지 않는다.
   const previewIds = draft.preview_modules ?? []
-  const previewCandidates = modules.filter((m) => !m.implemented || m.preview || previewIds.includes(m.id))
+  const previewCandidates = modules.filter((m) => !m.implemented || m.preview)
   const promo: PromoSettings = draft.promo ?? DEFAULT_PROMO_SETTINGS
   const setPromo = (patch: Partial<PromoSettings>) => set({ promo: { ...promo, ...patch } })
 
@@ -420,7 +423,8 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         <section className="card" aria-labelledby="s-preview-head">
           <h2 id="s-preview-head">미리 써 보기 모듈</h2>
           <p className="small muted">
-            아직 공개 전인 모듈입니다. 이 PC에서만 열립니다. 써 본 뒤 기능 요청 탭으로 알려 주세요.
+            아직 공개 전인 3단계 이후 모듈입니다. 이 PC에서만 열립니다. 써 본 뒤 기능 요청 탭으로 알려 주세요. 글 문서(계획서·예산표·협조 공문·장소
+            확보·시나리오·보도자료)는 모두에게 공개되어 여기서 고르지 않아도 열립니다.
           </p>
           <div className="check-list">
             {previewCandidates.map((m) => (
@@ -634,6 +638,8 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           </button>
         </section>
       )}
+
+      <McpConnectorCard />
 
       <section className="card">
         <h2>공휴일 추가</h2>
