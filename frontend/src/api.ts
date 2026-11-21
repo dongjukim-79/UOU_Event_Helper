@@ -2007,34 +2007,38 @@ export interface SlidesView extends PromoView<SlidesInputs> {
 }
 
 // =============================================================================
-// 5단계 — 참석자가 여는 페이지(모집 recruit_page·전자서명 esign·만족도 survey)
+// 5단계 — 참석자가 여는 페이지(모집 recruit_page·전자서명 esign·만족도 survey·행사 소개 event_page)
 // (contracts.py 5단계 계약, api/attendee_pages.py, attendee/{api,recruit_api,esign_api,survey_api}.py,
 //  stage5-design 7-1·7-2, 통합 보고의 최종 경로 표)
 // 관리 열쇠 원문은 POST /api/attendee-pages/key 응답에 한 번만 온다(NewKeyView.key). 화면은 복사용으로만
 // 상태에 잠깐 두고 지운다 — localStorage·주소(URL)·console에 남기지 않는다.
 // =============================================================================
 
-export const ATTENDEE_PAGE_MODULES = ['recruit_page', 'esign', 'survey'] as const
+export const ATTENDEE_PAGE_MODULES = ['recruit_page', 'esign', 'survey', 'event_page'] as const
 export type AttendeePageModule = (typeof ATTENDEE_PAGE_MODULES)[number]
 export const ATTENDEE_PAGE_MODULE_LABELS: Record<AttendeePageModule, string> = {
   recruit_page: '참석자 모집',
   esign: '전자서명부',
   survey: '만족도조사',
+  event_page: '행사 소개 페이지',
 }
 export function isAttendeePageModule(id: string | null | undefined): id is AttendeePageModule {
   return !!id && (ATTENDEE_PAGE_MODULES as readonly string[]).includes(id)
 }
 
-export const PAGE_KINDS = ['apply', 'sign', 'survey'] as const
+// info = 행사 소개(응답 없음, docs/event-page-design.md). 응답을 받는 종류는 RESPONSE_PAGE_KINDS
+export const PAGE_KINDS = ['apply', 'sign', 'survey', 'info'] as const
 export type PageKind = (typeof PAGE_KINDS)[number]
-/** 공개 토큰 종류(주소 p=a|s|k|v). 토큰은 비밀이 아니다(QR에 들어간다). */
-export const ACCESS_KINDS = ['apply', 'sign', 'kiosk', 'survey'] as const
+export const RESPONSE_PAGE_KINDS = ['apply', 'sign', 'survey'] as const
+/** 공개 토큰 종류(주소 p=a|s|k|v|i). 토큰은 비밀이 아니다(QR에 들어간다). */
+export const ACCESS_KINDS = ['apply', 'sign', 'kiosk', 'survey', 'info'] as const
 export type AccessKind = (typeof ACCESS_KINDS)[number]
 export const ACCESS_KIND_LABELS: Record<AccessKind, string> = {
   apply: '신청 페이지',
   sign: '공용 서명 QR',
   kiosk: '현장(태블릿) 모드',
   survey: '만족도 페이지',
+  info: '행사 소개 페이지',
 }
 export const PAGE_STATUSES = ['draft', 'test', 'open', 'closed'] as const
 export type PageStatus = (typeof PAGE_STATUSES)[number]
@@ -2241,6 +2245,7 @@ export interface AttendeeInputsMap {
   recruit_page: RecruitPageInputs
   esign: EsignInputs
   survey: SurveyInputs
+  event_page: EventPageInputs
 }
 
 // ---- 공통 화면 응답 (attendee/api.py·recruit_api.py) ----
@@ -2319,6 +2324,158 @@ export interface PosterQrRequest {
 export interface PosterQrView {
   result: 'filled' | 'same' | 'other' | 'none'
 }
+
+// ---- 행사 소개 페이지 (contracts.py EventPage*, attendee/event_page_api.py, docs/event-page-design.md 4-1·10-1·부록 A) ----
+// 응답을 받지 않는 페이지다(가져오기·남은 응답·구글 쪽 지우기 없음). 화면은 pages/stage5/EventInfoPage.tsx.
+
+export const EVENT_STATUSES = ['정상', '취소', '연기'] as const
+export type EventStatus = (typeof EVENT_STATUSES)[number]
+/** 포스터 QR이 가리킬 판(6-4): 웹 앱판 · 확인한 HTML 판. */
+export const QR_TARGETS = ['webapp', 'export'] as const
+export type QrTarget = (typeof QR_TARGETS)[number]
+/** 소개 페이지 신청 버튼이 쓰는 신청 상태(웹 앱 applyState_·로컬이 같은 값, 6-5). */
+export const APPLY_STATES = ['none', 'before', 'open', 'waitlist', 'full', 'closed'] as const
+export type ApplyState = (typeof APPLY_STATES)[number]
+export const APPLY_STATE_LABELS: Record<ApplyState, string> = {
+  none: '연결된 모집 없음',
+  before: '신청 예정',
+  open: '모집 중',
+  waitlist: '대기 접수',
+  full: '정원 마감',
+  closed: '접수 마감',
+}
+/** 지금 포스터 QR 칸이 가리키는 곳. */
+export const POSTER_QR_STATES = ['event_page', 'recruit', 'external', 'empty', 'other'] as const
+export type PosterQrState = (typeof POSTER_QR_STATES)[number]
+
+export interface EventPageLink {
+  name: string // 40자
+  url: string // https만
+}
+
+export interface EventPageDirections {
+  address: string // 100자
+  map_url: string // https만. 비면 venue.map_url
+  parking: string // 200자
+  transit: string // 200자
+  arrive_by: string // 40자 (예: '13:50까지 도착')
+  bring: string // 200자
+  links: EventPageLink[] // 5개 이하
+  etc: string // 300자
+}
+
+export interface EventPageNotice {
+  date: string // 'YYYY-MM-DD'
+  text: string // 120자
+}
+
+/** outputs/event_page/inputs.json(개인정보 없음). test_checked_at = [휴대폰으로 열어 봤습니다] 시각(6-2). */
+export interface EventPageInputs extends PageCommon {
+  headline: string // 80자
+  fee: string // 40자, 기본 '무료'
+  apply_url: string // 외부 신청 주소(https만). 연결된 모집 페이지가 없을 때만
+  event_status: EventStatus
+  status_note: string // 80자
+  intro: string // 확인한 소개글(1,200자) — [확인]으로만 바뀐다
+  intro_draft: string // AI 초안·고치는 중(4,000자)
+  intro_confirmed_at: string | null
+  intro_source_hash: string
+  show_speaker_names: boolean // 켜기는 POST …/speaker-consent로만(동의 확인)
+  speaker_consent_at: string | null
+  directions: EventPageDirections
+  directions_imported_sha: string
+  notices: EventPageNotice[] // 5개 이하
+  visible_until: string | null // null = 종료 + 30일
+  export_base_url: string // HTML 판을 올린 주소(https만)
+  export_marker: string
+  export_verified_at: string | null
+  qr_target: QrTarget
+  noindex: boolean
+}
+
+/** outputs/event_page/meta.json(화면은 직접 읽지 않는다 — 계약 대조용). */
+export interface EventPageMeta {
+  published_at: string | null
+  config_sha256: string
+  config_parts: Record<string, string>
+  published_when: string
+  published_where: string
+  exported_at: string | null
+  export_sha256: string
+  export_parts: Record<string, string>
+  exported_when: string
+  exported_where: string
+  export_dir: string
+  poster_qr: string
+}
+
+/** GET /api/events/{id}/pages/event_page. 올리기·확인·공개·닫기·교체·확정 응답도 이 모양이다. */
+export interface EventPageView {
+  module: string
+  inputs: EventPageInputs
+  status: PageStatus
+  link: string | null // 웹 앱판 공개 주소(토큰 포함, 비밀 아님)
+  export_link: string | null // 확인한 HTML 판 주소
+  qr_link: string | null // 포스터 QR이 가리킬 주소(qr_target 기준)
+  poster_qr_url: string
+  poster_qr_state: PosterQrState
+  printed: boolean // 포스터 출력·현수막 발주 기록 있음(QR 자동 교체 안 함)
+  recruit_linked: boolean
+  apply_state: ApplyState
+  published_at: string | null
+  exported_at: string | null
+  changes: Changes
+  export_changed: boolean
+  notice_suggestions: EventPageNotice[] // 일시·장소 바뀜 알림 초안 — [넣기]를 눌러야 들어간다
+  directions_differ: boolean // 안내 문안 값이 소개 페이지 값과 다름
+  intro_stale: boolean // 소개글 바탕 사실이 바뀜
+  headline_suggestion: string
+  publish_gate: string | null
+  findings: Finding[]
+  running_job: string | null
+}
+
+/** GET·PUT …/pages/event_page/inputs. PUT 본문은 AttendeeInputsSave<EventPageInputs>(base_sha256 CAS, 다르면 409 conflict). */
+export interface EventPageInputsView {
+  inputs: EventPageInputs
+  sha256: string
+}
+
+/** POST …/intro/check — 저장 없이 검사(kind: 소개글·한 줄 요약). */
+export interface EventIntroCheckRequest {
+  text: string
+  kind: 'intro' | 'headline'
+}
+export interface EventIntroCheckView {
+  findings: Finding[]
+}
+
+/** POST …/intro/confirm — 검사를 통과한 글을 intro로 확정(걸리면 422, findings). */
+export interface EventIntroConfirmRequest {
+  text: string
+}
+
+/** POST …/speaker-consent — 이름 공개 켜기(동의를 받았다는 확인). */
+export interface SpeakerConsentRequest {
+  confirm: true
+}
+
+/** POST …/poster-qr. replace: 다른 주소가 있어도 바꿈. take_external: 포스터의 외부 신청 주소를 apply_url로 옮긴 뒤 바꿈(6-4). */
+export interface EventPosterQrRequest {
+  replace?: boolean
+  take_external?: boolean
+}
+/** filled 넣음 · same 이미 같음 · other 다른 주소 · printed 인쇄·발주 뒤라 안 바꿈 · external 외부 신청 주소 · none 주소 없음. */
+export interface EventPosterQrView {
+  result: 'filled' | 'same' | 'other' | 'printed' | 'external' | 'none'
+}
+
+/** POST …/export/verify — 올린 주소를 한 번 열어 행사 표식을 맞춰 본다(바깥 접속 1회, 7-2). */
+export interface EventExportVerifyRequest {
+  url: string
+}
+
+export type EventPagePreviewView = 'mobile' | 'desktop'
 
 // ---- 모집: 가져오기·대기 (attendee/recruit.py) ----
 
@@ -4044,6 +4201,40 @@ export const api = {
   purgeAttendeeRemote: (id: string, module: AttendeePageModule, body: PurgeRemoteRequest) =>
     request<PurgeRemoteView>('POST', `${pagePath(id, module)}/purge-remote`, body),
 
+  // ---- 행사 소개 페이지 (attendee/event_page_api.py, event-page-design 10-1) ----
+  // 응답이 없는 페이지라 공통 /status·/count·/purge-remote 대신 아래 전용 경로를 쓴다
+  getEventPage: (id: string) => request<EventPageView>('GET', pagePath(id, 'event_page')),
+  getEventPageInputs: (id: string) => request<EventPageInputsView>('GET', `${pagePath(id, 'event_page')}/inputs`),
+  // base_sha256이 다르면 409 conflict. https 아닌 주소·이름 공개 동의 없음은 422. 서버 칸(intro·동의·토큰 등)은 서버가 지킨다
+  saveEventPageInputs: (id: string, body: AttendeeInputsSave<EventPageInputs>) =>
+    request<EventPageInputsView>('PUT', `${pagePath(id, 'event_page')}/inputs`, body),
+  // 소개글 AI 초안 → 202 JobView. 끝나면 intro_draft에 들어간다(확정은 사람이 [확인])
+  startEventIntroDraft: (id: string) => request<JobView>('POST', `${pagePath(id, 'event_page')}/intro/draft`),
+  checkEventIntro: (id: string, body: EventIntroCheckRequest) =>
+    request<EventIntroCheckView>('POST', `${pagePath(id, 'event_page')}/intro/check`, body),
+  confirmEventIntro: (id: string, body: EventIntroConfirmRequest) =>
+    request<EventPageView>('POST', `${pagePath(id, 'event_page')}/intro/confirm`, body),
+  confirmSpeakerConsent: (id: string) =>
+    request<EventPageView>('POST', `${pagePath(id, 'event_page')}/speaker-consent`, { confirm: true } satisfies SpeakerConsentRequest),
+  // 3단계 안내 문안(outputs/notice)에서 찾아오는 길 가져오기 — 서버가 입력에 쓴다
+  importEventDirections: (id: string) => request<EventPageView>('POST', `${pagePath(id, 'event_page')}/directions/import`),
+  // 실제 화면 틀(Page.html)로 그린 미리보기 HTML 글. 화면은 sandbox iframe(srcdoc, 스크립트만 허용)으로만 띄운다
+  getEventPagePreview: (id: string, view: EventPagePreviewView) =>
+    requestText(`${pagePath(id, 'event_page')}/preview?view=${enc(view)}`),
+  // 올리기(처음이면 test) · 휴대폰 확인 · 공개(test_checked_at 없으면 409 page_gate) · 닫기(안내만 화면) · 공개 주소 교체
+  publishEventPage: (id: string) => request<EventPageView>('POST', `${pagePath(id, 'event_page')}/publish`),
+  markEventPageTestChecked: (id: string) => request<EventPageView>('POST', `${pagePath(id, 'event_page')}/test-checked`),
+  openEventPage: (id: string) => request<EventPageView>('POST', `${pagePath(id, 'event_page')}/open`),
+  closeEventPage: (id: string) => request<EventPageView>('POST', `${pagePath(id, 'event_page')}/close`),
+  rotateEventPage: (id: string) => request<EventPageView>('POST', `${pagePath(id, 'event_page')}/rotate`, { confirm: true }),   // 화면 확인 창을 거친 뒤에만 부른다(6-6)
+  // 소개 주소를 포스터 QR 칸에(6-4)
+  eventPagePosterQr: (id: string, body: EventPosterQrRequest = {}) =>
+    request<EventPosterQrView>('POST', `${pagePath(id, 'event_page')}/poster-qr`, body),
+  // HTML 판 폴더·zip 만들기. 응답 모양은 화면이 보지 않는다(다 끝나면 보기를 다시 읽는다). 202 JobView이면 따라간다
+  exportEventPage: (id: string) => request<unknown>('POST', `${pagePath(id, 'event_page')}/export`),
+  verifyEventPageExport: (id: string, url: string) =>
+    request<EventPageView>('POST', `${pagePath(id, 'event_page')}/export/verify`, { url } satisfies EventExportVerifyRequest),
+
   // ---- 모집 (attendee/recruit_api.py) ----
   // 응답 가져오기 → 202 JobView(kind attendee_page). 409 page_gate·job
   startRecruitPull: (id: string) => request<JobView>('POST', `${pagePath(id, 'recruit_page')}/pull`),
@@ -4461,6 +4652,7 @@ export const MODULE_ACCESS: Record<AttendeePageModule, readonly AccessKind[]> = 
   recruit_page: ['apply'],
   esign: ['sign', 'kiosk'],
   survey: ['survey'],
+  event_page: ['info'],
 }
 
 /**
@@ -4469,6 +4661,11 @@ export const MODULE_ACCESS: Record<AttendeePageModule, readonly AccessKind[]> = 
  */
 export function attendeeQrUrl(id: string, module: AttendeePageModule, access: AccessKind, fmt: 'svg' | 'png' | 'pdf' = 'svg'): string {
   return `${pagePath(id, module)}/qr/${enc(access)}.${fmt}`
+}
+
+/** 행사 소개 HTML 판 zip 받기(POST …/export로 만든 마지막 판). */
+export function eventPageExportDownloadUrl(id: string): string {
+  return `${pagePath(id, 'event_page')}/export/download`
 }
 
 /** 접수대 A4 한 장 PDF(용도별 문구 + 공용 서명 QR). */

@@ -28,8 +28,8 @@ from app.attendee import tokens
 from app.attendee import webapp
 from app.attendee.recruit import (RecruitMeta, PullCancelled, config_hash, config_parts, contact_text,
                                   note_unconfirmed_open, unconfirmed_finding)
-from app.contracts import (ATTENDEE_PAGE_INPUTS, ATTENDEE_PAGE_KIND, RID_RE, AttendeePageSettings, AttendeePageView,
-                           EsignInputs, Finding, PageCommon, SurveyInputs, SurveySummary)
+from app.contracts import (ATTENDEE_PAGE_INPUTS, ATTENDEE_PAGE_KIND, RESPONSE_PAGE_KINDS, RID_RE, AttendeePageSettings,
+                           AttendeePageView, EsignInputs, Finding, PageCommon, SurveyInputs, SurveySummary)
 from app.events.schema import Event
 from app.events.store import atomic_write_text, now_kst
 
@@ -529,6 +529,8 @@ def remote_summary(folder: Path) -> dict[str, int | None]:
     """개인정보 화면 '구글 쪽 남은 응답'(마지막으로 본 값, 모듈별). 페이지를 올린 적 없는 모듈은 넣지 않는다."""
     out: dict[str, int | None] = {}
     for module in ATTENDEE_PAGE_INPUTS:
+        if ATTENDEE_PAGE_KIND[module] not in RESPONSE_PAGE_KINDS:     # 행사 소개(info)는 응답이 없다
+            continue
         p = module_dir(folder, module) / "inputs.json"
         try:
             page_id = json.loads(p.read_text(encoding="utf-8")).get("page_id")

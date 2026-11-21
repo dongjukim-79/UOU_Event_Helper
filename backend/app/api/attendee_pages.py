@@ -25,7 +25,8 @@ from app import settings as settings_mod
 from app.api.deps import ApiError, config_dir, load_settings
 from app.attendee import config as page_config
 from app.attendee import tokens, webapp
-from app.contracts import ATTENDEE_PAGE_INPUTS, AttendeePageSettings, EsignInputs, WebappCheck
+from app.contracts import (ATTENDEE_PAGE_INPUTS, ATTENDEE_PAGE_KIND, RESPONSE_PAGE_KINDS, AttendeePageSettings,
+                           EsignInputs, WebappCheck)
 from app.events.store import EventStore
 from app.modules import registry
 
@@ -108,6 +109,8 @@ def key_impact(request: Request) -> tuple[int, int]:
     for ev, name in EventStore(Path(s.events_root)).list():
         folder = Path(s.events_root) / name
         for module in ATTENDEE_PAGE_INPUTS:
+            if ATTENDEE_PAGE_KIND[module] not in RESPONSE_PAGE_KINDS:   # 행사 소개는 접수 페이지가 아니다
+                continue
             inp = _read_inputs(folder, module)
             if inp is None:
                 continue

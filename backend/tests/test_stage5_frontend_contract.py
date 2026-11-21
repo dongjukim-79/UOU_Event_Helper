@@ -81,6 +81,9 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (survey.FreeTextBlock, "FreeTextBlock"), (survey.FreeTextView, "FreeTextView"),
     (survey.SurveyExportResult, "SurveyExportResult"), (survey_api.SummaryRequest, "SurveySummaryRequest"),
     (survey_api.FreeTextRequest, "FreeTextRequest"), (survey_api.ExportRequest, "SurveyExportRequest"),
+    # 행사 소개 페이지(docs/event-page-design.md 부록 A — 계약 모델)
+    (c.EventPageLink, "EventPageLink"), (c.EventPageDirections, "EventPageDirections"),
+    (c.EventPageNotice, "EventPageNotice"), (c.EventPageMeta, "EventPageMeta"), (c.EventPageView, "EventPageView"),
 ]
 
 
@@ -92,6 +95,7 @@ def test_ts_interface_has_every_contract_field(model, ts_name):
 
 @pytest.mark.parametrize("model,ts_name", [
     (c.RecruitPageInputs, "RecruitPageInputs"), (c.EsignInputs, "EsignInputs"), (c.SurveyInputs, "SurveyInputs"),
+    (c.EventPageInputs, "EventPageInputs"),
 ])
 def test_page_inputs_extend_page_common(model, ts_name):
     """모듈 입력은 PageCommon을 넓힌다 — TS도 extends PageCommon으로 두고 더한 필드만 적는다."""
@@ -121,6 +125,9 @@ def _ts_list(name: str) -> str:
 @pytest.mark.parametrize("values,ts_list", [
     (tuple(c.ATTENDEE_PAGE_INPUTS), "ATTENDEE_PAGE_MODULES"),
     (get_args(c.PageKind), "PAGE_KINDS"), (get_args(c.AccessKind), "ACCESS_KINDS"),
+    (c.RESPONSE_PAGE_KINDS, "RESPONSE_PAGE_KINDS"),
+    (get_args(c.EventStatus), "EVENT_STATUSES"), (get_args(c.QrTarget), "QR_TARGETS"), (get_args(c.ApplyState), "APPLY_STATES"),
+    (get_args(c.EventPageView.model_fields["poster_qr_state"].annotation), "POSTER_QR_STATES"),
     (get_args(c.PageStatus), "PAGE_STATUSES"), (get_args(c.FundingKind), "FUNDING_KINDS"),
     (get_args(c.EsignMatch), "ESIGN_MATCHES"),
     (get_args(get_args(c.AttendeePageSettings.model_fields["account_kind"].annotation)[0]), "WEBAPP_ACCOUNT_KINDS"),
@@ -141,6 +148,7 @@ def test_label_tables_cover_values():
     for values, table in [
         (tuple(c.ATTENDEE_PAGE_INPUTS), "ATTENDEE_PAGE_MODULE_LABELS"), (get_args(c.AccessKind), "ACCESS_KIND_LABELS"),
         (get_args(c.PageStatus), "PAGE_STATUS_LABELS"), (get_args(c.EsignMatch), "ESIGN_MATCH_LABELS"),
+        (get_args(c.ApplyState), "APPLY_STATE_LABELS"),
         (get_args(c.SurveyInputs.model_fields["template"].annotation), "SURVEY_TEMPLATE_LABELS"),
         (get_args(c.SurveySummary.model_fields["score100_formula"].annotation), "SCORE100_FORMULA_LABELS"),
         (get_args(get_args(c.AttendeePageSettings.model_fields["account_kind"].annotation)[0]), "WEBAPP_ACCOUNT_KIND_LABELS"),
@@ -223,6 +231,29 @@ CALLS = {
     "getJob": ("GET", "/api/jobs/{job_id}"),
     "cancelJob": ("DELETE", "/api/jobs/{job_id}"),
 }
+
+# 행사 소개 페이지 호출(event-page-design 10-1) — attendee/event_page_api.py 라우트와 대조한다
+EP = f"{P}/event_page"
+EVENT_PAGE_CALLS = {
+    "getEventPage": ("GET", EP),
+    "getEventPageInputs": ("GET", f"{EP}/inputs"),
+    "saveEventPageInputs": ("PUT", f"{EP}/inputs"),
+    "startEventIntroDraft": ("POST", f"{EP}/intro/draft"),
+    "checkEventIntro": ("POST", f"{EP}/intro/check"),
+    "confirmEventIntro": ("POST", f"{EP}/intro/confirm"),
+    "confirmSpeakerConsent": ("POST", f"{EP}/speaker-consent"),
+    "importEventDirections": ("POST", f"{EP}/directions/import"),
+    "publishEventPage": ("POST", f"{EP}/publish"),
+    "markEventPageTestChecked": ("POST", f"{EP}/test-checked"),
+    "openEventPage": ("POST", f"{EP}/open"),
+    "closeEventPage": ("POST", f"{EP}/close"),
+    "rotateEventPage": ("POST", f"{EP}/rotate"),
+    "eventPagePosterQr": ("POST", f"{EP}/poster-qr"),
+    "exportEventPage": ("POST", f"{EP}/export"),
+    "verifyEventPageExport": ("POST", f"{EP}/export/verify"),
+}
+# 글로 읽는 미리보기(requestText)·zip 받기(downloadFile)·QR(<img>)
+EVENT_PAGE_URLS = {"getEventPagePreview": f"{EP}/preview", "eventPageExportDownloadUrl": f"{EP}/export/download"}
 
 # URL 도우미(GET) — QR·접수대 A4·서명 그림·서명부 PDF·만족도 출력 파일
 URL_ROUTES = [
@@ -379,8 +410,59 @@ def test_admin_key_shown_once_and_never_persisted():
 
 
 def test_stage5_screens_never_render_raw_html():
-    """참석자 응답·웹 앱 원문을 앱 출처에 HTML로 띄우지 않는다(서명은 서버 PNG <img>만)."""
+    """참석자 응답·웹 앱 원문을 앱 출처에 HTML로 띄우지 않는다(서명은 서버 PNG <img>만).
+    예외는 행사 소개 미리보기 하나다(5-5): 서버가 실제 틀로 그린 HTML을 sandbox iframe(스크립트만, allow-same-origin 없음)에 둔다."""
     banned = re.compile(r"srcDoc|srcdoc|dangerouslySetInnerHTML|innerHTML\s*=|document\.write")
     for p in sorted(STAGE5.glob("*.tsx")):
-        hits = banned.findall(p.read_text(encoding="utf-8"))
+        text = p.read_text(encoding="utf-8")
+        if p.name == "EventInfoPage.tsx":
+            frames = re.findall(r"<iframe\b[^>]*>", text)
+            assert len(frames) == 1 and 'sandbox="allow-scripts"' in frames[0] and "srcDoc={html}" in frames[0], frames
+            assert "allow-same-origin" not in re.sub(r"/\*[\s\S]*?\*/|//[^\n]*", "", text)
+            text = text.replace(frames[0], "")
+        hits = banned.findall(text)
         assert not hits, f"{p.name}: {hits}"
+
+
+# ---- 행사 소개 페이지(docs/event-page-design.md 4-3·10-1) --------------------------------------
+
+def _event_page_router_loaded() -> bool:
+    try:
+        import app.attendee.event_page_api  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def test_event_page_calls_declared_with_method():
+    for fn, (method, _) in EVENT_PAGE_CALLS.items():
+        m = re.search(rf"^\s*{fn}: [\s\S]*?(?=^\s*(?://|\w+: |\}}))", API_TS, re.M)
+        assert m, f"api.ts에 {fn}이 없습니다"
+        assert f"'{method}'" in m.group(0), f"{fn}은 {method}로 불러야 합니다"
+    assert re.search(r"^\s*getEventPagePreview: [\s\S]*?requestText\(", API_TS, re.M)
+    assert "export function eventPageExportDownloadUrl(" in API_TS
+
+
+@pytest.mark.skipif(not _event_page_router_loaded(), reason="attendee/event_page_api.py가 아직 없음(백엔드 갈래)")
+def test_event_page_calls_hit_real_routes(routes):
+    for fn, (method, path) in EVENT_PAGE_CALLS.items():
+        assert (method, _norm(path)) in routes, f"{fn}: {method} {path} 라우트가 앱에 없습니다"
+    for fn, path in EVENT_PAGE_URLS.items():
+        assert ("GET", _norm(path)) in routes, f"{fn}: GET {path}"
+    # QR은 공통 {module}/qr/{name} 또는 전용 경로(info.svg·png)
+    assert ("GET", _norm(f"{P}/{{module}}/qr/{{name}}")) in routes or ("GET", _norm(f"{EP}/qr/{{name}}")) in routes
+
+
+def test_attendee_entry_and_event_info_screen():
+    """입구 switch에 event_page가 있고, 소개 화면이 4-3 탭·확인 창 문구(8장)·공개 관문 단추를 갖는다."""
+    page = (STAGE5 / "AttendeePage.tsx").read_text(encoding="utf-8")
+    assert "case 'event_page'" in page and "import EventInfoPage from './EventInfoPage'" in page
+    src = (STAGE5 / "EventInfoPage.tsx").read_text(encoding="utf-8")
+    for label in ("소개글", "찾아오는 길", "알림", "공개 범위", "미리보기", "올리기"):
+        assert f"label: '{label}'" in src, label
+    assert ("발표자 이름이 누구나 볼 수 있는 웹(구글 서버 포함)에 올라갑니다. 행사 뒤 개인정보 삭제로도 앱이 지울 수 없습니다. "
+            "발표자에게 공개 동의를 받았습니까?") in src
+    for needle in ("휴대폰으로 열어 봤습니다", "안내 문안에서 가져오기", "아직 공개 전", "base_sha256", "confirmSpeakerConsent"):
+        assert needle in src, needle
+    # 이름 공개 켜기는 동의 호출로만(입력 저장으로 켜지 않는다)
+    assert "show_speaker_names: true" not in src

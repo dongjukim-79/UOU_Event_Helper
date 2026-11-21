@@ -72,7 +72,7 @@ export default function AttendeeModuleCard({
       {view && (
         <>
           <div className="s5-card-lines small">
-            {view.remote_count !== null && (
+            {view.remote_count != null && (   // 소개 페이지(event_page)는 응답이 없어 칸이 없다
               <span>
                 구글 쪽 남은 응답 {view.remote_count > 0 ? <Badge tone="warn">{view.remote_count}건</Badge> : '0건'}
                 <span className="muted"> (마지막으로 본 값)</span>

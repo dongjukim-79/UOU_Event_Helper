@@ -8,7 +8,7 @@ EXPECTED = {
     2: {"plan", "budget_table", "coop_letter", "venue", "scenario", "press"},
     3: {"roster", "nameplate", "signin_paper", "seating", "parking", "notice"},
     4: {"poster", "banner", "signage", "slides"},
-    5: {"recruit_page", "esign", "survey"},
+    5: {"recruit_page", "esign", "survey", "event_page"},   # event_page: 행사 소개 페이지(event-page-design 10장)
     6: {"receipts"},   # 2026-11-20: 외부 회계 시스템 연동 모듈 둘을 뺐다
     7: {"report", "retro", "feature_request", "feature_inbox"},   # feature_inbox: 7단계 관리자 요청함(stage7-design 1-3)
 }
@@ -55,15 +55,16 @@ def test_flags():
     assert registry.get("plan").name == "계획서(안)"
 
 
-def test_schedule_has_37_tasks_with_unique_keys():
+def test_schedule_has_38_tasks_with_unique_keys():
     # 1단계 21개 + 3단계 새 업무 5개(notice_send·parking_run·notice_dayof·checkin_reflect·privacy_contact_purge)
     # + 4단계 새 업무 6개(banner_items·banner_order·banner_install·signage_print·slides_prepare·banner_remove,
     # docs/stage4-design.md 8장) + 5단계 새 업무 4개(recruit_page_setup·esign_prepare·survey_close·
     # webapp_purge_check, docs/stage5-design.md 8장) + 6단계 새 업무 1개(receipts_collect, docs/stage6-design.md 8장)
     # + 7단계 새 업무 2개(retro_finalize·result_report_submit, docs/stage7-design.md 7장).
     # 2026-11-20: 회계 시스템 연동 업무 4개(1단계 자리 둘 + 6단계 사람 업무 둘)를 뺐다 → 37
+    # 2026-11-21: 행사 소개 페이지 만들기(event_page_setup, docs/event-page-design.md 6-4) → 38
     tasks = [t for m in registry.all_modules() for t in m.schedule]
-    assert len(tasks) == 37
+    assert len(tasks) == 38
     keys = [t.key for t in tasks]
     assert len(keys) == len(set(keys))
     for k in keys:

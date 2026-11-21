@@ -412,3 +412,60 @@ def test_bad_token_shows_generic_page(shell, browser):
     text = fr.inner_text("body")
     assert "링크가 올바르지 않습니다" in text and "가상 연구성과" not in text
     ctx.close()
+
+
+# ---- 행사 소개(p=i, docs/event-page-design.md 2장·5장·11장 '화면') -----------------------------------------------------
+
+@pytest.mark.parametrize("dev", [GALAXY, IPHONE], ids=lambda d: d["id"])
+def test_info_page_sections_links_and_no_overflow(shell, browser, dev):
+    """웹 앱판 소개 화면: 2-1 구간 순서, 신청 단추(같은 웹 앱 _top)·바깥 링크(새 창 noopener), 360px 폭 가로 넘침 없음."""
+    external: list[str] = []
+    ctx = _ctx(browser, dev, external)
+    page = ctx.new_page()
+    page.goto(f"http://localhost:{shell['port']}/exec?e={shell['ei']}&p=i&t={shell['toki']['i']}")
+    f = _user_frame(page)
+    text = f.inner_text("main")
+    order = ["안내 페이지입니다", "가상 연구성과 공유회", "알림", "행사 정보", "행사 소개", "일정", "발표", "찾아오는 길", "지금 신청하세요", "문의",
+             "이 페이지는 행사도우미로 만들었습니다"]
+    pos, at = [], 0
+    for s in order:                                        # 앞 구간 뒤에서 다음 구간을 찾는다(확인 띠에도 행사명이 있음)
+        at = text.find(s, at)
+        pos.append(at)
+        assert at >= 0, (s, pos)
+    assert "시험 중" not in text
+    st = f.evaluate("window.__infoState")
+    assert st["view"] == "full" and st["badge"]["text"].startswith("모집 중 · D-") and st["cta"]["enabled"] is True
+    hero = f.evaluate("(() => { const a = document.getElementById('info-cta-hero'); return [a.hidden, a.getAttribute('href'), a.getAttribute('target'), a.textContent]; })()")
+    assert hero[0] is False and "p=a" in hero[1] and hero[2] == "_top" and hero[3] == "신청하기"
+    outs = f.evaluate("[...document.querySelectorAll('a.ip-link')].map(a => [a.getAttribute('href'), a.target, a.rel])")
+    assert outs and all(h.startswith("https://") and t == "_blank" and r == "noopener noreferrer" for h, t, r in outs), outs
+    ics = f.evaluate("document.querySelector('#info-cal a[download]').getAttribute('href')")
+    assert ics.startswith("data:text/calendar;charset=utf-8,") and "BEGIN%3AVEVENT" in ics
+    assert f.evaluate("getComputedStyle(document.getElementById('info-cta-bar')).position") == "fixed"
+    assert f.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "가로 넘침"
+    hero_bg = f.evaluate("getComputedStyle(document.querySelector('.ip-hero')).backgroundColor")
+    assert hero_bg == "rgb(0, 107, 60)", "첫 화면 초록 바탕(#006B3C)"
+    assert f.evaluate("document.querySelectorAll('.ip-new').length") == 1, "오늘 알림은 '새'"
+    assert external == [], external
+    ctx.close()
+
+
+def test_info_page_closed_shows_notice_only(shell, browser):
+    ctx = _ctx(browser, IPHONE, [])
+    page = ctx.new_page()
+    page.goto(f"http://localhost:{shell['port']}/exec?e={shell['ec']}&p=i&t={shell['toki']['c']}")
+    f = _user_frame(page)
+    text = f.inner_text("main")
+    assert "이 행사 안내는 종료되었습니다" in text and "가상 연구성과 공유회" in text and "가상학과 052-000-0000" in text
+    assert "가상 공유회에 초대합니다" not in text and "14:10" not in text and f.evaluate("document.getElementById('info-full')") is None
+    ctx.close()
+
+
+def test_apply_button_uses_school_green(shell, browser):
+    """강조색 변경(5-2): 신청 화면 제출 단추도 학교 초록."""
+    ctx = _ctx(browser, IPHONE, [])
+    page = ctx.new_page()
+    page.goto(_url(shell, "a"))
+    f = _user_frame(page)
+    assert f.evaluate("getComputedStyle(document.getElementById('submitBtn')).backgroundColor") == "rgb(0, 107, 60)"
+    ctx.close()

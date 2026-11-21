@@ -195,6 +195,9 @@ def default_inputs(folder: Path, module: str) -> PromoInputs:
 def view_findings(event, folder: Path, module: str, inputs: PromoInputs, meta) -> list[Finding]:
     """화면 오른쪽 판(6장). 마지막 검사가 지금 현재본 것이면 그 결과, 아니면 정적 검사 + '다시 렌더' 정보."""
     out = cv.input_findings(inputs)
+    if module == "poster":                       # 6-4 공개 전 인쇄 경고(QR이 공개 전 소개 주소)
+        from app.promo.banner import unpublished_qr_findings
+        out += unpublished_qr_findings(folder)
     cur_sha = ps.current_sha(folder, module)
     if meta is None or cur_sha is None:
         return cv.dedupe(out)

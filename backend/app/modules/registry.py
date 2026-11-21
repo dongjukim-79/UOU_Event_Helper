@@ -322,7 +322,7 @@ MODULES: list[ModuleManifest] = [
         schedule=[
             # key는 그대로 두어 이미 있는 행사의 schedule.json 상태가 읽힌다(8장). 포스터를 대표로 고르면 '진행 중'
             _T(key="promo", title="홍보 포스터 시안 확정", offset_days=-25, module="poster",
-               related_modules=["banner"], depends_on=["plan_draft", "recruit_page_setup"],
+               related_modules=["banner"], depends_on=["plan_draft", "recruit_page_setup", "event_page_setup"],
                note="포스터 대표 시안을 고른다. 모집 QR 주소(구글폼 등)를 먼저 정해 둔다"),
         ],
     ),
@@ -386,6 +386,24 @@ MODULES: list[ModuleManifest] = [
             _T(key="recruit_open", title="참석자 모집 시작", offset_days=-21, module="recruit_page",
                depends_on=["promo"],
                note="모집 페이지 [접수 열기]. 웹 앱을 쓰지 않으면 폼 주소(구글폼 등)를 포스터 시안(D-25) 전에 정한다"),
+        ],
+    ),
+    # 행사 소개 페이지(docs/event-page-design.md 10장): 포스터·현수막 QR이 가리키는 곳(E2). 개인정보 없음 — 명단을
+    # 읽지 않고, 이름 공개를 켜지 않으면 발표자 이름도 싣지 않는다(8장). AI는 소개글 초안만(E4, 사람이 확인)
+    ModuleManifest(
+        id="event_page", name="행사 소개 페이지", stage=5,
+        description="포스터 QR로 여는 행사 안내 페이지(Apps Script 웹 앱 + HTML 내보내기)를 만든다. "
+                    "사실은 행사 입력에서 끼우고 소개글만 AI 초안을 사람이 확인한다.",
+        requires=["title", "starts_at", "venue.name"],
+        uses=["ends_at", "kind", "purpose", "summary", "venue", "audience", "program", "organizer"],
+        reads_artifacts=["recruit_page", "poster", "notice", "plan"],
+        handles_personal_data=False, uses_llm=True,
+        screen="attendee",
+        schedule=[
+            # 모집 페이지 만들기와 같은 날 — 포스터 시안 확정(D-25)의 QR이 이 주소를 가리킨다(6-4)
+            _T(key="event_page_setup", title="행사 소개 페이지 만들기", offset_days=-26, module="event_page",
+               related_modules=["recruit_page", "poster"],
+               note="소개글을 확인하고 [페이지 올리기] 뒤 휴대폰으로 열어 본다. 포스터 QR이 이 주소를 가리킨다"),
         ],
     ),
     ModuleManifest(
@@ -528,7 +546,7 @@ ROSTER_MODULES: tuple[str, ...] = ("roster", "nameplate", "signin_paper", "seati
                                    "recruit_page", "esign", "survey")
 
 # ---- 5단계: 참석자 페이지 모듈(docs/stage5-design.md 7-2) ---------------------------------
-ATTENDEE_PAGE_MODULES: tuple[str, ...] = ("recruit_page", "esign", "survey")
+ATTENDEE_PAGE_MODULES: tuple[str, ...] = ("recruit_page", "esign", "survey", "event_page")
 # 산출물 읽기 계약(2-11): 다른 모듈이 reads_artifacts로 이 모듈을 읽으면 메타만 받는다.
 # esign → attendee.esign.artifact_summary()(건수·증빙 여부·파일 경로·기록표 해시). 서명 이미지·성명·소속 없음
 # 6단계(docs/stage6-design.md 1-4·2-6): 서명부·영수증도 메타 요약만 — accounting.meta.read_artifact_meta가

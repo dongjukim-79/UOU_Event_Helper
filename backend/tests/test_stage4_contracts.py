@@ -73,7 +73,7 @@ def test_stage4_schedule_tasks():
     t = _tasks()
     promo = t["promo"]
     assert promo.title == "홍보 포스터 시안 확정" and promo.offset_days == -25 and promo.module == "poster"
-    assert promo.related_modules == ["banner"] and promo.touches("banner") and promo.depends_on == ["plan_draft", "recruit_page_setup"]   # 5단계 8장: 모집 페이지 선행(알림만)
+    assert promo.related_modules == ["banner"] and promo.touches("banner") and promo.depends_on == ["plan_draft", "recruit_page_setup", "event_page_setup"]   # 5단계 8장: 모집 페이지 선행(알림만)
     want = {
         "banner_items": (-30, "banner", False, []),
         "banner_order": (-20, "banner", False, ["promo", "banner_items"]),

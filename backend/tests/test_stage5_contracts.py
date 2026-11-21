@@ -90,7 +90,7 @@ def test_stage5_declarations():
     assert not hasattr(es, "external_model_allowed")              # 학내/학외 구분 칸 없음(D3)
     assert es.roster_fields == ["name", "affiliation", "position", "attendance", "precedence", "checked_in"]
     assert set(registry.ROSTER_MODULES) >= {"recruit_page", "esign", "survey"}
-    assert registry.ATTENDEE_PAGE_MODULES == ("recruit_page", "esign", "survey")
+    assert registry.ATTENDEE_PAGE_MODULES == ("recruit_page", "esign", "survey", "event_page")
     # 다른 모듈이 esign을 읽으면 메타만 받는다(산출물 읽기 계약)
     assert "esign" in registry.META_ONLY_ARTIFACTS
 
@@ -107,8 +107,10 @@ def test_literals_extended():
                  "서명 재사용", "응답 적음", "응답 형식", "QR 토큰"}
     assert new_kinds <= set(get_args(c.FindingKind))
     assert set(c.ATTENDEE_PAGE_INPUTS) == set(registry.ATTENDEE_PAGE_MODULES)
-    assert c.ATTENDEE_PAGE_KIND == {"recruit_page": "apply", "esign": "sign", "survey": "survey"}
-    assert c.ACCESS_PARAM == {"apply": "a", "sign": "s", "kiosk": "k", "survey": "v"}
+    # 행사 소개(info)는 응답 없는 종류(docs/event-page-design.md 부록 A)
+    assert c.ATTENDEE_PAGE_KIND == {"recruit_page": "apply", "esign": "sign", "survey": "survey", "event_page": "info"}
+    assert c.ACCESS_PARAM == {"apply": "a", "sign": "s", "kiosk": "k", "survey": "v", "info": "i"}
+    assert c.RESPONSE_PAGE_KINDS == ("apply", "sign", "survey")
 
 
 # ---- 일정(8장) ---------------------------------------------------------------------------
@@ -119,7 +121,7 @@ def _tasks():
 
 def test_stage5_schedule_tasks():
     t = _tasks()
-    assert len(t) == 37   # 6단계 1개·7단계 2개 포함(stage6·stage7-design 일정 장)
+    assert len(t) == 38   # 6단계 1개·7단계 2개·행사 소개 1개 포함(stage6·stage7·event-page-design 일정 장)
     s = t["recruit_page_setup"]
     assert s.offset_days == -26 and s.module == "recruit_page" and "포스터 QR" in s.note
     assert "recruit_page_setup" in t["promo"].depends_on                      # 알림만

@@ -1692,13 +1692,16 @@ RID_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
 PAGE_ID_RE = re.compile(r"^p[A-Za-z0-9]{9}$")
 
 # ---- 참석자 페이지 공통 ------------------------------------------------------------
-PageKind = Literal["apply", "sign", "survey"]
-AccessKind = Literal["apply", "sign", "kiosk", "survey"]         # 공개 토큰 종류(주소 p=a|s|k|v)
+PageKind = Literal["apply", "sign", "survey", "info"]          # info = 행사 소개(응답 없음, docs/event-page-design.md)
+AccessKind = Literal["apply", "sign", "kiosk", "survey", "info"]  # 공개 토큰 종류(주소 p=a|s|k|v|i)
 PageStatus = Literal["draft", "test", "open", "closed"]
 # 참석자 페이지 모듈 id → 페이지 종류(웹 앱 시트 탭 a_/s_/v_)
-ATTENDEE_PAGE_KIND: dict[str, PageKind] = {"recruit_page": "apply", "esign": "sign", "survey": "survey"}
+ATTENDEE_PAGE_KIND: dict[str, PageKind] = {"recruit_page": "apply", "esign": "sign", "survey": "survey",
+                                           "event_page": "info"}
+# 응답을 받는 페이지 종류(시트 탭이 있음). info(행사 소개)는 응답이 없어 가져오기·지우기·건수 경로가 건너뛴다
+RESPONSE_PAGE_KINDS: tuple[PageKind, ...] = ("apply", "sign", "survey")
 # 공개 토큰 종류 → 주소 매개변수 p 값(2-1)
-ACCESS_PARAM: dict[str, str] = {"apply": "a", "sign": "s", "kiosk": "k", "survey": "v"}
+ACCESS_PARAM: dict[str, str] = {"apply": "a", "sign": "s", "kiosk": "k", "survey": "v", "info": "i"}
 
 
 class AckRecord(BaseModel):
@@ -1998,6 +2001,100 @@ class SurveySummary(BaseModel):
 
 
 # ---- 화면 응답 ---------------------------------------------------------------------
+# ---- 행사 소개 페이지 (outputs/event_page/inputs.json, docs/event-page-design.md 4-1) -------------------
+EventStatus = Literal["정상", "취소", "연기"]
+QrTarget = Literal["webapp", "export"]
+# 소개 페이지가 신청 버튼에 쓰는 신청 상태(웹 앱 applyState_·로컬 export가 같은 값을 쓴다, 6-5)
+ApplyState = Literal["none", "before", "open", "waitlist", "full", "closed"]
+
+
+class EventPageLink(BaseModel):
+    name: str = Field(max_length=40)
+    url: str = Field(max_length=300)            # https만(event_page.check_url)
+
+
+class EventPageDirections(BaseModel):
+    address: str = Field(default="", max_length=100)
+    map_url: str = Field(default="", max_length=300)            # https만. 비면 venue.map_url
+    parking: str = Field(default="", max_length=200)
+    transit: str = Field(default="", max_length=200)
+    arrive_by: str = Field(default="", max_length=40)
+    bring: str = Field(default="", max_length=200)
+    links: list[EventPageLink] = Field(default_factory=list, max_length=5)
+    etc: str = Field(default="", max_length=300)
+
+
+class EventPageNotice(BaseModel):
+    date: date
+    text: str = Field(max_length=120)
+
+
+class EventPageInputs(PageCommon):
+    """행사 소개 페이지 입력(개인정보 없음). PageCommon의 test_checked_at = [휴대폰으로 열어 봤습니다] 시각(6-2)."""
+    headline: str = Field(default="", max_length=80)
+    fee: str = Field(default="무료", max_length=40)
+    apply_url: str = Field(default="", max_length=300)         # 외부 신청 주소(https만). 연결된 모집 페이지가 없을 때만
+    event_status: EventStatus = "정상"
+    status_note: str = Field(default="", max_length=80)
+    intro: str = Field(default="", max_length=1200)            # 확인한 소개글
+    intro_draft: str = Field(default="", max_length=4000)      # AI 초안(확인 전)
+    intro_confirmed_at: datetime | None = None
+    intro_source_hash: str = ""
+    show_speaker_names: bool = False
+    speaker_consent_at: datetime | None = None
+    directions: EventPageDirections = Field(default_factory=EventPageDirections)
+    directions_imported_sha: str = ""          # 마지막으로 가져온 안내 문안 값의 해시(어긋남 표시용)
+    notices: list[EventPageNotice] = Field(default_factory=list, max_length=5)
+    visible_until: datetime | None = None      # None = 종료 + 30일
+    export_base_url: str = Field(default="", max_length=300)
+    export_marker: str = ""                    # HTML 판 행사 표식(무작위, page_id 아님)
+    export_verified_at: datetime | None = None
+    qr_target: QrTarget = "webapp"
+    noindex: bool = True
+
+
+class EventPageMeta(BaseModel):
+    """outputs/event_page/meta.json — 해시·시각·이미 공개된 일시·장소 문자열 사본(알림 초안용, 9장 예외)."""
+    published_at: datetime | None = None
+    config_sha256: str = ""
+    config_parts: dict[str, str] = Field(default_factory=dict)
+    published_when: str = ""
+    published_where: str = ""
+    exported_at: datetime | None = None
+    export_sha256: str = ""
+    export_parts: dict[str, str] = Field(default_factory=dict)
+    exported_when: str = ""
+    exported_where: str = ""
+    export_dir: str = ""                       # outputs/event_page/export/ 아래 폴더 이름
+    poster_qr: str = ""                        # 포스터 QR 연결 결과(filled·same·other·printed·external·none)
+
+
+class EventPageView(BaseModel):
+    """GET /api/events/{id}/pages/event_page"""
+    module: str = "event_page"
+    inputs: EventPageInputs
+    status: PageStatus
+    link: str | None = None                    # 웹 앱판 공개 주소(토큰 포함, 비밀 아님)
+    export_link: str | None = None             # 확인한 HTML 판 주소
+    qr_link: str | None = None                 # 포스터 QR이 가리킬 주소(qr_target 기준)
+    poster_qr_url: str = ""                    # 지금 포스터 qr_url
+    poster_qr_state: Literal["event_page", "recruit", "external", "empty", "other"] = "empty"
+    printed: bool = False                      # 포스터 출력·현수막 발주 기록 있음(QR 자동 교체 안 함)
+    recruit_linked: bool = False               # 이 행사 모집 페이지가 있음(page_id)
+    apply_state: ApplyState = "none"           # 로컬이 아는 신청 상태(미리보기·HTML 판)
+    published_at: datetime | None = None
+    exported_at: datetime | None = None
+    changes: Changes = Field(default_factory=Changes)
+    export_changed: bool = False               # HTML 판이 지금 내용과 다름
+    notice_suggestions: list[EventPageNotice] = Field(default_factory=list)   # 일시·장소 바뀜 알림 초안
+    directions_differ: bool = False            # 안내 문안 값이 소개 페이지 값과 다름
+    intro_stale: bool = False                  # 소개글 바탕 사실이 바뀜
+    headline_suggestion: str = ""
+    publish_gate: str | None = None
+    findings: list[Finding] = Field(default_factory=list)
+    running_job: str | None = None
+
+
 class AttendeePageView(BaseModel):
     """GET /api/events/{id}/pages/{module}"""
     module: str
@@ -2020,6 +2117,7 @@ ATTENDEE_PAGE_INPUTS: dict[str, type[PageCommon]] = {
     "recruit_page": RecruitPageInputs,
     "esign": EsignInputs,
     "survey": SurveyInputs,
+    "event_page": EventPageInputs,
 }
 
 

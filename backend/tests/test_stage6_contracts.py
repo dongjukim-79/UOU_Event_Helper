@@ -101,7 +101,7 @@ def _tasks():
 
 def test_schedule_new_tasks_and_links():
     t = _tasks()
-    assert len(t) == 37   # 7단계 2개 포함(stage7-design 7장)
+    assert len(t) == 38   # 7단계 2개·행사 소개 1개 포함(stage7·event-page-design 일정 장)
     assert not {"pumui", "pumui_submit", "gyeolui", "gyeolui_submit"} & set(t)
     for task in t.values():
         assert not {"pumui", "pumui_submit", "gyeolui", "gyeolui_submit"} & set(task.depends_on), task.key
@@ -122,7 +122,7 @@ def test_schedule_old_states_of_removed_tasks_are_ignored():
     sf = ScheduleFile(tasks={"pumui": TaskState(status="완료"), "gyeolui": TaskState(status="진행 중")})
     v = plan(ev, sf, date(2026, 11, 6), set())
     keys = [p.key for p in v.tasks]
-    assert "pumui" not in keys and "gyeolui" not in keys and len(keys) == 37
+    assert "pumui" not in keys and "gyeolui" not in keys and len(keys) == 38
 
 
 # ---- 설정·옛 파일 호환 -------------------------------------------------------------------------

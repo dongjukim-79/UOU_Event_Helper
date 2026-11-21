@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from app.contracts import PROMO_FORMATS, PromoFormat, PromoInputs
@@ -221,24 +222,32 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "")
 
 
-def find_fact_leaks(texts: list[tuple[str, str]], event: Event) -> FactLeak:
-    """(칸 이름, 글) 목록 → 걸린 (칸, 종류). 행사명·장소는 공백을 지우고 비교한다."""
+LEAK_KINDS: tuple[str, ...] = ("날짜", "요일", "시각", "전화", "메일", "장소", "행사명")
+
+
+def find_fact_leaks(texts: list[tuple[str, str]], event: Event, *,
+                    kinds: Collection[str] | None = None) -> FactLeak:
+    """(칸 이름, 글) 목록 → 걸린 (칸, 종류). 행사명·장소는 공백을 지우고 비교한다.
+
+    kinds: 볼 종류 거르개(LEAK_KINDS 중). None이면 전부(홍보물 기존 동작). 행사 소개글은 행사명을 빼고 본다
+    (docs/event-page-design.md 4-2 — 행사명을 부르는 소개글이 모두 막히지 않게)."""
+    want = set(LEAK_KINDS if kinds is None else kinds)
     out: list[tuple[str, str]] = []
     venue = _norm(event.venue.name)
     title = _norm(event.title)
     for label, text in texts:
         if not text or not text.strip():
             continue
-        kinds: list[str] = []
+        found: list[str] = []
         for kind, rx in _LEAK_PATTERNS:
-            if rx.search(text) and kind not in kinds:
-                kinds.append(kind)
+            if kind in want and rx.search(text) and kind not in found:
+                found.append(kind)
         flat = _norm(text)
-        if len(venue) >= 2 and venue in flat:
-            kinds.append("장소")
-        if len(title) >= 2 and title in flat:
-            kinds.append("행사명")
-        out += [(label, k) for k in kinds]
+        if "장소" in want and len(venue) >= 2 and venue in flat:
+            found.append("장소")
+        if "행사명" in want and len(title) >= 2 and title in flat:
+            found.append("행사명")
+        out += [(label, k) for k in found]
     return FactLeak(out)
 
 

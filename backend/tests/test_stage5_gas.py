@@ -15,6 +15,7 @@ import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -118,6 +119,42 @@ def test_code_constants_equal_python_constants():
     assert (k["PREV_GRACE_H"], k["PREV_GRACE_MAX_H"]) == (gas.PREV_GRACE_HOURS, gas.PREV_GRACE_MAX_HOURS)
     assert (k["LOCK_MS"], k["DEFAULT_MAX"]) == (gas.LOCK_MS, gas.DEFAULT_MAX_RESPONSES)
     assert k["ACCESS"] == gas.ACCESS_TO_KIND and k["TAB"] == gas.TAB_PREFIX
+    assert tuple(k["PAGE_KINDS"]) == gas.PAGE_KINDS == tuple(get_args(c.PageKind))
+    assert set(k["TAB"]) == set(c.RESPONSE_PAGE_KINDS), "시트 탭은 응답을 받는 종류만(info 없음)"
+    assert k["KIND_LABEL"]["info"] == "안내"
+
+
+@needs_node
+def test_info_limits_equal_contract_models():
+    """웹 앱 소개 내용 검사(부록 A-1) 글자·개수 상한이 contracts.EventPage* 모델과 같다(행사 사실 칸은 웹 앱 쪽 상한)."""
+    k = _eval({"consts": True})["consts"]
+    L, M = k["INFO_LIMITS"], k["INFO_MAX"]
+
+    def ml(model, name):
+        return next(m.max_length for m in model.model_fields[name].metadata if hasattr(m, "max_length"))
+    assert L["headline"] == ml(c.EventPageInputs, "headline") and L["fee"] == ml(c.EventPageInputs, "fee")
+    assert L["status_note"] == ml(c.EventPageInputs, "status_note") and L["intro"] == ml(c.EventPageInputs, "intro")
+    assert M["notices"] == ml(c.EventPageInputs, "notices") and L["notice"] == ml(c.EventPageNotice, "text")
+    for name in ("address", "parking", "transit", "arrive_by", "bring", "etc"):
+        assert L[name] == ml(c.EventPageDirections, name), name
+    assert L["url"] == ml(c.EventPageDirections, "map_url") == ml(c.EventPageLink, "url")
+    assert M["links"] == ml(c.EventPageDirections, "links") and L["link_name"] == ml(c.EventPageLink, "name")
+    assert L["apply_url"] >= ml(c.EventPageInputs, "apply_url"), "외부 주소·모집 공개 주소가 모두 들어가야 함"
+    assert tuple(k["EVENT_STATUSES"]) == get_args(c.EventStatus)
+
+
+def test_page_fragments_cut_cleanly():
+    """로컬 HTML 판이 잘라 쓰는 Page.html 조각(부록 A-3): 표식 하나씩, :root 한 줄, info-js에 두 함수."""
+    page = gas.read_file("Page.html")
+    for a, b in gas.PAGE_MARKERS.values():
+        assert page.count(a) == 1 and page.count(b) == 1 and page.index(a) < page.index(b)
+    root = gas.page_fragment("root")
+    assert root.startswith(":root{") and root.endswith("}") and "--acc:#006B3C" in root
+    css = gas.page_fragment("info_css")
+    assert ".ip-hero" in css and "http" not in css
+    js = gas.page_fragment("info_js")
+    assert "function infoState(I, nowMs)" in js and "function applyInfoState(doc, I, nowMs)" in js
+    assert "CTX" not in js and "el(" not in js.replace("Del(", ""), "바깥 맥락·함수에 기대지 않음"
 
 
 @needs_node
@@ -144,8 +181,9 @@ def test_code_formats_equal_contract_formats():
     assert k["RID_RE"] == c.RID_RE.pattern
     ref = re.compile(k["REF_RE"])
     assert all(ref.fullmatch(new_attendee_id()) for _ in range(50))
-    assert c.ACCESS_PARAM == {"apply": "a", "sign": "s", "kiosk": "k", "survey": "v"}
-    assert {v: gas.ACCESS_TO_KIND[v] for v in c.ACCESS_PARAM.values()} == {"a": "apply", "s": "sign", "k": "sign", "v": "survey"}
+    assert c.ACCESS_PARAM == {"apply": "a", "sign": "s", "kiosk": "k", "survey": "v", "info": "i"}
+    assert {v: gas.ACCESS_TO_KIND[v] for v in c.ACCESS_PARAM.values()} == {"a": "apply", "s": "sign", "k": "sign", "v": "survey", "i": "info"}
+    assert set(gas.ACCESS_TO_KIND.values()) == set(gas.PAGE_KINDS)
 
 
 # ---- 화면 원본 정적 검사(4-4·4-6) -------------------------------------------------------------------
@@ -159,7 +197,9 @@ def test_page_template_only_ctxjson_scriptlet():
 
 def test_page_has_no_external_resources_and_uses_ctx_sig():
     page = gas.read_file("Page.html")
-    assert "http://" not in page and "https://" not in page, "CDN·웹 글꼴·이미지 없음(4-6)"
+    # CDN·웹 글꼴·이미지 없음(4-6). 바깥 주소는 소개 화면 '구글 캘린더에 추가' 링크 하나뿐(자원이 아니라 사람이 누르는 링크, 5-4)
+    assert "http://" not in page
+    assert page.replace("https://calendar.google.com/calendar/render?", "").count("https://") == 0
     assert "<base target=\"_top\">" in page
     for literal in ("45000", "1200", "padMinW: 1", "exportW: 6"):
         assert literal not in page, f"서명 크기 상수를 박지 않는다: {literal}"

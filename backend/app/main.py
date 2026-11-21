@@ -36,6 +36,7 @@ from app.accounting import receipts_api as accounting_receipts_api
 from app.api.deps import ApiError
 from app.attendee import api as attendee_api
 from app.attendee import esign_api as attendee_esign_api
+from app.attendee import event_page_api as attendee_event_page_api
 from app.attendee import recruit_api as attendee_recruit_api
 from app.attendee import survey_api as attendee_survey_api
 from app.blocks import api as blocks_api
@@ -295,6 +296,7 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     app.include_router(attendee_recruit_api.router)  # 모집 페이지 + 대기 목록(/roster/waitlist)
     app.include_router(attendee_esign_api.router)    # 전자서명 대조·서명·가져오기·서명부·증빙·링크·접수대
     app.include_router(attendee_survey_api.router)   # 만족도 문항·집계·주관식·파일 가져오기·출력
+    app.include_router(attendee_event_page_api.router)   # 행사 소개 페이지(소개글·찾아오는 길·올리기·QR·HTML 판)
     app.include_router(attendee_api.router)          # 공통: 보기·입력·올리기·상태·토큰·새로 보기·구글 쪽 지우기·QR·만족도 pull
     # ---- 6단계 라우터(docs/stage6-design.md 7-2) — 모듈이 열리지 않았으면 각 경로가 404를 낸다 ----
     # 영수증 고정 경로(…/accounting/receipts/…)를 공통 경로(…/accounting/{module}/inputs)보다 먼저 등록한다.

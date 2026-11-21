@@ -39,7 +39,8 @@ class QrTokenError(QrError):
 
 
 def app_webapp_access(url: str | None) -> str | None:
-    """이 앱의 Apps Script 웹 앱 주소면 그 종류를 돌려준다: 'a'·'s'·'k'·'v'(공개 토큰 p), 'personal'(개인 링크 r·s),
+    """이 앱의 Apps Script 웹 앱 주소면 그 종류를 돌려준다: 'a'·'s'·'k'·'v'·'i'(공개 토큰 p — i는 행사 소개,
+    docs/event-page-design.md 6-4), 'personal'(개인 링크 r·s),
     'key'(주소에 key), 'bare'(매개변수 없음·그 밖). 웹 앱 주소가 아니면 None."""
     from urllib.parse import parse_qs
 
@@ -60,7 +61,7 @@ def app_webapp_access(url: str | None) -> str | None:
     if "r" in q or "s" in q:
         return "personal"
     p = (q.get("p") or [""])[0]
-    return p if p in ("a", "s", "k", "v") else "bare"
+    return p if p in ("a", "s", "k", "v", "i") else "bare"
 
 
 def check_token_url(url: str | None) -> None:
@@ -180,7 +181,8 @@ def url_findings(url: str | None) -> list[Finding]:
             return [Finding(level="오류", kind="QR 토큰",
                             message="서명·현장 접수 주소(또는 관리 열쇠·개인 서명 링크)는 홍보물 QR에 넣을 수 없습니다.")]
         q = make_qr(u)
-        return [_f("정보", f"이 앱 모집 페이지 주소({len(u)}자, {q.modules}모듈)입니다. QR 한 변을 "
+        what = "소개 페이지" if access == "i" else "모집 페이지"
+        return [_f("정보", f"이 앱 {what} 주소({len(u)}자, {q.modules}모듈)입니다. QR 한 변을 "
                          f"모듈 크기 하한(A4 {30 / BASE_MODULES:.2f}mm·A3 {35 / BASE_MODULES:.2f}mm 기준)으로 키웁니다.")]
     if len(u) > LONG_URL:
         return [_f("정보", f"주소가 {len(u)}자라 QR이 촘촘해집니다. forms.gle 같은 단축 주소를 쓰세요.", u)]

@@ -15,7 +15,8 @@ AI를 쓰지 않는다(질문 23). 웹 앱 호출은 attendee.webapp.WebappClien
 - 확정 직후(after_commit): 짧은 글·동의 메타를 extra.json, 대기자를 waitlist.json(명단 밖, 질문 20)에 쓰고, 가져오기
   커서(last_seq)를 옮기고, 가져온 접수 번호를 구글 쪽에서 지운 뒤(op=purge) 삭제 기록(remote:webapp)을 값 없이 남긴다.
 - [명단으로 올리기]: 대기자 한 명을 명단에 넣는다(출처 키 w|root — 다음 가져오기에서 같은 사람).
-- 4단계 연결: 포스터 qr_url이 비었을 때만 모집 주소로 채운다(다른 주소면 묻는다, 질문 30).
+- 4단계 연결: 포스터 qr_url이 비었을 때만 모집 주소로 채운다(다른 주소면 묻는다, 질문 30). 행사 소개 페이지 주소면
+  바꾸기를 권하지 않는다. 공개 토큰을 바꾸면 행사 소개 웹 앱판도 다시 올린다(docs/event-page-design.md 6-4·6-6).
 
 값(이름·연락처·접수 번호)은 로그·예외 문구에 넣지 않는다.
 """
@@ -456,9 +457,12 @@ def publish(event: Event, folder: Path, settings: AttendeePageSettings, client: 
     notes: list[Finding] = []
     link = tokens.public_links(settings.webapp_url, inputs, MODULE).get(ACCESS)
     if link:
-        meta.poster_qr = fill_poster_qr(event, folder, link)
+        meta.poster_qr = fill_poster_qr(event, folder, link, event_page_state=True)
         if meta.poster_qr == "filled":
             notes.append(Finding(level="정보", kind="QR", message="포스터 QR 주소를 모집 페이지 주소로 채웠습니다."))
+        elif meta.poster_qr == "event_page":
+            # 행사 소개 페이지가 [신청하기]로 모집 페이지를 잇는다 — 바꾸기를 권하지 않는다(docs/event-page-design.md 6-4)
+            notes.append(Finding(level="정보", kind="QR", message="포스터 QR은 행사 소개 페이지를 가리킵니다."))
         elif meta.poster_qr == "other":
             notes.append(Finding(level="정보", kind="QR",
                                  message="포스터 QR에 다른 주소가 있어 그대로 두었습니다. [모집 페이지 주소로 바꾸기]로 바꿀 수 있습니다."))
@@ -495,10 +499,13 @@ def rotate(event: Event, folder: Path, settings: AttendeePageSettings, client: w
     if cur.status in ("test", "open") and client is not None:
         # 올린 페이지: 웹 앱에 새 토큰을 보내는 데 성공했을 때만 로컬 토큰을 바꾼다(실패하면 옛 토큰 그대로)
         new, _ = publish(event, folder, settings, client, status=cur.status, now=now, store=store, transform=change)
-        return new
-    with _lock(event.id):
-        new = change(read_inputs(folder))
-        write_inputs(folder, new)
+    else:
+        with _lock(event.id):
+            new = change(read_inputs(folder))
+            write_inputs(folder, new)
+    # 행사 소개 웹 앱판 i1에 박힌 모집 주소를 같은 흐름에서 갱신한다(docs/event-page-design.md 6-6). 실패해도 알림만
+    from app.attendee import event_page
+    event_page.after_recruit_rotate(event, folder, settings, client, now=now, store=store)
     return new
 
 
@@ -520,10 +527,13 @@ def _poster_qr(folder: Path) -> str:
         return ""
 
 
-def fill_poster_qr(event: Event, folder: Path, link: str, *, replace: bool = False) -> str:
+def fill_poster_qr(event: Event, folder: Path, link: str, *, replace: bool = False,
+                   event_page_state: bool = False) -> str:
     """포스터 qr_url이 비었을 때만 모집 주소로 채운다. replace면 바꾼다(사람이 [바꾸기]를 눌렀을 때).
 
     돌려주는 것: filled(채움·바꿈) · same(이미 같음) · other(다른 주소가 있어 그대로) · none(포스터 입력을 못 씀).
+    event_page_state면 지금 주소가 이 행사 소개 페이지(웹 앱판 p=i·HTML 판)일 때 'event_page'를 돌려준다 —
+    모집 올리기가 '포스터 QR은 행사 소개 페이지를 가리킵니다'만 알리고 바꾸기를 권하지 않게(docs/event-page-design.md 6-4).
     """
     try:
         from app.promo import store as ps
@@ -533,12 +543,22 @@ def fill_poster_qr(event: Event, folder: Path, link: str, *, replace: bool = Fal
             if now_url == link:
                 return "same"
             if now_url and not replace:
+                if event_page_state and _event_page_url(folder, now_url):
+                    return "event_page"
                 return "other"
             ps.write_inputs(folder, "poster", cur.model_copy(update={"qr_url": link}))
         return "filled"
     except Exception:   # 포스터 입력이 깨졌거나 모듈 계약이 없으면 모집 쪽은 계속 간다
         log.warning("포스터 QR 연결 실패", exc_info=True)
         return "none"
+
+
+def _event_page_url(folder: Path, url: str) -> bool:
+    try:
+        from app.attendee import event_page
+        return event_page.is_event_page_url(folder, url)
+    except Exception:   # noqa: BLE001 — 소개 페이지 입력이 깨졌으면 '다른 주소'로
+        return False
 
 
 # ---- 응답 가져오기(2-7) -------------------------------------------------------------------
@@ -861,6 +881,7 @@ def build_view(event: Event, folder: Path, settings: AttendeePageSettings, *, no
     from app.attendee.pages import publish_gate
     gate = publish_gate(findings, inputs)          # 관문 목록(publish와 같은 recruit_findings) — 아래 덧붙임 전
     findings += poster_findings(folder, inputs, settings.webapp_url)
+    findings += _event_page_findings(event, folder, inputs, settings, now)
     if (uf := unconfirmed_finding(meta)) is not None:
         findings.append(uf)
     from app.promo import qr as pq
@@ -878,6 +899,21 @@ def build_view(event: Event, folder: Path, settings: AttendeePageSettings, *, no
         remote_count=meta.remote_count, imported=imported, last_pulled_at=meta.last_pulled_at,
         published_at=meta.published_at, changes=changes, publish_gate=gate,
         findings=findings, running_job=running_job)
+
+
+def _event_page_findings(event: Event, folder: Path, inputs: RecruitPageInputs, settings: AttendeePageSettings,
+                         now: datetime) -> list[Finding]:
+    """모집 토큰을 바꾼 뒤(옛 토큰 유예 중) 행사 소개 HTML 판이 옛 모집 주소를 담고 있으면 다시 내보내라고(6-6)."""
+    if not any(p.kind == ACCESS and tokens._aware(p.until) > now for p in inputs.prev_tokens):
+        return []
+    try:
+        from app.attendee import event_page
+        if event_page.read_meta(folder).exported_at is None or not event_page.export_changed(event, folder, settings):
+            return []
+    except Exception:   # noqa: BLE001
+        return []
+    return [Finding(level="주의", kind="QR",
+                    message="행사 소개 HTML 판을 24시간 안에 다시 내보내 올려야 [신청하기]가 계속 열립니다.")]
 
 
 def refresh_count(folder: Path, client: webapp.WebappClient, *, now: datetime | None = None,

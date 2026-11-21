@@ -1,9 +1,9 @@
-// uou-event-helper script_version: 1
+// uou-event-helper script_version: 2
 /**
  * @OnlyCurrentDoc
  *
- * 행사도우미 참석자 페이지 — 참가 신청(a) · 전자서명(s, 현장 k) · 만족도 조사(v).
- * docs/stage5-design.md 2장·4장·5장(R1~R19). 이 파일에는 비밀값이 없다.
+ * 행사도우미 참석자 페이지 — 참가 신청(a) · 전자서명(s, 현장 k) · 만족도 조사(v) · 행사 소개(i, 응답 없음).
+ * docs/stage5-design.md 2장·4장·5장(R1~R19), docs/event-page-design.md 6장·부록 A. 이 파일에는 비밀값이 없다.
  *
  * 설치(사용자가 한 번): 시트 → 확장 프로그램 → Apps Script → 이 파일·Page.html·appsscript.json 붙여 넣기 →
  *   프로젝트 설정 → 스크립트 속성 ADMIN_KEY(앱이 만든 43자) → 배포 → 웹 앱(실행: 나, 액세스: 모든 사용자).
@@ -19,8 +19,8 @@
  *   그 밖의 함수는 이름 끝이 _ 라서 화면에서 부를 수 없다.
  */
 
-var SCRIPT_VERSION = 1;
-var CODE_SHA = 'd8f3d88f1ba4027a2978ea1716ec8c96e66baaaae79e4ef53e27e3a3f162ab90';
+var SCRIPT_VERSION = 2;
+var CODE_SHA = '7e7015f1d01f85830ac8b953b74432a0acdce16ce48c18f8e800077f4ee50b4a';
 var SCHEMA_VERSION = 1;
 var CONFIG_FMT = 1;                               // op=config settings.fmt(로컬 attendee/config.CONFIG_FORMAT)
 var APP = 'uou-event-helper';
@@ -33,9 +33,21 @@ var SID_RE = /^[A-Za-z0-9][A-Za-z0-9-]{7,63}$/; // 화면이 만든 제출 id('-
 var QID_APPLY_RE = /^q[1-5]$/;
 var QID_SURVEY_RE = /^[st][0-9]{1,2}$/;          // contracts.SurveyQuestion.id(s1.., t1..)
 
-var ACCESS = { a: 'apply', s: 'sign', k: 'sign', v: 'survey' };   // 주소 p → 페이지 종류
-var TAB = { apply: 'a_', sign: 's_', survey: 'v_' };
-var KIND_LABEL = { apply: '참가 신청', sign: '전자서명', survey: '만족도 조사' };
+var ACCESS = { a: 'apply', s: 'sign', k: 'sign', v: 'survey', i: 'info' };   // 주소 p → 페이지 종류
+var TAB = { apply: 'a_', sign: 's_', survey: 'v_' };             // 응답을 받는 종류만(시트 탭). info는 탭이 없다
+var PAGE_KINDS = ['apply', 'sign', 'survey', 'info'];            // config·close가 받는 종류(event-page-design 6-1)
+var KIND_LABEL = { apply: '참가 신청', sign: '전자서명', survey: '만족도 조사', info: '안내' };
+var EVENT_STATUSES = ['정상', '취소', '연기'];                    // 소개 페이지 행사 상태(contracts.EventStatus)
+var APPLY_MODES = ['none', 'webapp', 'external'];
+var HHMM_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;                 // 식순 시각(events/schema.ProgramItem)
+var DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+// I1·I2 글자 상한. contracts.EventPage*와 같은 값, 행사 사실(event.json)에서 온 칸은 웹 앱 쪽 상한(로컬이 넘기지 않게 자름)
+var INFO_LIMITS = {
+  kind_label: 20, co_host: 60, headline: 80, fee: 40, audience: 200, notice: 120, address: 100, url: 300, parking: 200,
+  transit: 200, arrive_by: 40, bring: 200, link_name: 40, etc: 300, status_note: 80, apply_url: 500, apply_text: 200,
+  intro: 1200, prog_title: 120, prog_section: 60, affiliation: 80, topic: 120, owner: 40
+};
+var INFO_MAX = { co_hosts: 5, notices: 5, links: 5, intro: 20, program: 40, talks: 40 };
 var STATUSES = ['draft', 'test', 'open', 'closed'];
 var LIMITS = { name: 40, affiliation: 80, position: 40, phone: 20, email: 100, car_plate: 12, short: 100, text: 1000, body: 200000 };
 var SIG = { exportW: 600, exportH: 200, padMinW: 120, padMinH: 60, minW: 20, minH: 20, maxW: 1200, maxH: 600, maxChars: 45000 };
@@ -67,6 +79,40 @@ var COLS = {
          'name', 'affiliation', 'position', 'sig_png', 'sig_len', 'consent_abroad', 'age14', 'consent_version'],
   survey: ['rid', 'seq', 'sid', 'at', 'test', 'group', 'answers', 'consent_version']
 };
+// 소개 화면 맥락(부록 A-2): {kind:'info', p:'i', test, facts, label:'안내', info: I}. 판정(배지·버튼·띠)은 Page.html
+// infoState 한 곳에서 하고 여기서는 원시 값만 넣는다(5-1). 안내만 화면은 행사명·문의처(facts)와 상태만 넣는다
+function infoCtx_(v, now) {
+  var ctx = { kind: 'info', p: 'i', test: v.test, facts: v.ev.facts, label: KIND_LABEL.info };
+  var i1 = getJson_('i1:' + v.e) || {};
+  if (v.ended) {
+    ctx.info = { ended: true, event_status: i1.event_status || '정상', kind_label: i1.kind_label || '' };
+    return ctx;
+  }
+  var i2 = getJson_('i2:' + v.e) || { v: 1, intro: [], program: [], talks: [] };
+  var I = {};
+  Object.keys(i1).forEach(function (k) { I[k] = i1[k]; });
+  Object.keys(i2).forEach(function (k) { I[k] = i2[k]; });
+  I.ended = false;
+  I.apply_state = infoApplyState_(i1.apply, now);
+  I.now = now.toISOString();
+  ctx.info = I;
+  return ctx;
+}
+
+// 소개 화면의 모집 상태(부록 A-2). 모집 연결이 없으면 null(외부 주소·신청 방법 줄은 화면이 mode로 고른다).
+// 같은 웹 앱의 모집 설정 ev:<모집 e>를 실시간으로 읽는다. 설정을 읽지 못하면(마감 + 7일 삭제 뒤 등) i1의 창 사본으로
+// 판정하고, 창이 지났거나 사본이 없으면 closed로 고정한다(신청 방법 줄로 넘어가지 않는다, 6-5)
+function infoApplyState_(A, now) {
+  if (!A || A.mode !== 'webapp' || !E_RE.test(str_(A.e))) return null;
+  var ev = getJson_('ev:' + A.e);
+  var page = ev && ev.pages && ev.pages.apply;
+  if (page) return applyState_(ev, page, now);
+  var w = A.window || {}, t = now.getTime();
+  if (A.status === 'closed' || !w.to || isNaN(Date.parse(w.to)) || t > Date.parse(w.to)) return 'closed';
+  if (A.status === 'draft' || A.status === 'test' || (w.from && t < Date.parse(w.from))) return 'before';
+  return 'open';
+}
+
 // 국외 보관 고지 ⓐ 항목 — 저장 열 → 고지 항목(2-8). 시험이 저장 열과 대조한다
 var ABROAD_ITEM = {
   name: '성명', affiliation: '소속', position: '직위', phone: '휴대전화', email: '이메일', car_plate: '차량번호',
@@ -86,6 +132,9 @@ function doGet(e) {
   try { expireOne_(now); } catch (err) { /* 게으른 만료 실패는 화면을 막지 않는다 */ }
   var v = access_(p, now);
   if (!v.ok) return errorPage_(v);
+  if (v.kind === 'info' && v.ended) {                               // 안내만이 되면 i2(소개글·일정·발표)를 지운다(6-3, 게으르게)
+    try { dropInfoBody_(v.e); } catch (err1) { /* 지우지 못해도 안내만 화면은 i2를 쓰지 않는다 */ }
+  }
   var t = HtmlService.createTemplateFromFile('Page');
   t.ctxJson = JSON.stringify(publicCtx_(v, now)).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   return t.evaluate()
@@ -105,6 +154,7 @@ function submit(payload) {
   if (!acc || typeof acc !== 'object') return res_('invalid');
   var v = access_(acc, now);                                        // R1: 화면을 연 뒤에도 토큰·상태를 다시 본다
   if (!v.ok) return res_(v.code);
+  if (v.kind === 'info') return res_('invalid');                    // 소개 페이지는 응답을 받지 않는다
   if (payload.kind !== v.kind) return res_('invalid');
   if (payload.hp) return { ok: true, code: 'ok', rid6: newRid_().slice(0, 6) };   // R8 꿀단지: 성공처럼 답하고 버린다
   var rc = renderCheck_(v, payload.rt, payload.rs, now);
@@ -218,18 +268,54 @@ function access_(p, now) {
     if (pp === 'k' && !page.kiosk) return deny_('invalid');
     obj = { e: e, p: pp, t: tk };
   }
-  if (ev.under14 && (kind === 'apply' || kind === 'sign')) return deny_('under14', ev, page);
+  if (kind === 'info') return infoAccess_(e, pp, ev, page, obj, now);
+  var g = pageGate_(ev, kind, page, now);
+  if (g === 'under14') return deny_('under14', ev, page);
+  if (g === 'purged' || g === 'closed' || g === 'after') return deny_('closed', ev, page);
+  if (g === 'draft' || g === 'before') return deny_('not_open', ev, page);
+  if (g !== 'test' && g !== 'open') return deny_('invalid');
+  return { ok: true, e: e, p: pp, kind: kind, ev: ev, page: page, personal: personal, ref: ref, access: obj, test: g === 'test' };
+}
+
+// 응답 받는 페이지의 상태 판정(access_·applyState_가 함께 쓴다, event-page-design 6-5). 판정 순서:
+// 14세 미만(신청·서명) → 삭제 기한 → draft → closed → 모르는 상태 → test → 창 전 → 창 뒤 → open
+//   돌려주는 값: under14 | purged | draft | closed | bad | test | before | after | open
+function pageGate_(ev, kind, page, now) {
+  if (ev.under14 && (kind === 'apply' || kind === 'sign')) return 'under14';
   // 삭제 기한이 지난 페이지는 상태와 무관하게 닫는다(게으른 만료·트리거가 아직 지우지 못했어도 새 값을 받지 않음, 2-9)
-  if (page.purge_by && now.getTime() >= Date.parse(page.purge_by)) return deny_('closed', ev, page);
+  if (page.purge_by && now.getTime() >= Date.parse(page.purge_by)) return 'purged';
   var st = page.status;
-  if (st === 'draft') return deny_('not_open', ev, page);
-  if (st === 'closed') return deny_('closed', ev, page);
-  if (st !== 'test' && st !== 'open') return deny_('invalid');
-  if (st === 'open') {
-    if (page.from && now.getTime() < Date.parse(page.from)) return deny_('not_open', ev, page);
-    if (page.to && now.getTime() > Date.parse(page.to)) return deny_('closed', ev, page);
-  }
-  return { ok: true, e: e, p: pp, kind: kind, ev: ev, page: page, personal: personal, ref: ref, access: obj, test: st === 'test' };
+  if (st === 'draft') return 'draft';
+  if (st === 'closed') return 'closed';
+  if (st === 'test') return 'test';
+  if (st !== 'open') return 'bad';
+  if (page.from && now.getTime() < Date.parse(page.from)) return 'before';
+  if (page.to && now.getTime() > Date.parse(page.to)) return 'after';
+  return 'open';
+}
+
+// 모집 페이지의 신청 상태(부록 A-2): none | before | open | waitlist | full | closed.
+// 모집 access_(pageGate_)와 같은 판정에 정원(유효 신청 수 valid:<e>:apply)을 더한다. publicCtx_의 정원 마감 안내와
+// 소개 화면의 신청 버튼이 이 값을 쓴다. 'none'은 부르는 쪽이 모집 설정 자체가 없을 때만 쓴다
+function applyState_(ev, page, now) {
+  if (!ev || !page) return 'none';
+  var g = pageGate_(ev, 'apply', page, now);
+  if (g === 'draft' || g === 'test' || g === 'before') return 'before';
+  if (g !== 'open') return 'closed';                                   // under14·purged·closed·after·bad
+  var cap = Number(page.capacity) || 0;
+  if (cap > 0 && getNum_('valid:' + ev.e + ':apply') >= cap) return page.on_full === 'waitlist' ? 'waitlist' : 'full';
+  return 'open';
+}
+
+// 소개 페이지(p=i) 접근 판정(6-2). 토큰은 access_가 이미 봤다. 순서: 삭제 기한 지남·i1 없음 → 단일 오류(행사명 없음),
+// draft → 단일 오류(올리기 전이라 주소가 없다), closed·visible_until 지남 → 안내만, test → 띠, open → 전체
+function infoAccess_(e, pp, ev, page, obj, now) {
+  if (page.purge_by && now.getTime() >= Date.parse(page.purge_by)) return deny_('invalid');
+  if (!props_().getProperty('i1:' + e)) return deny_('invalid');
+  var st = page.status;
+  if (STATUSES.indexOf(st) < 0 || st === 'draft') return deny_('invalid');
+  var ended = st === 'closed' || !!(page.visible_until && now.getTime() >= Date.parse(page.visible_until));
+  return { ok: true, e: e, p: pp, kind: 'info', ev: ev, page: page, personal: false, ref: '', access: obj, test: !ended && st === 'test', ended: ended };
 }
 
 function tokenOk_(slot, h, now) {
@@ -635,12 +721,14 @@ function opPing_(now) {
 // op=config 본문(로컬 app/attendee/config.build_page_config):
 //   {e, page: 'apply'|'sign'|'survey', status, settings: {fmt: 1, kind, facts, window, window_text?, max, rate, purge_by,
 //    under14, last_seq?, tokens, prev, consent, apply|sign|survey}, questions}
+//   소개(event-page-design 부록 A-1): {e, page: 'info', status, settings: {fmt: 1, kind: 'info', facts, purge_by,
+//    visible_until, tokens: {i}, prev, rate}, info: {i1, i2}} → ev.pages.info · ev.facts · i1:<e> · i2:<e>
 function opConfig_(b, now) {
   var S = obj_(b.settings);
   if (Number(S.fmt) !== CONFIG_FMT) return { ok: false, code: 'version', script_version: SCRIPT_VERSION, config_fmt: CONFIG_FMT };
   var e = str_(b.e), kind = str_(b.page);
   if (!E_RE.test(e)) return { ok: false, code: 'bad_request', field: 'e' };
-  if (!TAB[kind] || (S.kind !== undefined && S.kind !== kind)) return { ok: false, code: 'bad_request', field: 'page' };
+  if (PAGE_KINDS.indexOf(kind) < 0 || (S.kind !== undefined && S.kind !== kind)) return { ok: false, code: 'bad_request', field: 'page' };
   var facts = obj_(S.facts), win = obj_(S.window), cs = obj_(S.consent);
   var F = {
     title: adminText_(facts.title, 120, 'settings.facts.title', true), when: adminText_(facts.when, 80, 'settings.facts.when'),
@@ -649,53 +737,65 @@ function opConfig_(b, now) {
   };
   var status = str_(b.status);
   if (STATUSES.indexOf(status) < 0) adminFail_('status');
-  var page = {
-    status: status,
-    from: adminIso_(win.from, 'settings.window.from', false), to: adminIso_(win.to, 'settings.window.to', false),
-    purge_by: adminIso_(S.purge_by, 'settings.purge_by', true),
-    max: adminInt_(S.max, 1, 100000, 'settings.max', DEFAULT_MAX),
-    consent_version: adminText_(cs.version, 16, 'settings.consent.version'),
-    texts: {
-      window: adminText_(S.window_text, 120, 'settings.window_text') || windowText_(win.from, win.to),
-      purge_by: adminText_(cs.purge_by_text, 60, 'settings.consent.purge_by_text') || dateText_(S.purge_by)
-    },
-    tokens: {}
-  };
-  var lastSeq = adminInt_(S.last_seq, 0, 100000000, 'settings.last_seq', 0);
-  var want = kind === 'apply' ? ['a'] : (kind === 'survey' ? ['v'] : []);
-  var qOut = null;
-  var sub = obj_(S[kind]);
-  if (kind === 'apply') {
-    page.mode = sub.mode === 'rsvp' ? 'rsvp' : 'apply';
-    page.intro = adminText_(sub.intro, 200, 'settings.apply.intro');
-    page.capacity = sub.capacity === null || sub.capacity === undefined ? 0 : adminInt_(sub.capacity, 1, 100000, 'settings.apply.capacity', 0);
-    page.on_full = sub.on_full === 'waitlist' ? 'waitlist' : 'close';
-    var ask = obj_(sub.ask);
-    page.ask = { position: ask.position !== false, phone: ask.phone !== false, email: ask.email !== false, car: ask.car !== false };
-    page.parking = sub.parking === true;
-    page.sub_events = adminList_(sub.sub_events, 3, 30, 'settings.apply.sub_events');
-    // 수집·연락·주차 동의의 보유 기간 문구(빠지면 3단계 파기 기본값 문구, 2-9 '기한')
-    page.consent = {
-      collect_until: adminText_(cs.collect_until, 80, 'settings.consent.collect_until') || '행사 정산 완료 후 5일 이내 파기(늦어도 행사 후 19일)',
-      contact_until: adminText_(cs.contact_until, 80, 'settings.consent.contact_until') || '행사 종료 후 5일 이내 파기',
-      parking_recipient: adminText_(cs.parking_recipient, 60, 'settings.consent.parking_recipient') || '교내 주차 관리 업체',
-      parking_until: adminText_(cs.parking_until, 80, 'settings.consent.parking_until') || '행사 종료 후 5일 이내 파기'
+  var page, want, qOut = null, infoOut = null, lastSeq = 0;
+  if (kind === 'info') {
+    page = {
+      status: status, purge_by: adminIso_(S.purge_by, 'settings.purge_by', true),
+      visible_until: adminIso_(S.visible_until, 'settings.visible_until', true),
+      texts: { window: '' }, tokens: {}
     };
-    qOut = { questions: applyQuestions_(b.questions) };
-  } else if (kind === 'sign') {
-    page.shared = sub.shared !== false;
-    page.personal = sub.personal === true;
-    page.kiosk = sub.kiosk === true;
-    page.link_v = adminInt_(sub.link_v, 1, 9999, 'settings.sign.link_v', 1);
-    page.link_exp = adminIso_(sub.link_exp, 'settings.sign.link_exp', false);
-    page.kiosk_idle_sec = adminInt_(sub.kiosk_idle, 60, 600, 'settings.sign.kiosk_idle', 120);
-    if (page.shared) want.push('s');
-    if (page.kiosk) want.push('k');
-    if (!page.shared && !page.kiosk && !page.personal) adminFail_('settings.sign');
+    if (Date.parse(page.visible_until) > Date.parse(page.purge_by)) adminFail_('settings.visible_until');
+    var IN = obj_(b.info);
+    infoOut = { i1: infoI1_(IN.i1), i2: infoI2_(IN.i2) };
+    want = ['i'];
   } else {
-    page.groups = adminList_(sub.groups, 10, 20, 'settings.survey.groups');
-    page.label_set = sub.label_set === 'satisfy' ? 'satisfy' : 'agree';
-    qOut = { questions: surveyQuestions_(b.questions) };
+    page = {
+      status: status,
+      from: adminIso_(win.from, 'settings.window.from', false), to: adminIso_(win.to, 'settings.window.to', false),
+      purge_by: adminIso_(S.purge_by, 'settings.purge_by', true),
+      max: adminInt_(S.max, 1, 100000, 'settings.max', DEFAULT_MAX),
+      consent_version: adminText_(cs.version, 16, 'settings.consent.version'),
+      texts: {
+        window: adminText_(S.window_text, 120, 'settings.window_text') || windowText_(win.from, win.to),
+        purge_by: adminText_(cs.purge_by_text, 60, 'settings.consent.purge_by_text') || dateText_(S.purge_by)
+      },
+      tokens: {}
+    };
+    lastSeq = adminInt_(S.last_seq, 0, 100000000, 'settings.last_seq', 0);
+    want = kind === 'apply' ? ['a'] : (kind === 'survey' ? ['v'] : []);
+    var sub = obj_(S[kind]);
+    if (kind === 'apply') {
+      page.mode = sub.mode === 'rsvp' ? 'rsvp' : 'apply';
+      page.intro = adminText_(sub.intro, 200, 'settings.apply.intro');
+      page.capacity = sub.capacity === null || sub.capacity === undefined ? 0 : adminInt_(sub.capacity, 1, 100000, 'settings.apply.capacity', 0);
+      page.on_full = sub.on_full === 'waitlist' ? 'waitlist' : 'close';
+      var ask = obj_(sub.ask);
+      page.ask = { position: ask.position !== false, phone: ask.phone !== false, email: ask.email !== false, car: ask.car !== false };
+      page.parking = sub.parking === true;
+      page.sub_events = adminList_(sub.sub_events, 3, 30, 'settings.apply.sub_events');
+      // 수집·연락·주차 동의의 보유 기간 문구(빠지면 3단계 파기 기본값 문구, 2-9 '기한')
+      page.consent = {
+        collect_until: adminText_(cs.collect_until, 80, 'settings.consent.collect_until') || '행사 정산 완료 후 5일 이내 파기(늦어도 행사 후 19일)',
+        contact_until: adminText_(cs.contact_until, 80, 'settings.consent.contact_until') || '행사 종료 후 5일 이내 파기',
+        parking_recipient: adminText_(cs.parking_recipient, 60, 'settings.consent.parking_recipient') || '교내 주차 관리 업체',
+        parking_until: adminText_(cs.parking_until, 80, 'settings.consent.parking_until') || '행사 종료 후 5일 이내 파기'
+      };
+      qOut = { questions: applyQuestions_(b.questions) };
+    } else if (kind === 'sign') {
+      page.shared = sub.shared !== false;
+      page.personal = sub.personal === true;
+      page.kiosk = sub.kiosk === true;
+      page.link_v = adminInt_(sub.link_v, 1, 9999, 'settings.sign.link_v', 1);
+      page.link_exp = adminIso_(sub.link_exp, 'settings.sign.link_exp', false);
+      page.kiosk_idle_sec = adminInt_(sub.kiosk_idle, 60, 600, 'settings.sign.kiosk_idle', 120);
+      if (page.shared) want.push('s');
+      if (page.kiosk) want.push('k');
+      if (!page.shared && !page.kiosk && !page.personal) adminFail_('settings.sign');
+    } else {
+      page.groups = adminList_(sub.groups, 10, 20, 'settings.survey.groups');
+      page.label_set = sub.label_set === 'satisfy' ? 'satisfy' : 'agree';
+      qOut = { questions: surveyQuestions_(b.questions) };
+    }
   }
   var toks = obj_(S.tokens);
   want.forEach(function (a) {
@@ -730,8 +830,13 @@ function opConfig_(b, now) {
       page.tokens[a].prev = prev;
     });
     ev.facts = F;
-    ev.under14 = S.under14 === true;
     ev.rate_per_min = adminInt_(S.rate, 1, 600, 'settings.rate', 60);
+    if (kind === 'info') {
+      if (ev.under14 === undefined) ev.under14 = false;               // 소개는 행사 단위 14세 값을 바꾸지 않는다
+      ev.pages.info = page;
+      return writeInfo_(e, ev, infoOut, status);
+    }
+    ev.under14 = S.under14 === true;
     ev.google_contact = adminText_(cs.google_contact, 200, 'settings.consent.google_contact');
     ev.pages[kind] = page;
     var evS = JSON.stringify(ev), qS = qOut ? JSON.stringify(qOut) : null;
@@ -745,6 +850,141 @@ function opConfig_(b, now) {
     if (getNum_(seqKey) < lastSeq) setNum_(seqKey, lastSeq);         // 모두 지운 뒤 다시 올려도 커서가 뒤로 가지 않게
     return { ok: true, e: e, page: kind, status: status, bytes: { ev: evB, q: qB } };
   } finally { lock.releaseLock(); }
+}
+
+// 잠금 안에서 부른다. ev·i1·i2를 각각 8,500바이트 이하로, 전체 할당(500KB)은 같은 행사의 옛 값을 빼고 잰다.
+// 닫힌 채로 올리면(closed) i2는 쓰지 않고 지운다(안내만 화면은 ev.facts만 쓴다, 6-3)
+function writeInfo_(e, ev, infoOut, status) {
+  var evS = JSON.stringify(ev), i1S = JSON.stringify(infoOut.i1), i2S = status === 'closed' ? null : JSON.stringify(infoOut.i2);
+  var sizes = { ev: bytes_(evS), i1: bytes_(i1S), i2: i2S ? bytes_(i2S) : 0 };
+  var names = ['ev', 'i1', 'i2'];
+  for (var i = 0; i < names.length; i++) {
+    if (sizes[names[i]] > PROP_MAX_BYTES) return { ok: false, code: 'too_large', prop: names[i], bytes: sizes[names[i]], max: PROP_MAX_BYTES };
+  }
+  var oldB = 0;
+  names.forEach(function (n) {
+    var k = n + ':' + e, v = props_().getProperty(k);
+    if (v !== null && v !== undefined) oldB += u8len_(k) + u8len_(v);
+  });
+  var newB = u8len_('ev:' + e) + sizes.ev + u8len_('i1:' + e) + sizes.i1 + (i2S ? u8len_('i2:' + e) + sizes.i2 : 0);
+  if (propBytes_() - oldB + newB + PROP_HEADROOM > PROP_QUOTA) { quotaMark_(); return { ok: false, code: 'quota' }; }
+  props_().setProperty('ev:' + e, evS);
+  props_().setProperty('i1:' + e, i1S);
+  if (i2S) props_().setProperty('i2:' + e, i2S); else props_().deleteProperty('i2:' + e);
+  return { ok: true, e: e, page: 'info', status: status, bytes: sizes };
+}
+
+// ---- 소개 화면 내용 검사(부록 A-1). 모양이 다르면 bad_request(field = 칸 경로)
+function infoUrl_(x, max, field, required) {
+  var u = adminText_(x, max, field, required);
+  if (u && (!/^https:\/\/[^\s<>"']+$/.test(u))) adminFail_(field);   // https만(javascript:·data:·http: 거부)
+  return u;
+}
+function infoMultiline_(x, max, field) {
+  if (x === undefined || x === null) x = '';
+  if (typeof x !== 'string') adminFail_(field);
+  var s = x.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F‪-‮⁦-⁩]/g, '').trim();
+  if (s.length > max) adminFail_(field);
+  return s;
+}
+function infoArr_(x, max, field) {
+  if (x === undefined || x === null) return [];
+  if (!Array.isArray(x) || x.length > max) adminFail_(field);
+  return x;
+}
+function infoCount_(x, field) {
+  if (x === undefined || x === null) return null;
+  return adminInt_(x, 0, 100000, field, null);
+}
+function infoHhmm_(x, field, required) {
+  var t = adminText_(x, 5, field, required);
+  if (t && !HHMM_RE.test(t)) adminFail_(field);
+  return t;
+}
+
+function infoI1_(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) adminFail_('info.i1');
+  if (x.v !== 1) adminFail_('info.i1.v');
+  var L = INFO_LIMITS;
+  var starts = adminIso_(x.starts_at, 'info.i1.starts_at', true);
+  var ends = adminIso_(x.ends_at, 'info.i1.ends_at', false) || starts;
+  if (Date.parse(ends) < Date.parse(starts)) adminFail_('info.i1.ends_at');
+  var aud = obj_(x.audience), d = obj_(x.directions), ap = obj_(x.apply), aw = obj_(ap.window);
+  var es = str_(x.event_status || '정상');
+  if (EVENT_STATUSES.indexOf(es) < 0) adminFail_('info.i1.event_status');
+  var mode = str_(ap.mode || 'none');
+  if (APPLY_MODES.indexOf(mode) < 0) adminFail_('info.i1.apply.mode');
+  var A = {
+    mode: mode, url: infoUrl_(ap.url, L.apply_url, 'info.i1.apply.url', mode !== 'none'),
+    e: '', window: { from: adminIso_(aw.from, 'info.i1.apply.window.from', false), to: adminIso_(aw.to, 'info.i1.apply.window.to', false) },
+    status: str_(ap.status || ''), capacity: infoCount_(ap.capacity, 'info.i1.apply.capacity'),
+    on_full: ap.on_full === 'waitlist' ? 'waitlist' : 'close', text: adminText_(ap.text, L.apply_text, 'info.i1.apply.text')
+  };
+  if (mode === 'none') A.url = '';
+  if (mode === 'webapp') {
+    A.e = str_(ap.e);
+    if (!E_RE.test(A.e)) adminFail_('info.i1.apply.e');
+  }
+  if (A.status && STATUSES.indexOf(A.status) < 0) adminFail_('info.i1.apply.status');
+  return {
+    v: 1, kind_label: adminText_(x.kind_label, L.kind_label, 'info.i1.kind_label'), starts_at: starts, ends_at: ends,
+    co_hosts: infoArr_(x.co_hosts, INFO_MAX.co_hosts, 'info.i1.co_hosts').map(function (c) { return adminText_(c, L.co_host, 'info.i1.co_hosts', true); }),
+    headline: adminText_(x.headline, L.headline, 'info.i1.headline'), fee: adminText_(x.fee, L.fee, 'info.i1.fee'),
+    audience: { text: adminText_(aud.text, L.audience, 'info.i1.audience.text'), capacity: infoCount_(aud.capacity, 'info.i1.audience.capacity') },
+    notices: infoArr_(x.notices, INFO_MAX.notices, 'info.i1.notices').map(function (n) {
+      n = obj_(n);
+      var dt = str_(n.date);
+      if (!DATE_RE.test(dt) || isNaN(Date.parse(dt + 'T00:00:00Z'))) adminFail_('info.i1.notices.date');
+      return { date: dt, text: adminText_(n.text, L.notice, 'info.i1.notices.text', true) };
+    }),
+    directions: {
+      address: adminText_(d.address, L.address, 'info.i1.directions.address'),
+      map_url: infoUrl_(d.map_url, L.url, 'info.i1.directions.map_url'),
+      parking: adminText_(d.parking, L.parking, 'info.i1.directions.parking'),
+      transit: adminText_(d.transit, L.transit, 'info.i1.directions.transit'),
+      arrive_by: adminText_(d.arrive_by, L.arrive_by, 'info.i1.directions.arrive_by'),
+      bring: adminText_(d.bring, L.bring, 'info.i1.directions.bring'),
+      links: infoArr_(d.links, INFO_MAX.links, 'info.i1.directions.links').map(function (k) {
+        k = obj_(k);
+        return { name: adminText_(k.name, L.link_name, 'info.i1.directions.links.name', true), url: infoUrl_(k.url, L.url, 'info.i1.directions.links.url', true) };
+      }),
+      etc: adminText_(d.etc, L.etc, 'info.i1.directions.etc')
+    },
+    event_status: es, status_note: adminText_(x.status_note, L.status_note, 'info.i1.status_note'),
+    apply: A
+  };
+}
+
+function infoI2_(x) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) adminFail_('info.i2');
+  if (x.v !== 1) adminFail_('info.i2.v');
+  var L = INFO_LIMITS, total = 0;
+  var intro = infoArr_(x.intro, INFO_MAX.intro, 'info.i2.intro').map(function (p) {
+    var t = infoMultiline_(p, L.intro, 'info.i2.intro');
+    total += t.length;
+    return t;
+  }).filter(function (t) { return t; });
+  if (total > L.intro) adminFail_('info.i2.intro');
+  return {
+    v: 1, intro: intro,
+    program: infoArr_(x.program, INFO_MAX.program, 'info.i2.program').map(function (r) {
+      r = obj_(r);
+      return {
+        start: infoHhmm_(r.start, 'info.i2.program.start', false), end: infoHhmm_(r.end, 'info.i2.program.end', false),
+        title: adminText_(r.title, L.prog_title, 'info.i2.program.title', true),
+        section: adminText_(r.section, L.prog_section, 'info.i2.program.section'),
+        affiliation: adminText_(r.affiliation, L.affiliation, 'info.i2.program.affiliation'),
+        topic: adminText_(r.topic, L.topic, 'info.i2.program.topic'), owner: adminText_(r.owner, L.owner, 'info.i2.program.owner')
+      };
+    }),
+    talks: infoArr_(x.talks, INFO_MAX.talks, 'info.i2.talks').map(function (r) {
+      r = obj_(r);
+      return {
+        topic: adminText_(r.topic, L.topic, 'info.i2.talks.topic'), affiliation: adminText_(r.affiliation, L.affiliation, 'info.i2.talks.affiliation'),
+        owner: adminText_(r.owner, L.owner, 'info.i2.talks.owner')
+      };
+    })
+  };
 }
 
 // 접수 기간 글: '2026. 12. 1.(화) 09:00 ~ 2026. 12. 3.(목) 18:00'(서울 시각). 로컬이 window_text를 보내면 그것을 쓴다
@@ -800,7 +1040,7 @@ function surveyQuestions_(qs) {
 
 function opClose_(b) {
   var e = str_(b.e), kind = str_(b.kind);
-  if (!E_RE.test(e) || !TAB[kind]) return { ok: false, code: 'bad_request' };
+  if (!E_RE.test(e) || PAGE_KINDS.indexOf(kind) < 0) return { ok: false, code: 'bad_request' };
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(LOCK_MS)) return { ok: false, code: 'busy' };
   try {
@@ -808,6 +1048,7 @@ function opClose_(b) {
     if (!ev || !ev.pages || !ev.pages[kind]) return { ok: false, code: 'not_found' };
     ev.pages[kind].status = 'closed';
     props_().setProperty('ev:' + e, JSON.stringify(ev));
+    if (kind === 'info') props_().deleteProperty('i2:' + e);         // 안내만 화면은 i2를 쓰지 않는다(6-3)
     return { ok: true, e: e, kind: kind, status: 'closed' };
   } finally { lock.releaseLock(); }
 }
@@ -835,6 +1076,11 @@ function opCount_(b) {
       rows: rows, test_rows: testRows, last_seq: getNum_('seq:' + e + ':' + kind), cnt: getNum_('cnt:' + e + ':' + kind)
     };
   });
+  if (ev && ev.pages && ev.pages.info) {                              // 소개는 응답이 없다(부록 A-1): 남은 행 0
+    counts.info = 0;
+    busy.info = 0;
+    pages.info = { exists: true, status: ev.pages.info.status, rows: 0, test_rows: 0, last_seq: 0, cnt: 0, i1: props_().getProperty('i1:' + e) !== null, i2: props_().getProperty('i2:' + e) !== null };
+  }
   var log = getJson_('log:' + e);
   var acked = false;
   if (log && b.ack_log && str_(b.ack_log) === log.at) { props_().deleteProperty('log:' + e); acked = true; }
@@ -904,14 +1150,17 @@ function opPurge_(b) {
   var e = str_(b.e);
   if (!E_RE.test(e)) return { ok: false, code: 'bad_request' };
   var kind = b.kind === undefined || b.kind === null ? '' : str_(b.kind);
-  if (kind && !TAB[kind]) return { ok: false, code: 'bad_request', field: 'kind' };
+  // info는 응답이 없어 접수 번호로 지울 것이 없다 — 행사째 지우기(all)만 받는다
+  if (kind && !TAB[kind] && !(kind === 'info' && b.all === true)) return { ok: false, code: 'bad_request', field: 'kind' };
   if (b.all === true) {
     if (b.confirm !== 'DELETE ' + e) return { ok: false, code: 'confirm' };
     var lockA = LockService.getScriptLock();
     if (!lockA.tryLock(LOCK_MS)) return { ok: false, code: 'busy' };
     try {
       var deleted = {};
-      (kind ? [kind] : Object.keys(TAB)).forEach(function (k) { deleted[k] = dropKind_(e, k); });
+      var evA = getJson_('ev:' + e);
+      var kinds = kind ? [kind] : Object.keys(TAB).concat(evA && evA.pages && evA.pages.info ? ['info'] : []);
+      kinds.forEach(function (k) { deleted[k] = dropKind_(e, k); });
       return { ok: true, e: e, deleted: deleted, remaining: 0 };
     } finally { lockA.releaseLock(); }
   }
@@ -1019,7 +1268,8 @@ function expireOne_(now) {
     var ev = parse_(all[keys[i]]);
     if (!ev || !ev.pages) continue;
     var due = Object.keys(ev.pages).some(function (k) { var pb = ev.pages[k].purge_by; return pb && Date.parse(pb) <= now.getTime(); });
-    if (!due) continue;
+    var ek = keys[i].slice(3);
+    if (!due && !(infoEnded_(ev.pages.info, now) && Object.prototype.hasOwnProperty.call(all, 'i2:' + ek))) continue;
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(5000)) return 0;
     try { return expireEvent_(keys[i].slice(3), now, 1, 'lazy'); } finally { lock.releaseLock(); }   // 한 번에 한 행사만
@@ -1041,6 +1291,8 @@ function expireEvent_(e, now, maxKinds, how) {
     log.items.push({ kind: kind, deleted: rows, at: now.toISOString(), trigger: how });
     done++;
   });
+  var evNow = getJson_('ev:' + e);
+  if (evNow && evNow.pages && infoEnded_(evNow.pages.info, now)) dropInfoBody_(e);   // 안내만이 된 소개의 i2(6-3)
   if (done) {
     log.at = now.toISOString();
     if (log.items.length > 20) log.items = log.items.slice(-20);
@@ -1049,14 +1301,26 @@ function expireEvent_(e, now, maxKinds, how) {
   return done;
 }
 
+// 소개 페이지가 안내만 화면인가(closed 또는 visible_until 지남, 6-2 순서 3)
+function infoEnded_(page, now) {
+  return !!page && (page.status === 'closed' || !!(page.visible_until && now.getTime() >= Date.parse(page.visible_until)));
+}
+// 안내만이 된 소개의 i2(소개글·일정·발표, 가장 큰 몫)를 지운다. 이미 없으면 아무것도 하지 않는다
+function dropInfoBody_(e) {
+  if (props_().getProperty('i2:' + e) === null) return false;
+  props_().deleteProperty('i2:' + e);
+  return true;
+}
+
 // 한 종류의 탭과 그 종류 속성(q·cnt·seq·valid·wl·rt·pp)을 지운다. 그 행사에 남은 종류가 없으면 행사 설정과
 // 행사 단위 속성도 지운다(log:<e>는 남김 — 로컬이 받아 가면 지움). 지운 행 수를 돌려준다.
 // 다시 올리면 config의 page.last_seq로 커서를 되살린다(seq가 뒤로 가지 않게)
 function dropKind_(e, kind) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = sheet_(e, kind, false);
+  var sh = TAB[kind] ? sheet_(e, kind, false) : null;               // info는 시트 탭이 없다
   var rows = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
   if (sh) ss.deleteSheet(sh);
+  if (kind === 'info') { props_().deleteProperty('i1:' + e); props_().deleteProperty('i2:' + e); }
   var pre = ':' + e + ':' + kind;
   var all = props_().getProperties();
   Object.keys(all).forEach(function (k) {
@@ -1085,6 +1349,7 @@ function dropKind_(e, kind) {
 // =============================================================================== 화면 맥락
 function publicCtx_(v, now) {
   var ev = v.ev, page = v.page;
+  if (v.kind === 'info') return infoCtx_(v, now);
   var ctx = {
     kind: v.kind, p: v.p, access: v.access, test: v.test, personal: v.personal,
     kiosk: v.p === 'k', kiosk_idle_sec: v.p === 'k' ? (page.kiosk_idle_sec || 120) : 0,
@@ -1098,7 +1363,7 @@ function publicCtx_(v, now) {
     ctx.apply = {
       mode: page.mode, intro: page.intro || '', ask: page.ask, parking: !!page.parking, sub_events: page.sub_events || [],
       questions: (getJson_('q:' + v.e + ':apply') || {}).questions || [], consent: page.consent || {},
-      full: !v.test && Number(page.capacity) > 0 && page.on_full !== 'waitlist' && getNum_('valid:' + v.e + ':apply') >= Number(page.capacity)
+      full: !v.test && applyState_(ev, page, now) === 'full'           // 소개 화면 신청 버튼과 같은 판정(6-5)
     };
   } else if (v.kind === 'survey') {
     ctx.survey = {

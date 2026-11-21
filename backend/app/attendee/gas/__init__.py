@@ -29,9 +29,10 @@ GAS_DIR = Path(__file__).resolve().parent
 FILES = ("Code.gs", "Page.html", "appsscript.json")
 
 # ---- 판(4-1) ----------------------------------------------------------------------------------
-SCRIPT_VERSION = 1                       # Code.gs 첫 줄 '// uou-event-helper script_version: N'
-PAGE_VERSION = 2                         # Page.html 첫 줄 '<!-- uou-event-helper page_version: N -->'
+SCRIPT_VERSION = 2                       # Code.gs 첫 줄 '// uou-event-helper script_version: N'
+PAGE_VERSION = 3                         # Page.html 첫 줄 '<!-- uou-event-helper page_version: N -->'
 # 판 2(7단계 P-2, docs/stage7-design.md 11-4): 모집 수집·이용 동의 '목적'에 '결과 보고(학내)'를 더했다
+# 스크립트 판 2·화면 판 3(docs/event-page-design.md 6-1): 행사 소개(p=i)·applyState_·학교 초록 강조색을 한 번에 넣었다
 SCHEMA_VERSION = 1                       # op=export 열 스키마 판(schemas.py)
 APP_NAME = "uou-event-helper"
 TIMEZONE = "Asia/Seoul"
@@ -68,9 +69,18 @@ PURGE_RIDS_MAX = 1000                    # op=purge 한 번에 지우는 접수 
 LOCK_MS = 15_000                         # LockService.tryLock 대기(R9)
 DEFAULT_MAX_RESPONSES = 500              # 설정이 건수 상한을 주지 않을 때(질문 28)
 
-# 주소 매개변수 p → 페이지 종류(시트 탭 a_/s_/v_)
-ACCESS_TO_KIND = {"a": "apply", "s": "sign", "k": "sign", "v": "survey"}
+# 주소 매개변수 p → 페이지 종류. 시트 탭(a_/s_/v_)은 응답을 받는 종류만 있다(info = 행사 소개, 탭 없음)
+ACCESS_TO_KIND = {"a": "apply", "s": "sign", "k": "sign", "v": "survey", "i": "info"}
 TAB_PREFIX = {"apply": "a_", "sign": "s_", "survey": "v_"}
+PAGE_KINDS = ("apply", "sign", "survey", "info")   # op=config·close가 받는 종류(Code.gs PAGE_KINDS)
+# 소개 화면 내용 속성(부록 A-1): i1:<e>(첫 화면·정보·알림·찾아오는 길·신청 연결), i2:<e>(소개글·일정·발표). 각 PROP_MAX_BYTES 이하
+INFO_PROPS = ("i1", "i2")
+# Page.html 안 공유 조각 표식(부록 A-3). 로컬 HTML 판·미리보기가 잘라 쓴다
+PAGE_MARKERS = {
+    "root": ("/* root:start */", "/* root:end */"),
+    "info_css": ("/* info-css:start */", "/* info-css:end */"),
+    "info_js": ("// info-js:start", "// info-js:end"),
+}
 
 _VER_RE = {
     "Code.gs": re.compile(r"^// uou-event-helper script_version: (\d+)\s*$", re.M),
@@ -84,6 +94,14 @@ def read_file(name: str) -> str:
     if name not in FILES:
         raise ValueError("스크립트 파일 이름이 아닙니다")
     return (GAS_DIR / name).read_text(encoding="utf-8")
+
+
+def page_fragment(name: str, text: str | None = None) -> str:
+    """Page.html에서 표식으로 감싼 조각(표식 줄 제외)을 잘라 낸다. name은 PAGE_MARKERS 열쇠(root·info_css·info_js)."""
+    start, end = PAGE_MARKERS[name]
+    src = read_file("Page.html") if text is None else text
+    a = src.index(start) + len(start)
+    return src[a:src.index(end, a)].strip("\n")
 
 
 def script_files() -> dict[str, str]:

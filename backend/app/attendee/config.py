@@ -38,13 +38,17 @@ LINK_EXPIRES_AFTER_END = timedelta(minutes=30)
 _WEEKDAYS = "월화수목금토일"
 
 
+# 속성 이름 → 화면 문구(PageTooLarge). i1·i2는 행사 소개 페이지 화면 내용(docs/event-page-design.md 6-1)
+PROP_LABELS = {"questions": "문항", "i1": "소개 페이지 첫 화면·안내 내용", "i2": "소개 페이지 소개글·일정"}
+
+
 class PageTooLarge(Exception):
     """웹 앱 속성 하나가 8,500바이트를 넘음(422 page_too_large)."""
 
     def __init__(self, prop: str, size: int):
         self.prop = prop
         self.size = size
-        what = "문항" if prop == "questions" else "페이지 설정"
+        what = PROP_LABELS.get(prop, "페이지 설정")
         super().__init__(f"{what}이 웹 앱 저장 한도({PROPERTY_LIMIT_BYTES:,}바이트)를 넘습니다({size:,}바이트). "
                          "문항·안내 글자 수를 줄이세요.")
 
@@ -69,10 +73,26 @@ def check_sizes(page_config: dict[str, Any]) -> None:
             raise PageTooLarge(prop, n)
 
 
+def check_prop_sizes(props: dict[str, Any]) -> dict[str, int]:
+    """속성 이름 → 값을 각각 재어 8,500바이트를 넘으면 PageTooLarge. 잰 바이트 수를 돌려준다(행사 소개 ev·i1·i2)."""
+    sizes: dict[str, int] = {}
+    for prop, value in props.items():
+        n = prop_bytes(value)
+        if n > PROPERTY_LIMIT_BYTES:
+            raise PageTooLarge(prop, n)
+        sizes[prop] = n
+    return sizes
+
+
 # ---- 시간 창·상한 기본값(질문 28) ----------------------------------------------------
 
 def _end(event: Event) -> datetime:
     return event.ends_at or event.starts_at
+
+
+def end_time(event: Event) -> datetime:
+    """행사 종료 시각 — ends_at, 없으면 starts_at(행사 소개 '종료' 배지·열림 기간·.ics DTEND가 같은 규칙, 2-2)."""
+    return _end(event)
 
 
 def window(module: str, event: Event, inputs: PageCommon) -> tuple[datetime | None, datetime | None]:
@@ -200,6 +220,8 @@ def build_page_config(module: str, event: Event, inputs: PageCommon, settings: A
     """
     if module not in ATTENDEE_PAGE_INPUTS:
         raise ValueError("참석자 페이지 모듈이 아닙니다")
+    if ATTENDEE_PAGE_KIND[module] == "info":
+        raise ValueError("행사 소개 본문은 attendee.event_page.build_body가 짓습니다")
     if not isinstance(inputs, ATTENDEE_PAGE_INPUTS[module]):
         raise TypeError("모듈 입력 모양이 다릅니다")
     if not PAGE_ID_RE.fullmatch(inputs.page_id or ""):

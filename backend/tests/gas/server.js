@@ -25,6 +25,32 @@ post(E, 'sign', Object.assign({}, win, { tokens: { s: tokenHash(TOK.s), k: token
 post(E, 'survey', Object.assign({}, win, { tokens: { v: tokenHash(TOK.v) }, groups: ['학생', '교직원'] }),
   [{ id: 's1', kind: 'scale5', label: '전반적으로 만족한다', low_reason: true }, { id: 's2', kind: 'scale5', label: '내용이 목적에 맞았다' }, { id: 't1', kind: 'text', label: '좋았던 점' }]);
 post(EW, 'apply', Object.assign({}, win, { tokens: { a: tokenHash(TOKW.a) }, capacity: 1, on_full: 'waitlist', consent }));
+// 행사 소개(p=i, event-page-design 부록 A-1): EI는 E의 모집에 연결, EC는 닫힌(안내만) 소개
+const EI = 'pInfo00001', EC = 'pInfo00002';
+const TOKI = { i: newToken(), c: newToken() };
+const i1 = (e) => ({
+  v: 1, kind_label: '공유회', starts_at: iso(now + 10 * 864e5), ends_at: iso(now + 10 * 864e5 + 3 * 3600e3), co_hosts: ['가상연구소'],
+  headline: '가상 연구 결과를 함께 나눕니다', fee: '무료', audience: { text: '교내 구성원', capacity: 40 },
+  notices: [{ date: new Date(now + 9 * 3600e3).toISOString().slice(0, 10), text: '가상 알림 — 발표 순서가 바뀌었습니다' }],
+  directions: { address: '가상시 가상로 1', map_url: 'https://map.example.com/place/1', parking: '가상 주차장 이용', transit: '가상 버스 1번',
+    arrive_by: '13:50까지 도착', bring: '필기구', links: [{ name: '배치도', url: 'https://example.com/plan.pdf' }], etc: '' },
+  event_status: '정상', status_note: '',
+  apply: { mode: 'webapp', url: 'https://script.google.com/macros/s/AKfycbVIRTUAL/exec?e=' + e + '&p=a&t=' + TOK.a, e,
+    window: { from: win.from, to: win.to }, status: 'open', capacity: null, on_full: 'close', text: '' },
+});
+const i2 = { v: 1, intro: ['가상 공유회에 초대합니다. 가상 연구의 결과를 나눕니다.', '두 번째 문단입니다.'],
+  program: [{ start: '14:00', end: '14:10', title: '개회', section: '1부', affiliation: '', topic: '', owner: '' },
+            { start: '14:10', end: '14:40', title: '발표', section: '1부', affiliation: '가상기관', topic: '아주 긴 가상 발표 주제가 한 줄을 넘어가도 화면 밖으로 나가지 않아야 합니다', owner: '' }],
+  talks: [{ topic: '아주 긴 가상 발표 주제가 한 줄을 넘어가도 화면 밖으로 나가지 않아야 합니다', affiliation: '가상기관', owner: '' }] };
+const infoPost = (e, status, tok) => {
+  const r = H.post({ key: ADMIN, op: 'config', e, page: 'info', status, settings: {
+    fmt: 1, kind: 'info', facts: { title: facts.title, when: facts.when, venue: facts.venue, dept: facts.organizer, contact: facts.contact },
+    purge_by: iso(now + 100 * 864e5), visible_until: iso(now + 40 * 864e5), tokens: { i: tokenHash(tok) }, prev: [], rate: 600 },
+    info: { i1: i1(E), i2 } });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+};
+infoPost(EI, 'open', TOKI.i);
+infoPost(EC, 'closed', TOKI.c);
 
 const SHIM = `<script>
 window.google = {script: {run: (function mk(ok, bad){
@@ -88,5 +114,5 @@ const server = http.createServer((req, res) => {
   send(res, 404, 'text/plain', 'not found');
 });
 server.listen(Number(process.argv[2] || 0), '127.0.0.1', () => {
-  process.stdout.write(JSON.stringify({ port: server.address().port, e: E, ew: EW, tok: TOK, tokw: TOKW }) + '\n');
+  process.stdout.write(JSON.stringify({ port: server.address().port, e: E, ew: EW, tok: TOK, tokw: TOKW, ei: EI, ec: EC, toki: TOKI }) + '\n');
 });

@@ -723,4 +723,17 @@ def module_findings(event: Event, folder: Path, settings: Settings) -> list[Find
     for n, it in enumerate(inputs.items, 1):
         out += cp.vendor_check_findings(it, n, VENDOR_CHECKS)
     out += stale_render_findings(folder, inputs, meta, event=event, settings=settings)
+    if any(it.show_qr for it in inputs.items):
+        out += unpublished_qr_findings(folder)
     return out
+
+
+def unpublished_qr_findings(folder: Path) -> list[Finding]:
+    """QR이 행사 소개 주소인데 소개 페이지가 아직 공개 전이면 '주의'(event-page-design 6-4 '공개 전 인쇄 경고').
+    현수막 QR은 포스터 qr_url을 쓴다. 소개 페이지 갈래는 지연 import(순환 import를 피함)."""
+    try:
+        from app.attendee import event_page
+        w = event_page.unpublished_qr_warning(folder, event_page.poster_qr_url(folder))
+    except Exception:   # noqa: BLE001 — 소개 페이지 입력이 없거나 깨져도 홍보물 검사는 돈다
+        return []
+    return [Finding(level="주의", kind="QR", message=w)] if w else []

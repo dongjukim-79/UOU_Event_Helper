@@ -1,7 +1,7 @@
 """참석자 페이지 토큰 — 공개 토큰·페이지 id·관리 열쇠 만들기와 개인 링크 서명 유도(docs/stage5-design.md 2-3, 질문 6).
 
 세 종류를 섞지 않는다.
-- 공개 토큰: 행사 × 종류(a·s·k·v)마다 16바이트 무작위 → base64url 22자. 비밀이 아니다(포스터 QR에 실림).
+- 공개 토큰: 행사 × 종류(a·s·k·v·i)마다 16바이트 무작위 → base64url 22자. 비밀이 아니다(포스터 QR에 실림).
   원문은 outputs/<모듈>/inputs.json의 PageCommon.tokens, 웹 앱에는 SHA-256 해시(hex 소문자)만 보낸다.
 - 관리 열쇠: secrets.token_urlsafe(32) 43자. OS 보안 저장소 'webapp:default'에만 두고 POST 본문으로만 보낸다.
   이 모듈은 열쇠를 만들거나 형식만 본다 — 저장·읽기는 app.secrets가 한다.
@@ -42,6 +42,7 @@ MODULE_ACCESS: dict[str, tuple[str, ...]] = {
     "recruit_page": ("apply",),
     "esign": ("sign", "kiosk"),
     "survey": ("survey",),
+    "event_page": ("info",),          # 행사 소개(p=i, docs/event-page-design.md 6-1)
 }
 
 
@@ -105,7 +106,7 @@ def rotate_public_token(inputs: PageCommon, access: str, *, now: datetime,
 # ---- 주소 ------------------------------------------------------------------------
 
 def public_link(webapp_url: str, page_id: str, access: str, token: str) -> str:
-    """공용 링크 …/exec?e=<page_id>&p=<a|s|k|v>&t=<공개 토큰>. 관리 열쇠는 절대 넣지 않는다."""
+    """공용 링크 …/exec?e=<page_id>&p=<a|s|k|v|i>&t=<공개 토큰>. 관리 열쇠는 절대 넣지 않는다."""
     return f"{webapp_url}?{urlencode({'e': page_id, 'p': ACCESS_PARAM[access], 't': token})}"
 
 

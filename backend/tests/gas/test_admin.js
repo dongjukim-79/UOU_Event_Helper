@@ -58,8 +58,8 @@ module.exports = (t) => {
     const r = F.post({ op: 'ping' });
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.app, 'uou-event-helper');
-    assert.strictEqual(r.script_version, 1);
-    assert.strictEqual(r.page_version, 2);   // 판 2: 모집 동의 목적에 결과 보고(학내)(7단계 P-2)
+    assert.strictEqual(r.script_version, 2);   // 판 2: 행사 소개(p=i)·applyState_(event-page-design 6-1)
+    assert.strictEqual(r.page_version, 3);   // 판 3: 소개 화면·학교 초록 강조색(판 2는 모집 동의 목적에 결과 보고(학내), 7단계 P-2)
     assert.strictEqual(r.schema_version, 1);
     assert.strictEqual(r.tz, 'Asia/Seoul');
     assert.strictEqual(r.page_sha, sha(fs.readFileSync(path.join(GAS, 'Page.html'), 'utf8')));
@@ -96,7 +96,7 @@ module.exports = (t) => {
   t('질문 29 config: settings.fmt(설정 형식 판)가 다르거나 없으면 version으로 거부(옛 스크립트가 새 형식을 잘못 읽지 않게)', () => {
     const F = fx.setup();
     const r = F.config('apply', Object.assign(F.page.apply(), { fmt: 2 }));
-    assert.deepStrictEqual(r, { ok: false, code: 'version', script_version: 1, config_fmt: 1 });
+    assert.deepStrictEqual(r, { ok: false, code: 'version', script_version: 2, config_fmt: 1 });
     const r2 = F.config('apply', F.page.apply(), [], { raw: (env) => { delete env.settings; return env; } });
     assert.strictEqual(r2.code, 'version');
   });

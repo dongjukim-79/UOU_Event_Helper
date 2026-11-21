@@ -30,7 +30,7 @@ from typing import Literal
 
 from app.attendee.tokens import REF_RE
 from app.attendee.webapp import ExportPage
-from app.contracts import RID_RE, Finding, PageKind
+from app.contracts import RESPONSE_PAGE_KINDS, RID_RE, Finding, PageKind
 
 # ---- 스키마(웹 앱 시트 탭 열, 4-2). 원천은 app/attendee/gas/schemas.py 하나다(통합 갈래에서 합침) ----------
 from app.attendee.gas import schemas as _schemas  # noqa: E402
@@ -266,6 +266,8 @@ def _parse_at(v: str) -> datetime | None:
 def validate_export(page: ExportPage, kind: PageKind, *, max_rows: int | None = None,
                     window: tuple[datetime | None, datetime | None] | None = None) -> ValidatedExport:
     """한 쪽(op=export 응답)을 행 단위로 다시 검증한다. SchemaError는 쪽 전체 거부."""
+    if kind not in RESPONSE_PAGE_KINDS:     # 행사 소개(info)는 응답이 없다(docs/event-page-design.md 6-1)
+        raise SchemaError("응답을 받지 않는 페이지 종류입니다.")
     cols = check_columns(kind, page.schema_version, page.columns)
     if max_rows is not None and len(page.rows) > max_rows:
         raise SchemaError("응답 행 수가 설정 상한을 넘습니다.")

@@ -69,7 +69,7 @@ def test_plan_shifts_and_marks():
     assert v.d_day == 19
     # 3단계 새 업무 5개(stage3-design 8장) + 4단계 6개(stage4-design 8장) + 5단계 4개(stage5-design 8장)
     # + 6단계 3개(stage6-design 8장) + 7단계 2개(stage7-design 7장)
-    assert len(v.tasks) == 37
+    assert len(v.tasks) == 38
 
 
 def test_tasks_sorted_by_due_then_offset():
@@ -111,7 +111,7 @@ def test_is_today_in_focus_and_order():
     # banner_items(D-30, 4단계)도 기한 지남
     # 5단계 recruit_page_setup(D-26 = 11-08 일 → 11-06 금)도 오늘
     assert set(v.focus) == {"basic_info", "plan_draft", "internal_approval", "venue_request", "banner_items",
-                            "coop_letter", "recruit_page_setup"}
+                            "coop_letter", "recruit_page_setup", "event_page_setup"}
 
 
 def test_done_today_not_in_focus():
@@ -191,7 +191,7 @@ def test_venue_deadline_does_not_depend_on_external_audience():
     """규정: 1개월 전은 대외 기관·단체가 사용자일 때만. 교내 주최 행사는 학외 참석자가 있어도 7일 전."""
     ext = {t.key: t for t in default_tasks(make_event(audience=Audience(external=True)))}
     internal = {t.key: t for t in default_tasks(make_event())}
-    assert len(internal) == 37   # 5단계 4개·6단계 1개·7단계 2개 포함(stage5~7-design 일정 장)
+    assert len(internal) == 38   # 5단계 4개·6단계 1개·7단계 2개·행사 소개 1개 포함(stage5~7·event-page-design 일정 장)
     for tasks in (ext, internal):
         assert tasks["venue_deadline"].offset_days == -7
         assert "7일 전" in tasks["venue_deadline"].title

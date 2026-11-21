@@ -45,8 +45,8 @@ ECHO = "https://script.googleusercontent.com/macros/echo?user_content_key=int&li
 KEY = "I" * 21 + "_" + "i" * 21            # 43자 시험 열쇠(지어낸 값, 메모리 키체인에만)
 TOKEN = "test-token-integration-01"
 BASE = "http://127.0.0.1:8765"
-# 행사: 8일 뒤 14:00~17:00. 모집 마감 기본(D-7 18:00)이 지금보다 뒤라 모집을 먼저 돌리고, 웹 앱 시계를 행사 날로 옮겨 서명·만족도
-START = (datetime.now(KST) + timedelta(days=8)).replace(hour=14, minute=0, second=0, microsecond=0)
+# 행사: 30일 뒤 14:00~17:00(8일이면 모집 마감 기본이 업무일 계산으로 이미 지나는 날이 있었다). 모집 마감 기본(D-7 18:00)이 지금보다 뒤라 모집을 먼저 돌리고, 웹 앱 시계를 행사 날로 옮겨 서명·만족도
+START = (datetime.now(KST) + timedelta(days=30)).replace(hour=14, minute=0, second=0, microsecond=0)
 
 
 def _node() -> str | None:

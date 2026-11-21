@@ -1,11 +1,15 @@
-<!-- uou-event-helper page_version: 2 -->
+<!-- uou-event-helper page_version: 3 -->
 <!DOCTYPE html>
 <html lang="ko">
 <head>
 <base target="_top">
 <meta charset="utf-8">
 <style>
-:root{--fg:#1a1a1a;--muted:#5b6470;--line:#d5d9de;--bg:#fff;--soft:#f4f6f8;--acc:#0b4ea2;--err:#b3261e;--ok:#1b6e3a;--warn:#8a5a00}
+/* 색(event-page-design 5-2): 학교 토큰 primary #006B3C · primary-deep #004D2B · accent #F2A900(큰 글자만) · ink · canvas-warm.
+   --acc는 흰 바탕 글자·흰 글자 바탕 모두 4.5:1 이상(시험 tests/gas/test_info.js가 잰다) */
+/* root:start */
+:root{--fg:#1a1a1a;--muted:#5b6470;--line:#d5d9de;--bg:#fff;--soft:#f4f6f8;--acc:#006B3C;--acc-deep:#004D2B;--gold:#F2A900;--canvas:#F7F7F5;--err:#b3261e;--ok:#1b6e3a;--warn:#8a5a00}
+/* root:end */
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:560px;margin:0 auto;padding:12px 16px 48px}
@@ -57,6 +61,54 @@ details.cancel summary{cursor:pointer;color:var(--muted)}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 #modal[hidden]{display:none}
 #modal .box{background:#fff;border-radius:12px;padding:20px;max-width:360px;width:100%;text-align:center}
+/* 행사 소개 화면(p=i). HTML 판·로컬 미리보기가 이 조각과 :root 조각을 그대로 쓴다(부록 A-3) — 바깥 규칙에 기대지 않는다 */
+/* info-css:start */
+.ip{color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+.ip *{box-sizing:border-box}
+.ip [hidden]{display:none!important}
+main.ip-main{max-width:720px;margin:0 auto;padding:0 0 96px}
+.ip-check{font-size:13px;line-height:1.55;color:var(--muted);background:var(--soft);border-left:3px solid var(--acc);padding:8px 12px;margin:0}
+.ip-test{font-size:14px;font-weight:700;color:var(--warn);background:#fff8e6;border-bottom:1px solid var(--warn);padding:8px 12px;margin:0}
+.ip-banner{font-size:15px;font-weight:700;color:var(--fg);background:#fff3cd;border-bottom:1px solid #e0c46c;padding:10px 16px;margin:0}
+.ip-hero{background:var(--acc);color:#fff;padding:28px 20px 24px}
+.ip-tag{display:inline-block;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.7);border-radius:999px;padding:2px 10px;margin:0 0 10px}
+.ip-hero h1{font-size:26px;line-height:1.35;margin:0 0 8px;color:#fff}
+.ip-headline{font-size:17px;margin:0 0 14px;color:#fff}
+.ip-hero-line{font-size:16px;margin:2px 0;color:#fff}
+.ip-badge{display:inline-block;font-size:14px;font-weight:700;border-radius:999px;padding:3px 12px;margin:14px 8px 0 0;background:#fff;color:var(--acc-deep)}
+.ip-badge[data-tone=muted]{background:#e3e6e9;color:#3d4550}
+.ip-badge[data-tone=warn]{background:#fff3cd;color:#5c3d00}
+.ip-badge[data-tone=err]{background:#fde7e5;color:#8c1d16}
+.ip-cta{display:inline-block;font-weight:700;font-size:16px;text-align:center;text-decoration:none;border-radius:10px;padding:12px 20px;background:var(--acc);color:#fff;border:1px solid var(--acc)}
+.ip-hero .ip-cta{display:block;margin-top:16px;background:#fff;color:var(--acc-deep);border-color:#fff}
+.ip-cta.ip-off,.ip-hero .ip-cta.ip-off{background:#e3e6e9;color:#4a525c;border-color:#e3e6e9;cursor:default}
+.ip-sec{padding:20px 20px 4px;border-bottom:1px solid var(--line)}
+.ip-sec h2{font-size:19px;margin:0 0 10px;color:var(--acc-deep)}
+.ip-sec p{margin:0 0 12px}
+.ip-notice{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line)}
+.ip-notice:first-of-type{border-top:0}
+.ip-notice time{flex:none;font-size:14px;color:var(--muted)}
+.ip-new{flex:none;font-size:12px;font-weight:700;color:#fff;background:var(--err);border-radius:4px;padding:0 6px}
+.ip-row{display:flex;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.ip-row:first-of-type{border-top:0}
+.ip-k{flex:none;width:5.5em;color:var(--muted);font-size:15px}
+.ip-v{flex:1;min-width:0}
+.ip-cal{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ip-cal a,.ip-link{font-size:14px;color:var(--acc-deep);border:1px solid var(--line);border-radius:8px;padding:4px 10px;text-decoration:none;display:inline-block}
+.ip-card{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 10px;background:var(--bg)}
+.ip-time{font-size:14px;font-weight:700;color:var(--acc-deep)}
+.ip-sub{font-size:14px;color:var(--muted)}
+.ip-mid{text-align:center;background:var(--canvas)}
+.ip-mid .ip-cta{display:block;margin:4px 0 16px}
+.ip-foot{padding:20px;font-size:13px;color:var(--muted)}
+.ip-foot p{margin:0 0 6px}
+.ip-bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -2px 8px rgba(0,0,0,.06)}
+.ip-bar .ip-cta{padding:10px 18px}
+.ip-bar-badge{font-size:14px;font-weight:700;color:var(--acc-deep)}
+@media (min-width:721px){.ip-bar{display:none}.ip-hero{border-radius:0 0 12px 12px}}
+.ip-ended{padding:24px 20px}
+.ip-ended h1{font-size:22px;margin:16px 0 8px}
+/* info-css:end */
 </style>
 </head>
 <body>
@@ -531,7 +583,268 @@ function renderSurvey() {
   });
 }
 
-({ apply: renderApply, sign: renderSign, survey: renderSurvey })[CTX.kind]();
+// ======================================================================= 행사 소개(p=i, docs/event-page-design.md 2장·부록 A)
+// 아래 두 함수는 바깥 함수에 기대지 않는다 — 로컬 HTML 판·미리보기가 이 조각을 잘라 그대로 쓴다(부록 A-3).
+// info-js:start
+// 2-2 상태표 판정(위 줄이 먼저). I = 소개 맥락(I1+I2, 웹 앱판은 apply_state·now 포함), nowMs = 판정 시각(ms).
+// 날짜 판정은 서울 시각(+9시간, 서머타임 없음)이다.
+function infoState(I, nowMs) {
+  var out = { view: 'full', badge: null, cta: null, banner: null, when_override: null, hide_calendar: false, apply_line: null };
+  I = I || {};
+  var t = typeof nowMs === 'number' && !isNaN(nowMs) ? nowMs : Date.now();
+  var KST = 9 * 3600000;
+  function ms(x) { var v = x ? Date.parse(x) : NaN; return isNaN(v) ? null : v; }
+  function day(m) { return Math.floor((m + KST) / 86400000); }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function hm(m) { var d = new Date(m + KST); return two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()); }
+  function md(m) { var d = new Date(m + KST); return (d.getUTCMonth() + 1) + '. ' + d.getUTCDate() + '.(' + '일월화수목금토'.charAt(d.getUTCDay()) + ')'; }
+  function https(u) { return typeof u === 'string' && /^https:\/\/[^\s<>"']+$/.test(u); }
+  function off(text) { return { text: text, href: null, enabled: false, external: false }; }
+  function on(text, href, external) { return https(href) ? { text: text, href: href, enabled: true, external: !!external } : off(text); }
+  var vu = ms(I.visible_until);
+  if (I.ended === true || (vu !== null && t >= vu)) { out.view = 'ended'; return out; }
+  var es = I.event_status || '정상', note = I.status_note ? ' · ' + I.status_note : '';
+  if (es === '취소') {
+    out.badge = { text: '취소', tone: 'err' }; out.banner = '취소된 행사입니다' + note; out.hide_calendar = true;
+    return out;
+  }
+  if (es === '연기') {
+    out.badge = { text: '연기', tone: 'warn' }; out.banner = '일정이 연기되었습니다' + note;
+    out.when_override = '추후 안내'; out.hide_calendar = true;
+    return out;
+  }
+  var start = ms(I.starts_at), end = ms(I.ends_at);
+  if (end === null) end = start;                                    // 종료 시각이 없으면 시작 시각(2-2)
+  var A = I.apply || {}, mode = A.mode || 'none';
+  if (start !== null && t > end) {
+    out.badge = { text: '종료', tone: 'muted' }; out.banner = '종료된 행사입니다'; out.hide_calendar = true;
+    return out;
+  }
+  if (start !== null && t >= start) {
+    out.badge = { text: '진행 중', tone: 'ok' }; out.banner = '진행 중인 행사입니다';
+    if (mode !== 'none') out.cta = off('접수 마감');
+    return out;
+  }
+  var today = start !== null && day(t) === day(start);
+  if (today) out.banner = '오늘 ' + hm(start) + '에 시작합니다';
+  if (mode === 'external') {
+    out.badge = { text: '신청 받는 중', tone: 'ok' };
+    out.cta = on('신청하기', A.url, true);
+  } else if (mode === 'webapp') {
+    var w = A.window || {}, f = ms(w.from), z = ms(w.to);
+    var s = I.apply_state;
+    if (s === null || s === undefined) {                             // HTML 판: 내보낼 때의 창·상태로 방문자 기기 시각에 셈
+      if (A.status === 'closed') s = 'closed';
+      else if (A.status === 'draft' || A.status === 'test' || (f !== null && t < f)) s = 'before';
+      else if (z === null || t > z) s = 'closed';
+      else s = 'open';
+    }
+    if (s === 'before') {
+      out.badge = { text: f !== null ? '신청 예정 · ' + md(f) : '신청 예정', tone: 'muted' };
+      out.cta = off('신청 예정');
+    } else if (s === 'waitlist') {
+      out.badge = { text: '대기 접수', tone: 'warn' }; out.cta = on('대기 신청', A.url, false);
+    } else if (s === 'full') {
+      out.badge = { text: '정원 마감', tone: 'muted' }; out.cta = off('정원 마감');
+    } else if (s === 'open') {
+      var n = z !== null ? day(z) - day(t) : null;
+      out.badge = { text: n === null ? '모집 중' : '모집 중 · ' + (n <= 0 ? 'D-day' : 'D-' + n), tone: 'ok' };
+      out.cta = on('신청하기', A.url, false);
+    } else {                                                         // closed·none·모르는 값 → 접수 마감(6-5)
+      out.badge = { text: '접수 마감', tone: 'muted' }; out.cta = off('접수 마감');
+    }
+  } else {
+    out.apply_line = A.text || null;                                 // 연결된 모집도 외부 주소도 없음: 신청 방법 줄
+  }
+  if (today) out.badge = { text: '오늘', tone: 'ok' };
+  return out;
+}
+
+// infoState 결과로 정해진 id의 요소를 고친다(없는 요소는 건너뜀). 신청 단추: 이 앱 모집은 target=_top,
+// 외부 주소는 새 창(rel=noopener noreferrer). 꺼진 단추는 href를 빼고 aria-disabled. 돌려주는 값은 infoState 결과
+function applyInfoState(doc, I, nowMs) {
+  var st = infoState(I, nowMs);
+  function $(id) { return doc.getElementById(id); }
+  function show(n, yes) { if (n) n.hidden = !yes; }
+  function put(n, text) { if (n) n.textContent = text; }
+  show($('info-full'), st.view === 'full');
+  show($('info-ended'), st.view === 'ended');
+  if (st.view !== 'full') return st;
+  var badge = $('info-badge');
+  show(badge, !!st.badge);
+  if (badge && st.badge) { put(badge, st.badge.text); badge.setAttribute('data-tone', st.badge.tone); }
+  var banner = $('info-banner');
+  show(banner, !!st.banner);
+  if (st.banner) put(banner, st.banner);
+  if (st.when_override) {
+    var whens = doc.querySelectorAll ? doc.querySelectorAll('.info-when') : [];
+    for (var i = 0; i < whens.length; i++) put(whens[i], st.when_override);
+    put($('info-when'), st.when_override);
+  }
+  show($('info-cal'), !st.hide_calendar);
+  var line = $('info-apply-line');
+  show(line, !!st.apply_line);
+  if (line && st.apply_line) put((line.querySelector && line.querySelector('.ip-v')) || line, st.apply_line);
+  function cta(node, onlyEnabled) {
+    if (!node) return;
+    var a = node.tagName === 'A' ? node : (node.querySelector ? node.querySelector('a') : null);
+    var yes = !!st.cta && (!onlyEnabled || st.cta.enabled);
+    show(node, yes);
+    if (!yes || !a) return;
+    put(a, st.cta.text);
+    if (st.cta.enabled && st.cta.href) {
+      a.setAttribute('href', st.cta.href);
+      a.removeAttribute('aria-disabled');
+      a.setAttribute('class', 'ip-cta');
+      a.setAttribute('target', st.cta.external ? '_blank' : '_top');
+      if (st.cta.external) a.setAttribute('rel', 'noopener noreferrer'); else a.removeAttribute('rel');
+    } else {
+      a.removeAttribute('href'); a.removeAttribute('target'); a.removeAttribute('rel');
+      a.setAttribute('aria-disabled', 'true');
+      a.setAttribute('class', 'ip-cta ip-off');
+    }
+  }
+  cta($('info-cta-hero'), false);
+  cta($('info-cta-mid'), true);                                      // 신청 유도 구간은 단추가 초록일 때만(2-1 순서 8)
+  var bar = $('info-cta-bar');
+  cta(bar, false);
+  if (bar && bar.querySelector) put(bar.querySelector('.ip-bar-badge'), st.badge ? st.badge.text : '');
+  return st;
+}
+// info-js:end
+
+// 웹 앱판 소개 화면: 2-1 구간 순서로 DOM을 짓고 끝에 applyInfoState로 배지·단추·띠를 고른다(HTML 판은 같은 id·class로
+// Python이 미리 그린다). 링크는 https만, 바깥 링크는 새 창
+function infoHttps(u) { return typeof u === 'string' && /^https:\/\/[^\s<>"']+$/.test(u); }
+function infoOut(name, url) { return infoHttps(url) ? el('a', { 'class': 'ip-link', href: url, target: '_blank', rel: 'noopener noreferrer', text: name }) : null; }
+function infoSec(title, kids, attrs) {
+  var real = (kids || []).filter(Boolean);
+  if (!real.length) return null;
+  return el('section', Object.assign({ 'class': 'ip-sec' }, attrs || {}), [el('h2', { text: title })].concat(real));
+}
+function infoRow(k, v, attrs) { return v ? el('div', Object.assign({ 'class': 'ip-row' }, attrs || {}), [el('div', { 'class': 'ip-k', text: k }), typeof v === 'string' ? el('div', { 'class': 'ip-v', text: v }) : v]) : null; }
+function infoDateText(iso, withTime) {
+  var m = iso ? Date.parse(iso) : NaN;
+  if (isNaN(m)) return '';
+  var d = new Date(m + 9 * 3600000), two = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getUTCFullYear() + '. ' + (d.getUTCMonth() + 1) + '. ' + d.getUTCDate() + '.(' + '일월화수목금토'.charAt(d.getUTCDay()) + ')' +
+    (withTime ? ' ' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) : '');
+}
+// 신청 기간 한 줄 — Python event_page_export.window_text와 같은 세 갈래(둘 다 모르면 '')
+function infoWindowText(w) {
+  var a = w ? infoDateText(w.from, true) : '', b = w ? infoDateText(w.to, true) : '';
+  return a && b ? a + ' ~ ' + b : b ? b + '까지' : a ? a + '부터' : '';
+}
+function icsStamp(iso) { return new Date(Date.parse(iso)).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+function icsEsc(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n'); }
+// RFC 5545 3.1: UTF-8 75옥텟마다 접는다(글자를 쪼개지 않음, 이어지는 줄은 공백 하나로 시작) — Python _fold와 같은 규칙
+function icsFold(line) {
+  var out = [], cur = '', n = 0, str = String(line);
+  for (var i = 0; i < str.length; i++) {
+    var c = str.charCodeAt(i), ch = str.charAt(i), b = c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+    if (c >= 0xD800 && c < 0xDC00 && i + 1 < str.length) { ch += str.charAt(++i); b = 4; }   // 서로게이트 쌍은 한 글자(4옥텟)
+    if (n + b > 75) { out.push(cur); cur = ' '; n = 1; }
+    cur += ch; n += b;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+// .ics(RFC 5545) — 화면 JS가 data URL로 내려받게 한다(5-4). 구글 iframe에서 안 되면 구글 캘린더 링크가 대신한다(B-12)
+function infoIcs(I) {
+  var s = icsStamp(I.starts_at), z = icsStamp(I.ends_at || I.starts_at);
+  var uid = 'ueh-' + s + '-' + (F.title || '').length + '@uou-event-helper';
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//uou-event-helper//event-page//KO', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    'UID:' + uid, 'DTSTAMP:' + icsStamp(I.now || new Date().toISOString()), 'DTSTART:' + s, 'DTEND:' + z,
+    'SUMMARY:' + icsEsc(F.title), 'LOCATION:' + icsEsc(F.venue), 'END:VEVENT', 'END:VCALENDAR'].map(icsFold).join('\r\n') + '\r\n';
+}
+function infoGcal(I) {
+  var q = 'action=TEMPLATE&text=' + encodeURIComponent(F.title || '') + '&dates=' + icsStamp(I.starts_at) + '/' + icsStamp(I.ends_at || I.starts_at) +
+    '&location=' + encodeURIComponent(F.venue || '');
+  return 'https://calendar.google.com/calendar/render?' + q;
+}
+function infoCheckBand() {
+  return el('p', { 'class': 'ip-check', text: '울산대학교 ' + F.organizer + ' ' + F.title + ' ' + CTX.label + ' 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 비교하거나 ' + F.contact + '(으)로 확인하세요.' });
+}
+
+function renderInfo() {
+  var I = CTX.info || {};
+  app.className = 'ip-main';
+  if (I.ended) {                                                     // 안내만 화면: 행사명·안내 문구·문의처(6-2, 일시 없음)
+    app.appendChild(el('div', { 'class': 'ip ip-ended', id: 'info-ended' }, [
+      infoCheckBand(), el('h1', { text: F.title }),
+      el('p', { text: I.event_status === '취소' ? '이 행사는 취소되었습니다.' : '이 행사 안내는 종료되었습니다.' }),
+      F.contact ? el('p', { 'class': 'ip-sub', text: '문의: ' + F.contact }) : null]));
+    applyInfoState(document, I, Date.now());
+    return;
+  }
+  var nowMs = Date.parse(I.now);
+  if (isNaN(nowMs)) nowMs = Date.now();
+  var A = I.apply || {}, D = I.directions || {}, aud = I.audience || {};
+  var root = el('div', { 'class': 'ip', id: 'info-full' });
+  root.appendChild(infoCheckBand());                                 // 0 확인 띠
+  if (CTX.test) root.appendChild(el('p', { 'class': 'ip-test', text: '시험 중 — 아직 공개 전입니다' }));
+  root.appendChild(el('p', { 'class': 'ip-banner', id: 'info-banner', hidden: true }));
+  root.appendChild(el('header', { 'class': 'ip-hero' }, [            // 1 첫 화면(초록 바탕, 이미지 없음)
+    I.kind_label ? el('span', { 'class': 'ip-tag', text: I.kind_label }) : null,
+    el('h1', { text: F.title }),
+    I.headline ? el('p', { 'class': 'ip-headline', text: I.headline }) : null,
+    F.when ? el('p', { 'class': 'ip-hero-line info-when', id: 'info-when', text: F.when }) : null,
+    F.venue ? el('p', { 'class': 'ip-hero-line', text: F.venue }) : null,
+    el('span', { 'class': 'ip-badge', id: 'info-badge', hidden: true }),
+    el('a', { 'class': 'ip-cta', id: 'info-cta-hero', hidden: true })
+  ]));
+  var today = Math.floor((nowMs + 9 * 3600000) / 86400000);
+  root.appendChild(infoSec('알림', (I.notices || []).map(function (n) {   // 2 알림(최근 7일은 '새')
+    var nd = Math.floor((Date.parse(n.date + 'T00:00:00+09:00') + 9 * 3600000) / 86400000);
+    return el('div', { 'class': 'ip-notice' }, [el('time', { datetime: n.date, text: n.date.split('-').map(Number).join('. ') + '.' }),
+      today - nd >= 0 && today - nd < 7 ? el('span', { 'class': 'ip-new', text: '새' }) : null, el('span', { text: n.text })]);
+  })));
+  var cal = el('div', { 'class': 'ip-cal', id: 'info-cal' }, [
+    el('a', { href: 'data:text/calendar;charset=utf-8,' + encodeURIComponent(infoIcs(I)), download: 'event.ics', text: '캘린더에 추가' }),
+    infoOut('구글 캘린더에 추가', infoGcal(I))]);
+  var whenV = el('div', { 'class': 'ip-v' }, [el('div', { 'class': 'info-when', text: F.when || infoDateText(I.starts_at, true) }), cal]);
+  var win = A.mode === 'webapp' ? infoWindowText(A.window) : '';
+  var capText = aud.capacity ? '정원 ' + aud.capacity + '명' : '';
+  root.appendChild(infoSec('행사 정보', [                             // 3 정보
+    infoRow('일시', whenV),
+    infoRow('신청 기간', win),
+    infoRow('신청 방법', ' ', { id: 'info-apply-line', hidden: true }),
+    infoRow('비용', I.fee || '무료'),
+    infoRow('대상·정원', [aud.text, capText].filter(Boolean).join(' · ')),
+    infoRow('장소', F.venue)
+  ]));
+  root.appendChild(infoSec('행사 소개', (I.intro || []).map(function (p) { return el('p', { text: p }); })));   // 4 소개
+  root.appendChild(infoSec('일정', (I.program || []).map(function (r) {   // 5 일정
+    var sub = [r.affiliation, r.topic].filter(Boolean).join(' · ');
+    return el('div', { 'class': 'ip-card' }, [
+      el('div', { 'class': 'ip-time', text: (r.start || '') + (r.end ? ' – ' + r.end : '') + (r.section && r.section !== r.title ? '  ' + r.section : '') }),
+      el('div', { text: r.title }), sub ? el('div', { 'class': 'ip-sub', text: sub }) : null,
+      r.owner ? el('div', { 'class': 'ip-sub', text: r.owner }) : null]);
+  })));
+  root.appendChild(infoSec('발표', (I.talks || []).map(function (r) {     // 6 발표
+    return el('div', { 'class': 'ip-card' }, [el('div', { text: r.topic || '' }),
+      r.affiliation ? el('div', { 'class': 'ip-sub', text: r.affiliation }) : null, r.owner ? el('div', { 'class': 'ip-sub', text: r.owner }) : null]);
+  })));
+  var links = (D.links || []).map(function (k) { return infoOut(k.name, k.url); }).filter(Boolean);
+  root.appendChild(infoSec('찾아오는 길', [                           // 7 찾아오는 길(빈 줄은 뺌)
+    infoRow('장소', F.venue), infoRow('주소', D.address),
+    infoOut('지도 보기', D.map_url) ? infoRow('지도', infoOut('지도 보기', D.map_url)) : null,
+    infoRow('주차', D.parking), infoRow('대중교통', D.transit), infoRow('도착', D.arrive_by), infoRow('준비물', D.bring),
+    links.length ? infoRow('링크', el('div', { 'class': 'ip-cal' }, links)) : null, infoRow('기타', D.etc)
+  ]));
+  root.appendChild(el('section', { 'class': 'ip-sec ip-mid', id: 'info-cta-mid', hidden: true }, [   // 8 신청 유도
+    el('p', { text: '지금 신청하세요' }), el('a', { 'class': 'ip-cta' })]));
+  root.appendChild(infoSec('문의', [infoRow('주관', F.organizer), infoRow('문의', F.contact)]));   // 9 문의
+  root.appendChild(el('footer', { 'class': 'ip-foot' }, [               // 10 바닥
+    (I.co_hosts || []).length ? el('p', { text: '공동주관: ' + I.co_hosts.join(', ') }) : null,
+    el('p', { text: '이 페이지는 행사도우미로 만들었습니다.' })]));
+  root.appendChild(el('div', { 'class': 'ip-bar', id: 'info-cta-bar', hidden: true }, [   // 휴대폰 하단 신청 막대
+    el('span', { 'class': 'ip-bar-badge' }), el('a', { 'class': 'ip-cta' })]));
+  app.appendChild(root);
+  window.__infoState = applyInfoState(document, I, nowMs);
+}
+
+({ apply: renderApply, sign: renderSign, survey: renderSurvey, info: renderInfo })[CTX.kind]();
 window.__ready = true;
 })();
 </script>

@@ -316,7 +316,7 @@ def test_recruit_consent_purpose_includes_internal_report():
     assert "재정지원" not in page
     # 문구를 바꿨으니 판을 올렸다(웹 앱 갱신 필요, 동의 기록의 consent_version도 달라짐)
     assert page_config.CONSENT_TEMPLATE == "consent-2"
-    assert gas.PAGE_VERSION == 2 and gas.file_version("Page.html") == 2
+    assert gas.PAGE_VERSION >= 2 and gas.file_version("Page.html") == gas.PAGE_VERSION   # 판 3: 행사 소개 화면
 
 
 def test_consent_version_changes_with_template(monkeypatch):
