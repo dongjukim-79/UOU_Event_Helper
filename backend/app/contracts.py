@@ -2078,7 +2078,7 @@ class EventPageView(BaseModel):
     export_link: str | None = None             # 확인한 HTML 판 주소
     qr_link: str | None = None                 # 포스터 QR이 가리킬 주소(qr_target 기준)
     poster_qr_url: str = ""                    # 지금 포스터 qr_url
-    poster_qr_state: Literal["event_page", "recruit", "external", "empty", "other"] = "empty"
+    poster_qr_state: Literal["event_page", "stale", "recruit", "external", "empty", "other"] = "empty"
     printed: bool = False                      # 포스터 출력·현수막 발주 기록 있음(QR 자동 교체 안 함)
     recruit_linked: bool = False               # 이 행사 모집 페이지가 있음(page_id)
     apply_state: ApplyState = "none"           # 로컬이 아는 신청 상태(미리보기·HTML 판)

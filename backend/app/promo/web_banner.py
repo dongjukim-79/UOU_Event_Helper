@@ -4,7 +4,8 @@
 - **판형**: `OG1200`('웹 배너', 1200×630px, safe 48, min_pt 24, qr_min 0 — QR을 넣지 않으므로 QR 검사 대상 아님).
   틀은 가로 r≈1.9라 `landscape`다. 홍보물 판형 사전(`PROMO_FORMATS`)에는 넣지 않는다 — 포스터·표시판 판형
   선택지에 나타나지 않게 하려는 것이다(7-3).
-- **내용**: 행사명, 일시 한 줄(`values.datetime_text`), 학교 시그니처 로고만. QR·식순·문의처·작은 글자는 넣지 않는다.
+- **내용**: 행사명, 일시 한 줄(`values.datetime_text`), 학교 시그니처 로고만. 소개 페이지 행사 상태가 '연기'면
+  일시 줄 대신 '일정 추후 안내', '취소'면 '취소된 행사'(옛 날짜가 공유 미리보기에 나가지 않게, 설계 5-2 연기·취소). QR·식순·문의처·작은 글자는 넣지 않는다.
   카톡 미리보기는 가운데가 잘려 보일 수 있어 **글자와 로고를 가운데 1:1(630×630) 안쪽**에 둔다(추정, B-14).
 - **디자인**: 포스터 대표 시안(current.html)의 테마 변수 `--t-*`를 이어받는다(안내 표시판과 같은 방식,
   `signage.resolve_theme`). 시안이 없거나 허용 짝 밖이면 학교 기본 — 초록 바탕(#006B3C)에 흰 글자(E7·5-2).
@@ -126,8 +127,29 @@ def title_px(title: str) -> int:
     return next(px for limit, px in TITLE_STEPS if n <= limit)
 
 
-def banner_main(event: Event, theme: BannerTheme, logo: sg.LogoAsset) -> str:
-    """배너 <main>. 색은 --t-*·--c-*만, 크기는 --u 배수와 고정 px 시작값(맞춤은 _FIT)."""
+STATUS_LINE = {"연기": "일정 추후 안내", "취소": "취소된 행사"}
+
+
+def event_status(folder: Path | None) -> str:
+    """행사 소개 페이지 입력의 행사 상태(정상·연기·취소). 입력이 없거나 못 읽으면 '정상'."""
+    if folder is None:
+        return "정상"
+    try:
+        from app.attendee import event_page
+        return event_page.read_inputs(Path(folder), strict=False).event_status
+    except Exception:   # noqa: BLE001 — 소개 페이지 입력 문제로 배너가 깨지지 않게
+        return "정상"
+
+
+def when_line(event: Event, folder: Path | None = None, *, status: str | None = None) -> str:
+    """일시 줄 — 연기·취소면 상태 문구(STATUS_LINE), 아니면 values.datetime_text."""
+    st = status if status is not None else event_status(folder)
+    return STATUS_LINE.get(st) or pv.datetime_text(event)
+
+
+def banner_main(event: Event, theme: BannerTheme, logo: sg.LogoAsset, *, when: str | None = None) -> str:
+    """배너 <main>. 색은 --t-*·--c-*만, 크기는 --u 배수와 고정 px 시작값(맞춤은 _FIT). when: 일시 줄(없으면 일시)."""
+    when_text = when if when is not None else pv.datetime_text(event)
     t = theme.values
     style = {"--t-bg": t["bg"], "--t-fg": t["fg"], "--t-accent": t["accent"], "--t-deco": t.get("deco", "none"),
              "--wb-square": f"{SQUARE}px", "--wb-title": f"{title_px(event.title)}px", "--wb-when": f"{WHEN_PX}px"}
@@ -136,7 +158,7 @@ def banner_main(event: Event, theme: BannerTheme, logo: sg.LogoAsset) -> str:
     return (f'<main data-role="poster" class="wb" data-format="{OG1200.id}" data-theme="{theme.pair}" '
             f'style="{style_attr}">{deco}<div class="wb-core">'
             f'<h1 class="wb-title" data-role="title">{tb.fact_span("행사명", event.title.strip())}</h1>'
-            f'<p class="wb-when" data-role="facts">{tb.fact_span("일시", pv.datetime_text(event))}</p>'
+            f'<p class="wb-when" data-role="facts">{tb.fact_span("일시", when_text)}</p>'
             f'<div class="wb-logo" data-slot="logo" data-white="{logo.white}">{logo.img_html()}</div>'
             f"</div></main>")
 
@@ -149,7 +171,7 @@ def build_doc(event: Event, folder: Path | None) -> tuple[R.PromoDoc, BannerThem
     p = sg.CI_ROOT / logo.file
     if p.is_file():
         files[logo.src] = p
-    doc = R.PromoDoc(content=banner_main(event, theme, logo), module=MODULE, files=files, title="웹 배너",
+    doc = R.PromoDoc(content=banner_main(event, theme, logo, when=when_line(event, folder)), module=MODULE, files=files, title="웹 배너",
                      extra_css=BANNER_CSS)
     return doc, theme, logo
 

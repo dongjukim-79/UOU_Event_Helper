@@ -671,3 +671,99 @@ def test_preview_uses_local_full_and_closed_state(folder):
     assert re.search(r'id="info-ended"(?! hidden)', h2) and 'id="info-ended" hidden' not in h2
     assert _js_state(h2, NOW)["view"] == "ended"
 
+
+
+# ---- 사용자 관점 검토 반영(C1·C2·문구) ------------------------------------------------------------
+
+def test_poster_state_stale_for_old_token_and_other_version(folder):
+    """C2: 이 행사 소개 주소지만 지금 QR이 가리킬 주소와 다르면 'stale'. 정확히 같을 때만 'event_page'."""
+    ev = make_event()
+    inp = _published_info(folder)
+    _poster(folder)
+    assert ep.link_poster_qr(ev, folder, SETTINGS) == "filled"
+    old = ep.poster_qr_url(folder)
+    assert ep.poster_state(folder, old, settings=SETTINGS) == "event_page"
+    assert ep.poster_state(folder, old) == "event_page"                    # 설정 없이도(판·토큰으로)
+    ep.write_inputs(folder, tokens.rotate_public_token(ep.read_inputs(folder), "info", now=NOW))
+    assert ep.poster_state(folder, old, settings=SETTINGS) == "stale"
+    assert ep.poster_state(folder, old) == "stale"
+    fs = ep.qr_findings(folder, SETTINGS, ep.read_inputs(folder))
+    assert any(f.level == "주의" and "바꾸기 전 주소" in f.message and "토큰" not in f.message for f in fs)
+    assert "24시간" in (ep.unpublished_qr_warning(folder, old) or "")
+    # 인쇄 기록 없음 → 자동으로 새 주소로
+    notes = ep.relink_stale_poster(ev, folder, SETTINGS)
+    assert notes and notes[0].level == "정보"
+    assert ep.poster_qr_url(folder) == ep.qr_link(folder, SETTINGS) != old
+    # HTML 판을 확인하고 qr_target=export로 두면 웹 앱판 QR은 '다른 판' = stale
+    cur = ep.read_inputs(folder)
+    ep.write_inputs(folder, cur.model_copy(update={"export_base_url": "https://example.com/ev/",
+                                                   "export_verified_at": NOW, "qr_target": "export"}))
+    assert ep.poster_state(folder, ep.poster_qr_url(folder), settings=SETTINGS) == "stale"
+    fs = ep.qr_findings(folder, SETTINGS, ep.read_inputs(folder))
+    assert any(f.level == "정보" and "다른 판" in f.message for f in fs)
+    assert ep.link_poster_qr(ev, folder, SETTINGS) == "filled"           # 인쇄 기록 없으면 바꾼다
+    assert ep.poster_qr_url(folder) == "https://example.com/ev/"
+    assert inp.page_id
+
+
+def test_rotate_relinks_or_warns_by_printed(folder):
+    """C2: rotate — 인쇄 기록이 없으면 포스터 QR 자동 재연결, 있으면 경고만(PRINTED_STALE_NOTE)."""
+    ev = make_event()
+    ep.write_inputs(folder, _published_info(folder).model_copy(update={"status": "draft"}))   # 웹 앱 호출 없이
+    _poster(folder)
+    ep.link_poster_qr(ev, folder, SETTINGS)
+    old = ep.poster_qr_url(folder)
+    _, notes = ep.rotate(ev, folder, SETTINGS, None, now=NOW)
+    assert ep.poster_qr_url(folder) != old and ep.poster_qr_url(folder) == ep.qr_link(folder, SETTINGS)
+    assert any("지금 소개 주소로 바꿨습니다" in f.message for f in notes)
+    meta = ps.new_meta("poster")
+    meta.promo_exports = [PromoExport(format="pdf", file="a.pdf", from_sha256="x", font_sha256="y", at=NOW)]
+    ps.write_meta(folder, meta)
+    printed_qr = ep.poster_qr_url(folder)
+    _, notes = ep.rotate(ev, folder, SETTINGS, None, now=NOW)
+    assert ep.poster_qr_url(folder) == printed_qr
+    assert any(f.message == ep.PRINTED_STALE_NOTE for f in notes)
+    assert ep.link_poster_qr(ev, folder, SETTINGS) == "printed"
+    assert ep.poster_notes("printed", "stale")[0].message == ep.PRINTED_STALE_NOTE
+
+
+def test_unpublished_qr_warning_only_test_webapp_and_closed_text(folder):
+    """'아직 공개 전'은 test이고 웹 앱판 주소일 때만. 닫은 페이지는 닫힘 문구, HTML 판 주소는 띠 경고 없음."""
+    inp = _published_info(folder, export_base_url="https://example.com/ev/", export_verified_at=NOW)
+    link = _info_link(inp)
+    assert "시험 중" in (ep.unpublished_qr_warning(folder, link) or "")
+    assert ep.unpublished_qr_warning(folder, "https://example.com/ev/") is None
+    ep.write_inputs(folder, inp.model_copy(update={"status": "closed"}))
+    w = ep.unpublished_qr_warning(folder, link) or ""
+    assert "닫은" in w and "시험 중" not in w and "[다시 올리기(시험)]" in w
+    ep.write_inputs(folder, inp.model_copy(update={"status": "open"}))
+    assert ep.unpublished_qr_warning(folder, link) is None
+
+
+def test_user_facing_texts_have_no_internal_words(folder):
+    ev = make_event()
+    inp = _published_info(folder, show_speaker_names=True, visible_until=NOW - timedelta(days=1))
+    msgs = [f.message for f in ep.gate_findings(ev, folder, inp, SETTINGS, now=NOW)]
+    assert any("[공개 범위] 탭에서 '발표자 이름을 공개합니다'" in m for m in msgs)
+    assert any("'전체 내용을 보여 줄 마지막 시각'이 이미 지났습니다" in m for m in msgs)
+    with pytest.raises(ep.EventPageError) as e:
+        ep.merge_user_inputs(EventPageInputs(), {"show_speaker_names": True}, now=NOW)
+    assert "[공개 범위] 탭" in str(e.value)
+    every = msgs + [str(e.value), ep.EXTERNAL_NOTE, ep.PRINTED_NOTE, ep.PRINTED_STALE_NOTE,
+                    *[f.message for r in ("other", "printed", "external") for f in ep.poster_notes(r)]]
+    for m in every:
+        for bad in ("visible_until", "토큰", "[발표자 공개 동의 확인]", "[소개 주소로 바꾸기]", "inputs.json", "바꿀까요?"):
+            assert bad not in m, (bad, m)
+    assert "[올리기] 탭의 [포스터 QR을 소개 주소로]" in ep.EXTERNAL_NOTE
+
+
+def test_event_status_counts_as_page_change(folder):
+    """상태(연기·취소) 바뀜은 웹 앱판·HTML 판 바뀜 판정에 든다."""
+    ev = make_event()
+    inp = _published_info(folder)
+    a = ep.export_fingerprint(ev, folder, inp, SETTINGS)[0]
+    b = ep.export_fingerprint(ev, folder, inp.model_copy(update={"event_status": "연기"}), SETTINGS)[0]
+    assert a != b
+    body = ep.build_body(ev, folder, inp, SETTINGS)
+    body2 = ep.build_body(ev, folder, inp.model_copy(update={"event_status": "취소"}), SETTINGS)
+    assert ep.webapp_parts(body)["소개 내용"] != ep.webapp_parts(body2)["소개 내용"]

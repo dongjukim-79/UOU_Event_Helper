@@ -1266,6 +1266,38 @@ details > summary {
 .s5e-savebar {
   margin: var(--space-xs) 0 var(--space-sm);
 }
+/* 저장 막대는 가운데 칸 위에 붙는다(긴 탭 아래쪽에서 고쳐도 바로 저장) */
+.s5-narrow-lock.s5e-savebar-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--color-canvas);
+  border-bottom: 1px solid var(--color-hairline);
+}
+.s5e-savebar-wrap .s5e-savebar {
+  margin: 0;
+  padding: var(--space-xs) 0;
+}
+/* 입력 오류 줄: 누르면 그 칸으로 간다(글자 단추) */
+.s5e-errlink {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 0;
+}
+/* 막힌 단추 옆 이유 한 줄 */
+.s5e-why {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+}
 .s5e-intro-text p {
   margin: 0 0 0.6rem;
   white-space: pre-wrap;

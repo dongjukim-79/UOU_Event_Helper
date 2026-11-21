@@ -56,6 +56,7 @@ VERIFY_MAX_BYTES = 1024 * 1024
 MARKER_BYTES = 12                             # export_marker: base64url 16자(page_id가 아님, 7-2)
 ICS_NAME = "event.ics"
 README_NAME = "README.txt"
+OG_STATUS_WHEN = {"연기": "일정 추후 안내", "취소": "취소된 행사"}   # og:description 일시 자리(행사 상태)
 INDEX_NAME = "index.html"
 
 CHECK_TEXT = ("울산대학교 {dept} {title} 안내 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 "
@@ -334,6 +335,45 @@ def _notices(i: dict) -> str:
     return _sec("알림", rows)
 
 
+def _window_row(i: dict, win: str) -> str:
+    """신청 기간 줄(id=info-window). 연기면 '신청: 일정이 정해지면 다시 안내합니다', 취소면 숨김 —
+    Page.html infoState.window_line과 같은 결과를 JS 없이도 미리 그린다."""
+    if not win:
+        return ""
+    es = i.get("event_status") or "정상"
+    if es == "연기":
+        return _row("신청", esc(WINDOW_POSTPONED), attrs=' id="info-window"')
+    return _row("신청 기간", esc(win), attrs=' id="info-window"' + (" hidden" if es == "취소" else ""))
+
+
+# 문의처 글의 전화번호 모양(0으로 시작, 숫자·하이픈)·이메일만 링크로(Page.html infoContactParts와 같은 규칙)
+_CONTACT_RE = re.compile(r"0[0-9]{1,2}-[0-9]{3,4}-[0-9]{4}|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+WINDOW_POSTPONED = "일정이 정해지면 다시 안내합니다"
+
+
+def contact_parts(text: str | None) -> list[tuple[str, str | None]]:
+    """문의처 글 → [(글, 링크 또는 None)]. 전화번호는 tel:, 이메일은 mailto:. 앞뒤에 숫자·하이픈이 붙으면 전화번호가 아니다."""
+    s = str(text or "")
+    out: list[tuple[str, str | None]] = []
+    last = 0
+    for m in _CONTACT_RE.finditer(s):
+        hit, at = m.group(0), m.start()
+        mail = "@" in hit
+        if not mail and ((at > 0 and s[at - 1] in "0123456789-") or (m.end() < len(s) and s[m.end()] in "0123456789-")):
+            continue
+        if at > last:
+            out.append((s[last:at], None))
+        out.append((hit, ("mailto:" if mail else "tel:") + hit))
+        last = m.end()
+    if last < len(s):
+        out.append((s[last:], None))
+    return out
+
+
+def _contact_html(text: str | None) -> str:
+    return "".join(f'<a class="ip-tel" href="{esc(h)}">{esc(t)}</a>' if h else esc(t) for t, h in contact_parts(text))
+
+
 def _info(facts: dict, i: dict, *, ics_name: str | None) -> str:
     ap = i.get("apply") or {}
     cal = (f'<div class="ip-cal" id="info-cal"><a href="{esc(ics_name)}" download>캘린더에 추가</a></div>'
@@ -353,7 +393,7 @@ def _info(facts: dict, i: dict, *, ics_name: str | None) -> str:
     if cap and ((i.get("apply") or {}).get("mode") == "webapp"):
         aud_html += f'<div class="ip-sub">{esc(CAPACITY_NOTE)}</div>'      # 7-4: 모집 정원 도달을 알 수 없다
     return _sec("행사 정보", [
-        _row("일시", when), _row("신청 기간", esc(win)), apply_line,
+        _row("일시", when), _window_row(i, win), apply_line,
         _row("비용", esc((i.get("fee") or "").strip() or "무료")),
         _row("대상·정원", aud_html), _row("장소", esc(facts.get("venue"))),
     ])
@@ -408,7 +448,7 @@ def _mid(i: dict) -> str:
 
 def _contact(facts: dict) -> str:
     return _sec("문의", [_row("주관", esc(facts.get("dept") or facts.get("organizer"))),
-                         _row("문의", esc(facts.get("contact")))])
+                         _row("문의", _contact_html(facts.get("contact")))])
 
 
 def _foot(i: dict) -> str:
@@ -429,7 +469,7 @@ def _ended(facts: dict, i: dict, *, shown: bool = False) -> str:
     c = (facts.get("contact") or "").strip()
     hid = "" if shown else " hidden"
     return (f'<div class="ip ip-ended" id="info-ended"{hid}>{_check_band(facts)}<h1>{esc(facts.get("title"))}</h1>'
-            f"<p>{esc(msg)}.</p>" + (f'<p class="ip-sub">문의: {esc(c)}</p>' if c else "") + "</div>")
+            f"<p>{esc(msg)}.</p>" + (f'<p class="ip-sub">문의: {_contact_html(c)}</p>' if c else "") + "</div>")
 
 
 def body_html(built: dict, *, banner_name: str | None = None, ics_name: str | None = ICS_NAME,
@@ -473,7 +513,9 @@ def render_html(info_ctx: dict, *, page_css: str, page_js: str, banner_name: str
     facts = info_ctx.get("facts") or {}
     i = info_of(info_ctx)
     title = (facts.get("title") or "").strip()
-    desc_bits = [(i.get("headline") or "").strip(), (facts.get("when") or "").strip(), (facts.get("venue") or "").strip()]
+    # 연기·취소면 옛 일시 대신 상태 문구(카톡 미리보기에 옛 날짜가 나가지 않게, promo.web_banner.STATUS_LINE과 같은 말)
+    when = OG_STATUS_WHEN.get(i.get("event_status") or "정상") or (facts.get("when") or "").strip()
+    desc_bits = [(i.get("headline") or "").strip(), when, (facts.get("venue") or "").strip()]
     desc = " · ".join(b for b in desc_bits if b)
     head = ['<meta charset="utf-8">', '<meta name="viewport" content="width=device-width, initial-scale=1">',
             f'<meta http-equiv="Content-Security-Policy" content="{esc(EXPORT_CSP)}">',
@@ -533,8 +575,9 @@ def _utc(d: datetime) -> str:
 
 
 def build_ics(*, title: str, starts_at: datetime | str, ends_at: datetime | str | None, location: str = "",
-              url: str = "", uid: str, now: datetime) -> str:
-    """VEVENT 하나(Asia/Seoul → UTC). 종료가 없으면 시작과 같다(2-2 종료 규칙). CRLF·줄 접기."""
+              url: str = "", uid: str, now: datetime, contact: str = "") -> str:
+    """VEVENT 하나(Asia/Seoul → UTC). 종료가 없으면 시작과 같다(2-2 종료 규칙). CRLF·줄 접기.
+    장소는 '장소, 주소'(부르는 쪽이 붙임), 설명은 '문의: …'와 '행사 안내: 주소' — 웹 앱판 .ics와 같은 내용(5-4)."""
     s = _parse_dt(starts_at)
     if s is None:
         raise ValueError("시작 시각이 없습니다")
@@ -545,8 +588,10 @@ def build_ics(*, title: str, starts_at: datetime | str, ends_at: datetime | str 
     if location.strip():
         lines.append(f"LOCATION:{_ics_text(location.strip())}")
     u = safe_url(url)
+    desc = ([f"문의: {contact.strip()}"] if contact.strip() else []) + ([f"행사 안내: {u}"] if u else [])
+    if desc:
+        lines.append(f"DESCRIPTION:{_ics_text(chr(10).join(desc))}")
     if u:
-        lines.append(f"DESCRIPTION:{_ics_text('행사 안내: ' + u)}")
         lines.append(f"URL:{u}")
     lines += ["END:VEVENT", "END:VCALENDAR"]
     return "".join(part + "\r\n" for line in lines for part in _fold(line))
@@ -570,7 +615,7 @@ def readme_text(*, title: str, banner_name: str | None, has_ics: bool, base_url:
         "올리는 법",
         "1. 이 폴더의 파일을 모두 같은 곳에 그대로 올립니다(파일 이름을 바꾸지 마세요).",
         f"   {INDEX_NAME}을 파일 그대로 올려 그 주소로 열리는 곳이어야 합니다(부서 서버, 정적 호스팅 등).",
-        "2. 올린 주소를 행사도우미 [행사 소개 페이지] > 올리기 > HTML 판 주소 칸에 넣고 다시 내보낸 뒤 다시 올립니다.",
+        "2. 올린 주소를 행사도우미 [행사 소개 페이지]의 [올리기] 탭 > 올린 주소 칸에 넣고 다시 내보낸 뒤 다시 올립니다.",
         "   그래야 카톡 미리보기에 배너가 뜹니다(og:image는 절대 주소여야 합니다).",
         "3. [확인]을 누르면 행사도우미가 그 주소를 한 번 열어 이 행사의 페이지가 맞는지 봅니다.",
         "",
@@ -774,9 +819,11 @@ def export(event: Event, folder: Path, settings: Any, *, now: datetime | None = 
         files[ICS_NAME] = build_ics(title=facts.get("title") or event.title,
                                     starts_at=i1.get("starts_at") or event.starts_at,
                                     ends_at=i1.get("ends_at") or event.ends_at,
-                                    location=facts.get("venue") or event.venue.name,
+                                    location=", ".join(x for x in (
+                                        (facts.get("venue") or event.venue.name or "").strip(),
+                                        ((info_of(built).get("directions") or {}).get("address") or "").strip()) if x),
                                     url=inputs.export_base_url, uid=f"{inputs.export_marker}@uou-event-helper",
-                                    now=now).encode("utf-8")
+                                    now=now, contact=(facts.get("contact") or "").strip()).encode("utf-8")
     files[README_NAME] = readme_text(title=facts.get("title") or event.title, banner_name=banner_name,
                                      has_ics=has_ics, base_url=safe_url(inputs.export_base_url)).encode("utf-8")
     for name, data in files.items():

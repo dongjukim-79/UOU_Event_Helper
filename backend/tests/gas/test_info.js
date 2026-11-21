@@ -95,11 +95,12 @@ function fakeDoc(ids) {
   if (nodes['info-cta-mid']) nodes['info-cta-mid'].kids = { a: mk('', 'A') };
   if (nodes['info-cta-bar']) nodes['info-cta-bar'].kids = { a: mk('', 'A'), '.ip-bar-badge': mk('', 'SPAN') };
   if (nodes['info-apply-line']) nodes['info-apply-line'].kids = { '.ip-v': mk('', 'DIV') };
+  if (nodes['info-window']) nodes['info-window'].kids = { '.ip-k': mk('', 'DIV'), '.ip-v': mk('', 'DIV') };
   const whens = [mk('', 'DIV'), mk('', 'DIV')];
   return { nodes, whens, getElementById: (id) => nodes[id] || null, querySelectorAll: (sel) => (sel === '.info-when' ? whens : []) };
 }
 const ALL_IDS = { 'info-full': 'DIV', 'info-ended': 'DIV', 'info-badge': 'SPAN', 'info-banner': 'P', 'info-when': 'P', 'info-cal': 'DIV',
-  'info-cta-hero': 'A', 'info-cta-mid': 'SECTION', 'info-cta-bar': 'DIV', 'info-apply-line': 'DIV' };
+  'info-cta-hero': 'A', 'info-cta-mid': 'SECTION', 'info-cta-bar': 'DIV', 'info-apply-line': 'DIV', 'info-window': 'DIV' };
 
 // 대비(WCAG 2.x 상대 휘도)
 function lum(hex) {
@@ -497,7 +498,7 @@ module.exports = (t) => {
     const open = infoState(baseI(), NOW);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(open.cta)), { text: '신청하기', href: baseI().apply.url, enabled: true, external: false });
     assert.strictEqual(infoState(baseI({ apply: { mode: 'external', url: 'https://forms.example.com/x' }, apply_state: null }), NOW).cta.external, true);
-    assert.deepStrictEqual(Object.keys(open).sort(), ['apply_line', 'badge', 'banner', 'cta', 'hide_calendar', 'view', 'when_override']);
+    assert.deepStrictEqual(Object.keys(open).sort(), ['apply_line', 'badge', 'banner', 'cta', 'hide_calendar', 'view', 'when_override', 'window_line']);
   });
 
   t('2-2 infoState: apply_state가 null이면(HTML 판) I.apply 창·상태와 방문자 시각으로 셈', () => {
@@ -602,6 +603,71 @@ module.exports = (t) => {
     assert.ok(parts.slice(1).every((x) => x[0] === ' ' && x[1] !== ' '));
     assert.strictEqual(parts.map((x, i) => (i ? x.slice(1) : x)).join(''), long, '펼치면 원래 줄');
     assert.deepStrictEqual(parts.map(oct), [74, 73, 43]);         // 8+22*3(다음 글자면 77) · 1+24*3 · 1+14*3
+  });
+
+  t('연기·취소면 신청 기간 줄을 바꾸거나 숨김(옛 기간이 남지 않게), 정상이면 그대로', () => {
+    const { infoState, applyInfoState } = infoFns();
+    assert.strictEqual(infoState(baseI(), NOW).window_line, null);
+    assert.strictEqual(infoState(baseI({ event_status: '연기' }), NOW).window_line, '일정이 정해지면 다시 안내합니다');
+    assert.strictEqual(infoState(baseI({ event_status: '취소' }), NOW).window_line, '');
+    let d = fakeDoc(ALL_IDS);
+    d.nodes['info-window'].kids['.ip-k'].textContent = '신청 기간';
+    d.nodes['info-window'].kids['.ip-v'].textContent = '2026. 11. 25.(수) 09:00 ~ 2026. 12. 5.(토) 18:00';
+    applyInfoState(d, baseI(), NOW);
+    assert.deepStrictEqual([d.nodes['info-window'].hidden, d.nodes['info-window'].kids['.ip-k'].textContent], [false, '신청 기간']);
+    applyInfoState(d, baseI({ event_status: '연기' }), NOW);
+    assert.deepStrictEqual([d.nodes['info-window'].hidden, d.nodes['info-window'].kids['.ip-k'].textContent, d.nodes['info-window'].kids['.ip-v'].textContent],
+      [false, '신청', '일정이 정해지면 다시 안내합니다']);
+    d = fakeDoc(ALL_IDS);
+    applyInfoState(d, baseI({ event_status: '취소' }), NOW);
+    assert.strictEqual(d.nodes['info-window'].hidden, true);
+    d = fakeDoc({ 'info-full': 'DIV' });                          // 줄이 없는 화면(모집 연결 없음)도 오류 없이
+    applyInfoState(d, baseI({ event_status: '연기' }), NOW);
+  });
+
+  t('문의처: 전화번호 모양만 tel:, 이메일은 mailto:, 나머지는 글자 그대로', () => {
+    const { infoContactParts } = icsFns({});
+    const P = (x) => JSON.parse(JSON.stringify(infoContactParts(x)));
+    assert.deepStrictEqual(P('가상학과 052-000-0000'), [{ text: '가상학과 ', href: null }, { text: '052-000-0000', href: 'tel:052-000-0000' }]);
+    const mail = 'x' + '@' + 'gmail.com';
+    assert.deepStrictEqual(P('가상학과 010-1111-2222, ' + mail + ' (평일)'), [
+      { text: '가상학과 ', href: null }, { text: '010-1111-2222', href: 'tel:010-1111-2222' }, { text: ', ', href: null },
+      { text: mail, href: 'mailto:' + mail }, { text: ' (평일)', href: null }]);
+    assert.deepStrictEqual(P('내선 1234'), [{ text: '내선 1234', href: null }], '전화번호 모양이 아니면 글자');
+    assert.deepStrictEqual(P('2026-000-00001'), [{ text: '2026-000-00001', href: null }], '앞뒤에 숫자가 붙으면 아님');
+    assert.deepStrictEqual(P(''), []);
+    assert.deepStrictEqual(P('02-123-4567').map((x) => x.href), ['tel:02-123-4567']);
+  });
+
+  t('웹 앱판 .ics: 장소+주소·문의처·행사별 UID·행사명 파일 이름', () => {
+    const F = { title: '가상 연구성과 공유회', venue: '가상관 101호', organizer: '가상학과', contact: '가상학과 052-000-0000' };
+    const { infoIcs, infoIcsName } = icsFns(F);
+    const I = { starts_at: '2026-12-10T14:00:00+09:00', ends_at: '2026-12-10T17:00:00+09:00', now: '2026-11-21T00:00:00Z',
+      directions: { address: '가상시 가상로 1' } };
+    const un = (x) => x.replace(/\r\n /g, '');
+    const lines = un(infoIcs(I)).split('\r\n');
+    assert.ok(lines.includes('LOCATION:가상관 101호\\, 가상시 가상로 1'), lines.join('\n'));
+    assert.ok(lines.includes('DESCRIPTION:문의: 가상학과 052-000-0000'), lines.join('\n'));
+    assert.ok(lines.includes('METHOD:PUBLISH'));
+    const uid = lines.find((x) => x.startsWith('UID:'));
+    const other = un(icsFns(Object.assign({}, F, { title: '가상 연구성과 공유홰' })).infoIcs(I)).split('\r\n').find((x) => x.startsWith('UID:'));
+    assert.ok(/^UID:ueh-20261210T050000Z-[0-9a-f]{8}@uou-event-helper$/.test(uid), uid);
+    assert.notStrictEqual(uid, other, '제목 길이가 같아도 행사가 다르면 UID가 다름');
+    assert.strictEqual(un(infoIcs(I)).split('\r\n').find((x) => x.startsWith('UID:')), uid, '같은 행사는 같은 UID');
+    const bare = un(icsFns({ title: 'T', venue: '' }).infoIcs({ starts_at: I.starts_at, now: I.now })).split('\r\n');
+    assert.ok(!bare.some((x) => x.startsWith('LOCATION:') || x.startsWith('DESCRIPTION:')), '빈 칸은 줄을 넣지 않음');
+    assert.strictEqual(infoIcsName('가상 연구성과 공유회'), '가상 연구성과 공유회.ics');
+    assert.strictEqual(infoIcsName('A/B: "C"?'), 'A B C.ics');
+    assert.strictEqual(infoIcsName(''), 'event.ics');
+    assert.strictEqual(infoIcsName('가'.repeat(60)), '가'.repeat(40) + '.ics');
+  });
+
+  t('소개 화면 CSS: 여러 줄 칸 줄바꿈 유지, 지도·캘린더·링크 단추 44px 이상', () => {
+    const css = cut('/* info-css:start */', '/* info-css:end */');
+    const rule = css.split('\n').find((x) => x.includes('white-space:pre-line'));
+    assert.ok(rule && rule.includes('.ip-sec p') && rule.includes('.ip-v') && rule.includes('.ip-notice>span'), rule);
+    const btn = css.split('\n').find((x) => x.startsWith('.ip-cal a,.ip-link{'));
+    assert.ok(btn && /min-height:44px/.test(btn), btn);
   });
 
   t('웹 앱판 신청 기간 문구: Python window_text와 같은 세 갈래', () => {

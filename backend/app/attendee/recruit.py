@@ -486,8 +486,9 @@ def close(event: Event, folder: Path, client: webapp.WebappClient) -> RecruitPag
 
 
 def rotate(event: Event, folder: Path, settings: AttendeePageSettings, client: webapp.WebappClient | None, *,
-           now: datetime | None = None, store=None) -> RecruitPageInputs:
-    """공개 토큰 교체(옛 값은 prev로 24시간 유예). 올린 페이지면 설정을 다시 보낸다(prev 해시 포함)."""
+           now: datetime | None = None, store=None) -> tuple[RecruitPageInputs, list[Finding]]:
+    """공개 토큰 교체(옛 값은 prev로 24시간 유예). 올린 페이지면 설정을 다시 보낸다(prev 해시 포함).
+    돌려주는 것: (새 입력, 행사 소개 페이지 쪽 알림 — 없으면 [])."""
     now = now or now_kst()
 
     def change(inputs: RecruitPageInputs) -> RecruitPageInputs:
@@ -505,8 +506,8 @@ def rotate(event: Event, folder: Path, settings: AttendeePageSettings, client: w
             write_inputs(folder, new)
     # 행사 소개 웹 앱판 i1에 박힌 모집 주소를 같은 흐름에서 갱신한다(docs/event-page-design.md 6-6). 실패해도 알림만
     from app.attendee import event_page
-    event_page.after_recruit_rotate(event, folder, settings, client, now=now, store=store)
-    return new
+    notes = event_page.after_recruit_rotate(event, folder, settings, client, now=now, store=store)
+    return new, list(notes or [])
 
 
 def _mark(store, event_id: str, keys: set[str]) -> None:

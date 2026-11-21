@@ -12,7 +12,7 @@
 | POST | /intro/confirm            | {text?} 검사 통과한 글을 intro로 확정 → EventPageView. 걸리면 422 intro_check |
 | POST | /directions/import        | 안내 문안에서 가져오기 → inputs 모양 |
 | GET  | /preview?view=mobile|desktop | 실제 틀(Page.html 조각)로 그린 미리보기 HTML(event_page_export.render_preview) |
-| POST | /publish · /test-checked · /open · /close | 올리기(처음 test) · 휴대폰 확인 · 공개 · 닫기 → EventPageView |
+| POST | /publish · /test-checked · /open · /close | 올리기(처음 test, 닫은 페이지는 test로 다시 열고 휴대폰 확인을 다시) · 휴대폰 확인 · 공개 · 닫기 → EventPageView |
 | POST | /rotate                   | {confirm:true} 소개 공개 토큰 교체(6-6 경고 확인). confirm 없으면 409 rotate_confirm |
 | GET  | /qr/info.{svg,png}        | 포스터 QR이 가리킬 주소(qr_link)의 QR |
 | POST | /poster-qr                | {replace, take_external} 포스터 qr_url을 소개 주소로 → {result} |
@@ -210,12 +210,16 @@ def get_inputs(request: Request, event_id: str) -> InputsView:
 @router.put(BASE + "/inputs", response_model=InputsView)
 def put_inputs(request: Request, event_id: str, body: InputsSave) -> InputsView:
     _, event, folder = _open(request, event_id)
+    settings = _settings(request)
     with ep.lock(event.id):
         if body.base_sha256 is not None and body.base_sha256 != ep.file_sha(folder):
             raise ApiError(409, "conflict", "그 사이 다른 곳에서 입력이 바뀌었습니다. 다시 불러온 뒤 저장하세요.")
         cur = _guard(ep.read_inputs, folder) if ep.saved(folder) else ep.default_inputs(event, folder)
         new = _guard(ep.merge_user_inputs, cur, body.inputs, now=_now(request))
         ep.write_inputs(folder, new)
+    # 'QR이 가리킬 판'(또는 HTML 판 주소)이 바뀌었으면 — 인쇄 기록이 없을 때 포스터 QR도 새 판 주소로(6-4)
+    if ep.qr_link(folder, settings, cur) != ep.qr_link(folder, settings, new):
+        ep.relink_stale_poster(event, folder, settings)
     return _inputs_view(event, folder)
 
 
@@ -396,9 +400,11 @@ def post_poster_qr(request: Request, event_id: str, body: PosterQrBody | None = 
     body = body or PosterQrBody()
     if not ep.qr_link(folder, _settings(request)):
         raise ApiError(409, "page_gate", "소개 페이지를 먼저 올려야 주소가 생깁니다.")
-    res = _guard(ep.link_poster_qr, event, folder, _settings(request), replace=body.replace,
+    settings = _settings(request)
+    res = _guard(ep.link_poster_qr, event, folder, settings, replace=body.replace,
                  take_external=body.take_external)
-    return PosterQrView(result=res, findings=ep.poster_notes(res))
+    state = ep.poster_state(folder, ep.poster_qr_url(folder), settings=settings)
+    return PosterQrView(result=res, findings=ep.poster_notes(res, state))
 
 
 # ---- HTML 판(7장) -------------------------------------------------------------------------

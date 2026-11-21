@@ -16,6 +16,7 @@ import {
   RECRUIT_QUESTION_KINDS,
   type AttendeePageView,
   type EventDetail,
+  type Finding,
   type JobView,
   type RecruitInputsView,
   type RecruitPageInputs,
@@ -32,6 +33,7 @@ import {
   AttendeeJobLine,
   ConfirmDialog,
   errorCode,
+  FindingList,
   formatStamp,
   PageActionError,
   PullSummary,
@@ -942,18 +944,31 @@ function PosterQrButton({ eventId }: { eventId: string }) {
 /** 공개 주소 교체(유출 때만). 옛 주소는 24시간 받아 준 뒤 막힌다. */
 function RotateButton({ state }: { state: AttendeePageState }) {
   const [open, setOpen] = useState(false)
+  // 바꾼 뒤 새로 생긴 알림(행사 소개 페이지 다시 올림·실패·HTML 판 다시 내보내기 등) — 단추 바로 아래에 보인다
+  const [notes, setNotes] = useState<Finding[]>([])
   const go = async () => {
+    const before = new Set((state.data?.findings ?? []).map((f) => f.message))
+    setNotes([])
     const v = await state.rotate({})
-    if (v) setOpen(false)
+    if (v) {
+      setOpen(false)
+      setNotes(v.findings.filter((f) => !before.has(f.message)))
+    }
   }
   return (
     <div className="s5r-subline">
       <button type="button" className="secondary small-btn" disabled={state.busy !== null} onClick={() => setOpen(true)}>
         신청 주소 바꾸기
       </button>
+      {notes.length > 0 && (
+        <div role="status">
+          <p className="small">신청 주소를 바꿨습니다. 함께 확인할 것:</p>
+          <FindingList findings={notes} />
+        </div>
+      )}
       <ConfirmDialog
         open={open}
-        title="신청 주소(공개 토큰)를 바꿀까요?"
+        title="신청 주소를 바꿀까요?"
         confirmLabel="새 주소로 바꾸기"
         danger
         busy={state.busy === 'rotate'}

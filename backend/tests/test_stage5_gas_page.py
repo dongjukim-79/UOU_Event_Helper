@@ -441,6 +441,13 @@ def test_info_page_sections_links_and_no_overflow(shell, browser, dev):
     assert outs and all(h.startswith("https://") and t == "_blank" and r == "noopener noreferrer" for h, t, r in outs), outs
     ics = f.evaluate("document.querySelector('#info-cal a[download]').getAttribute('href')")
     assert ics.startswith("data:text/calendar;charset=utf-8,") and "BEGIN%3AVEVENT" in ics
+    assert "LOCATION%3A" in ics and "DESCRIPTION%3A" in ics, "웹 앱판 .ics에 장소+주소·문의처"
+    assert f.evaluate("document.querySelector('#info-cal a[download]').getAttribute('download')") == "가상 연구성과 공유회.ics"
+    small = f.evaluate("[...document.querySelectorAll('.ip-cal a, a.ip-link')].map(a => [a.textContent, a.getBoundingClientRect().height]).filter(x => x[1] < 44)")
+    assert small == [], f"44px보다 작은 단추: {small}"
+    tel = f.evaluate("[...document.querySelectorAll('a.ip-tel')].map(a => a.getAttribute('href'))")
+    assert tel == ["tel:052-000-0000"], tel
+    assert f.evaluate("getComputedStyle(document.querySelector('.ip-sec p')).whiteSpace") == "pre-line"
     assert f.evaluate("getComputedStyle(document.getElementById('info-cta-bar')).position") == "fixed"
     assert f.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "가로 넘침"
     hero_bg = f.evaluate("getComputedStyle(document.querySelector('.ip-hero')).backgroundColor")

@@ -70,9 +70,16 @@ ROTATE_WARNING = ("인쇄한 포스터·현수막의 QR이 24시간 뒤 열리�
                   "그래도 소개 페이지 주소를 바꾸려면 한 번 더 확인하세요.")
 SPACE_BLOCK = "끝난 행사의 소개 페이지를 닫아 주세요(닫으면 큰 몫이 지워집니다)."
 SPACE_WARN = "이 페이지를 올리면 다른 행사의 신청 접수 여유가 줄어듭니다."
-PRINTED_NOTE = "이미 인쇄·발주한 포스터·현수막의 QR은 모집 페이지를 가리킵니다. 자동으로 바꾸지 않았습니다."
-EXTERNAL_NOTE = ("포스터 QR에 다른 신청 주소가 있습니다. 이 주소를 소개 페이지 [신청하기]로 옮기고 QR을 소개 주소로 "
-                 "바꿀까요?")
+# 포스터 QR 단추(화면 이름 그대로) — 알림 문구가 가리키는 곳
+POSTER_QR_BUTTON = "[올리기] 탭의 [포스터 QR을 소개 주소로]"
+PRINTED_NOTE = ("이미 인쇄·발주한 포스터·현수막이 있어 포스터 QR을 모집 페이지 주소 그대로 두었습니다(그 QR로도 신청은 "
+                "됩니다). 소개 주소로 바꾸려면 " + POSTER_QR_BUTTON + "를 누르세요.")
+PRINTED_STALE_NOTE = ("이미 인쇄·발주한 포스터·현수막이 있어 포스터 QR을 옛 소개 주소 그대로 두었습니다. 옛 주소는 24시간 뒤 "
+                      "열리지 않습니다. " + POSTER_QR_BUTTON + "를 누른 뒤 인쇄물을 다시 내세요.")
+EXTERNAL_NOTE = ("포스터 QR에 다른 신청 주소(구글폼 등)가 있어 그대로 두었습니다. 이 주소를 소개 페이지 [신청하기]로 옮기고 "
+                 "QR을 소개 주소로 바꾸려면 " + POSTER_QR_BUTTON + "를 누르세요.")
+SPEAKER_CONSENT_HINT = "[공개 범위] 탭에서 '발표자 이름을 공개합니다'를 켜고 동의를 확인하세요."
+REOPEN_HINT = "다시 열려면 [다시 올리기(시험)] → 휴대폰으로 확인 → [공개]를 하세요."
 HTML_TAKE_DOWN = "올린 곳에서 HTML 판을 직접 내리거나 다시 내보내 올려 주세요."
 _BANNER_ORDER = get_args(BannerStatus)
 _PRINTED_FROM = _BANNER_ORDER.index("의뢰")
@@ -128,7 +135,7 @@ def read_inputs(folder: Path, strict: bool = True) -> EventPageInputs:
         return EventPageInputs.model_validate_json(raw)
     except (ValidationError, ValueError) as e:
         if strict:
-            raise EventPageError("소개 페이지 입력(outputs/event_page/inputs.json)이 손상됐습니다. 입력을 다시 저장하세요.") from e
+            raise EventPageError("소개 페이지 입력 파일이 손상됐습니다. 입력을 다시 저장하세요.") from e
         return EventPageInputs()
 
 
@@ -242,7 +249,7 @@ def merge_user_inputs(current: EventPageInputs, body: dict, *, now: datetime) ->
         "directions": d.model_copy(update={"map_url": check_url(d.map_url, "지도 주소"), "links": links}),
     }
     if new.show_speaker_names and not current.show_speaker_names and current.speaker_consent_at is None:
-        raise EventPageError("발표자 이름을 공개하려면 [발표자 공개 동의 확인]을 먼저 하세요.", code="speaker_consent")
+        raise EventPageError("발표자 이름을 공개하려면 " + SPEAKER_CONSENT_HINT, code="speaker_consent")
     if not new.show_speaker_names:
         upd["speaker_consent_at"] = None          # 다시 켤 때 동의를 다시 받는다(E5)
     if upd["export_base_url"] != current.export_base_url:
@@ -650,7 +657,7 @@ def gate_findings(event: Event, folder: Path, inputs: EventPageInputs, settings:
     for f in contact_findings(contact):              # 소개 페이지에서는 '주의'를 '오류'로(3장)
         err("문의처", f.message)
     if inputs.show_speaker_names and inputs.speaker_consent_at is None:
-        err("동의", "발표자 이름 공개를 켰는데 공개 동의 확인 기록이 없습니다. [발표자 공개 동의 확인]을 하세요.")
+        err("동의", "발표자 이름 공개를 켰는데 공개 동의 확인 기록이 없습니다. " + SPEAKER_CONSENT_HINT)
     if (target or inputs.status) == "open" and inputs.test_checked_at is None:
         err("시험 제출", "올린 주소를 휴대폰으로 열어 본 뒤 [휴대폰으로 열어 봤습니다]를 눌러야 공개할 수 있습니다.")
     # 소개글: 확인한 것만 싣는다. 확인 전이면 구간만 빠진다(막지 않음). 확인한 글이 지금 검사에 걸리면 막는다
@@ -685,7 +692,7 @@ def gate_findings(event: Event, folder: Path, inputs: EventPageInputs, settings:
     if len(event.program) > INFO_MAX["program"]:
         warn("확인 필요", f"식순이 {len(event.program)}줄입니다. 소개 페이지에는 앞 {INFO_MAX['program']}줄만 싣습니다.")
     if visible_until(event, inputs) < now:
-        warn("접수 기간", "열림 기간(visible_until)이 이미 지났습니다. 올려도 '안내만' 화면으로 보입니다.")
+        warn("접수 기간", "'전체 내용을 보여 줄 마지막 시각'이 이미 지났습니다. 올려도 행사 안내만 보이는 화면으로 나옵니다.")
     return out
 
 
@@ -747,8 +754,8 @@ def publish(event: Event, folder: Path, settings: AttendeePageSettings, client: 
         inputs = read_inputs(folder)
         if transform is not None:            # 공개 토큰 교체 — 웹 앱에 올리기가 성공해야 저장된다
             inputs = transform(inputs)
-        if status is None and inputs.status == "closed":
-            raise EventPageError("닫은 소개 페이지입니다. 다시 열려면 [공개]로 하세요.", status=409, code="page_gate")
+        # 닫은 페이지의 [다시 올리기(시험)]은 시험(test)으로 다시 연다 — 휴대폰 확인도 다시 받는다(공개는 그 뒤 [공개])
+        reopen = status is None and inputs.status == "closed"
         target = status or (inputs.status if inputs.status in ("test", "open") else "test")
         if target not in ("test", "open"):
             raise EventPageError("닫기는 [닫기]로 하세요.")
@@ -766,7 +773,10 @@ def publish(event: Event, folder: Path, settings: AttendeePageSettings, client: 
         space = space_findings(ping, new_bytes, _old_bytes(meta, inputs), first=first)
         page_config.ensure_publishable(space)
         client.config(body)
-        inputs = inputs.model_copy(update={"status": target, "purge_by": purge_by(event, inputs)})
+        upd: dict[str, Any] = {"status": target, "purge_by": purge_by(event, inputs)}
+        if reopen:
+            upd["test_checked_at"] = None
+        inputs = inputs.model_copy(update=upd)
         write_inputs(folder, inputs)
         meta.published_at = now
         meta.config_sha256 = webapp_hash(body)
@@ -775,23 +785,27 @@ def publish(event: Event, folder: Path, settings: AttendeePageSettings, client: 
         meta.published_where = event.venue.name.strip()[:FACT_LIMITS["venue"]]
         write_meta(folder, meta)
     notes = [f for f in findings + space if f.level != "오류"]
+    if reopen:
+        notes.append(Finding(level="정보", kind="웹 앱",
+                             message="닫았던 소개 페이지를 시험 중으로 다시 올렸습니다. 휴대폰으로 열어 본 뒤 [공개]하세요."))
     if first:
         res = link_poster_qr(event, folder, settings)
-        notes += poster_notes(res)
+        notes += poster_notes(res, poster_state(folder, poster_qr_url(folder), settings=settings))
     _mark(store, event.id, {"event_page_setup"})
     return inputs, notes
 
 
-def poster_notes(result: str) -> list[Finding]:
+def poster_notes(result: str, state: str | None = None) -> list[Finding]:
+    """link_poster_qr 결과 알림. state: 그 뒤 포스터 QR 상태(poster_state) — 'printed'가 모집 주소인지 옛 소개 주소인지."""
     if result == "filled":
         return [Finding(level="정보", kind="QR", message="포스터 QR 주소를 행사 소개 페이지 주소로 바꿨습니다.")]
     if result == "printed":
-        return [Finding(level="주의", kind="QR", message=PRINTED_NOTE)]
+        return [Finding(level="주의", kind="QR", message=PRINTED_STALE_NOTE if state == "stale" else PRINTED_NOTE)]
     if result == "external":
         return [Finding(level="정보", kind="QR", message=EXTERNAL_NOTE)]
     if result == "other":
         return [Finding(level="정보", kind="QR",
-                        message="포스터 QR에 다른 주소가 있어 그대로 두었습니다. [소개 주소로 바꾸기]로 바꿀 수 있습니다.")]
+                        message="포스터 QR에 다른 주소가 있어 그대로 두었습니다. 바꾸려면 " + POSTER_QR_BUTTON + "를 누르세요.")]
     return []
 
 
@@ -813,6 +827,8 @@ def open_page(event: Event, folder: Path, settings: AttendeePageSettings, client
     cur = read_inputs(folder)
     if not cur.page_id:
         raise EventPageError("소개 페이지를 먼저 올리세요.", status=409, code="page_gate")
+    if cur.status == "closed":
+        raise EventPageError("닫은 소개 페이지입니다. " + REOPEN_HINT, status=409, code="page_gate")
     if cur.test_checked_at is None:
         raise EventPageError("휴대폰으로 열어 본 뒤 [휴대폰으로 열어 봤습니다]를 눌러야 공개할 수 있습니다.",
                              status=409, code="page_gate")
@@ -848,11 +864,13 @@ def rotate(event: Event, folder: Path, settings: AttendeePageSettings, client: w
     cur = read_inputs(folder)
     if cur.status in ("test", "open") and client is not None:
         new, notes = publish(event, folder, settings, client, status=cur.status, now=now, store=store, transform=change)
-        return new, [warn, *notes]
-    with lock(event.id):
-        new = change(read_inputs(folder))
-        write_inputs(folder, new)
-    return new, [warn]
+    else:
+        with lock(event.id):
+            new = change(read_inputs(folder))
+            write_inputs(folder, new)
+        notes = []
+    # 포스터 QR이 옛 소개 주소면: 인쇄 기록이 없으면 새 주소로 바꾸고, 있으면 경고만(6-4·6-6)
+    return new, [warn, *notes, *relink_stale_poster(event, folder, settings)]
 
 
 def after_recruit_rotate(event: Event, folder: Path, settings: AttendeePageSettings,
@@ -998,13 +1016,39 @@ def printed(folder: Path) -> bool:
         return False
 
 
-def poster_state(folder: Path, url: str, inputs: EventPageInputs | None = None) -> str:
-    """EventPageView.poster_qr_state: event_page·recruit·external·empty·other."""
+def _is_webapp_info_url(url: str, inputs: EventPageInputs) -> bool:
+    """이 행사 웹 앱판 소개 주소인가(p=i, e=소개 page_id — 옛 토큰 포함)."""
+    q = _query(url)
+    return bool(inputs.page_id) and q.get("p") == "i" and q.get("e") == inputs.page_id
+
+
+def points_to_target(folder: Path, url: str, inputs: EventPageInputs,
+                     settings: AttendeePageSettings | None = None) -> bool:
+    """포스터 QR이 지금 가리켜야 할 주소(qr_link: 지금 토큰·지금 qr_target 판)와 같은가.
+
+    settings가 있으면 qr_link와 글자 그대로 비교한다. 없으면(포스터·현수막 검사처럼 웹 앱 주소를 모를 때) 판과 토큰으로 본다."""
+    u = (url or "").strip()
+    if settings is not None:
+        target = qr_link(folder, settings, inputs)
+        return bool(target) and u == target
+    exp = export_link(inputs)
+    if inputs.qr_target == "export" and exp:
+        return u.rstrip("/") == exp.rstrip("/")
+    tok = inputs.tokens.get(ACCESS)
+    return _is_webapp_info_url(u, inputs) and bool(tok) and _query(u).get("t") == tok
+
+
+def poster_state(folder: Path, url: str, inputs: EventPageInputs | None = None, *,
+                 settings: AttendeePageSettings | None = None) -> str:
+    """EventPageView.poster_qr_state: event_page·stale·recruit·external·empty·other.
+
+    event_page = 지금 QR이 가리켜야 할 주소와 정확히 같음. stale = 이 행사 소개 주소지만 옛 토큰이거나 다른 판."""
     u = (url or "").strip()
     if not u:
         return "empty"
+    inputs = inputs if inputs is not None else read_inputs(folder, strict=False)
     if is_event_page_url(folder, u, inputs):
-        return "event_page"
+        return "event_page" if points_to_target(folder, u, inputs, settings) else "stale"
     if is_recruit_url(folder, u):
         return "recruit"
     from app.promo.qr import app_webapp_access
@@ -1031,7 +1075,8 @@ def link_poster_qr(event: Event, folder: Path, settings: AttendeePageSettings, *
         result = "same"
     elif not cur:
         result = "fill"
-    elif is_recruit_url(folder, cur):
+    elif is_recruit_url(folder, cur) or is_event_page_url(folder, cur, inputs):
+        # 모집 주소 또는 옛 소개 주소(바꾸기 전 주소·다른 판) — 인쇄 기록이 없거나 사람이 고르면 바꾼다
         result = "fill" if replace or not printed(folder) else "printed"
     elif poster_state(folder, cur, inputs) == "external":
         if take_external:
@@ -1059,6 +1104,33 @@ def link_poster_qr(event: Event, folder: Path, settings: AttendeePageSettings, *
     return result
 
 
+def relink_stale_poster(event: Event, folder: Path, settings: AttendeePageSettings) -> list[Finding]:
+    """포스터 QR이 옛 소개 주소(stale)면 — 인쇄 기록이 없으면 새 주소로 바꾸고, 있으면 경고만(소개 주소 바꾸기·
+    'QR이 가리킬 판' 저장 뒤에 부른다). 실패해도 알림만."""
+    try:
+        inputs = read_inputs(folder, strict=False)
+        cur = poster_qr_url(folder)
+        if not cur or poster_state(folder, cur, inputs, settings=settings) != "stale":
+            return []
+        if printed(folder):
+            return [Finding(level="주의", kind="QR", message=PRINTED_STALE_NOTE)]
+        target = qr_link(folder, settings, inputs)
+        if not target:
+            return []
+        res = _write_poster_qr(event, folder, target)
+        with lock(event.id):
+            meta = read_meta(folder)
+            meta.poster_qr = res
+            write_meta(folder, meta)
+    except Exception:   # noqa: BLE001 — 포스터 쪽 문제로 소개 페이지 작업이 실패하지 않게
+        log.warning("포스터 QR 다시 잇기 실패", exc_info=True)
+        return []
+    if res != "filled":
+        return []
+    return [Finding(level="정보", kind="QR",
+                    message="포스터 QR 주소를 지금 소개 주소로 바꿨습니다. 이미 만든 포스터·현수막·슬라이드에 '바뀜'이 뜨면 다시 만드세요.")]
+
+
 def _write_poster_qr(event: Event, folder: Path, link: str) -> str:
     try:
         from app.promo import store as ps
@@ -1076,8 +1148,8 @@ def qr_findings(folder: Path, settings: AttendeePageSettings, inputs: EventPageI
     out: list[Finding] = []
     link = info_link(folder, settings, inputs)
     cur = poster_qr_url(folder)
-    if link and cur and cur != link and _query(cur).get("p") == "i" and _query(cur).get("e") == inputs.page_id:
-        out.append(Finding(level="주의", kind="QR", message="포스터 QR이 옛 소개 주소(바꾸기 전 토큰)입니다. 포스터를 다시 내야 합니다."))
+    if cur and poster_state(folder, cur, inputs, settings=settings) == "stale":
+        out.append(stale_finding(cur, inputs))
     if link:
         try:
             from app.promo import store as ps
@@ -1086,15 +1158,42 @@ def qr_findings(folder: Path, settings: AttendeePageSettings, inputs: EventPageI
             slides = []
         if any(s.kind == "QR" and s.qr_url and is_recruit_url(folder, s.qr_url) for s in slides):
             out.append(Finding(level="정보", kind="QR",
-                               message="저장한 진행 슬라이드의 QR 장이 모집 주소입니다. [소개 주소로 바꾸기]를 고려하세요."))
+                               message="저장한 진행 슬라이드의 QR 장이 모집 주소입니다. 진행 슬라이드 화면에서 QR 장 주소를 "
+                                       "소개 주소로 고치는 것을 고려하세요."))
     return out
 
 
+def _old_token(url: str, inputs: EventPageInputs) -> bool:
+    """웹 앱판 소개 주소인데 지금 토큰이 아님(바꾸기 전 주소)."""
+    return _is_webapp_info_url(url, inputs) and _query(url).get("t") != inputs.tokens.get(ACCESS)
+
+
+def stale_finding(url: str, inputs: EventPageInputs) -> Finding:
+    """포스터 QR이 옛 소개 주소(stale)일 때 알림 — 바꾸기 전 주소면 '주의'(24시간 뒤 막힘), 다른 판이면 '정보'."""
+    if _old_token(url, inputs):
+        return Finding(level="주의", kind="QR",
+                       message="포스터 QR이 옛 소개 주소(바꾸기 전 주소)를 가리킵니다. 옛 주소는 24시간 뒤 열리지 않습니다. "
+                               + POSTER_QR_BUTTON + "를 누른 뒤 포스터·현수막을 다시 내세요.")
+    return Finding(level="정보", kind="QR",
+                   message="포스터 QR이 'QR이 가리킬 판'과 다른 판의 소개 주소를 가리킵니다. 맞추려면 " + POSTER_QR_BUTTON
+                           + "를 누르세요.")
+
+
 def unpublished_qr_warning(folder: Path, url: str | None) -> str | None:
-    """포스터·현수막 출력·지시서 때: QR이 소개 주소인데 소개 페이지가 open이 아니면 경고 문구(6-4 '공개 전 인쇄 경고')."""
+    """포스터·현수막 출력·지시서 때 QR 경고 문구(6-4 '공개 전 인쇄 경고'). 없으면 None.
+
+    - 웹 앱판 소개 주소이고 시험 중(test)이면 '시험 중 띠' 경고(HTML 판에는 띠가 없어 경고하지 않음)
+    - 닫은 페이지면 닫힘 안내, 옛 소개 주소(바꾸기 전 주소)면 24시간 뒤 막힘 경고"""
     inputs = read_inputs(folder, strict=False)
-    if url and is_event_page_url(folder, url, inputs) and inputs.status != "open":
-        return "아직 공개 전 — QR로 들어오면 '시험 중' 띠가 보입니다."
+    u = (url or "").strip()
+    if not u or not is_event_page_url(folder, u, inputs):
+        return None
+    if _old_token(u, inputs):
+        return stale_finding(u, inputs).message
+    if inputs.status == "closed":
+        return "소개 페이지를 닫은 상태입니다 — QR로 들어오면 행사 안내만 보입니다. " + REOPEN_HINT
+    if inputs.status == "test" and _is_webapp_info_url(u, inputs):
+        return "아직 공개 전 — QR로 들어오면 '시험 중' 띠가 보입니다. 인쇄·발주 전에 [공개]하세요."
     return None
 
 
@@ -1362,7 +1461,7 @@ def build_view(event: Event, folder: Path, settings: AttendeePageSettings, *, no
     return EventPageView(
         inputs=inputs, status=inputs.status, link=link or None, export_link=export_link(inputs) or None,
         qr_link=qr_link(folder, settings, inputs) or None, poster_qr_url=cur,
-        poster_qr_state=poster_state(folder, cur, inputs),   # type: ignore[arg-type]
+        poster_qr_state=poster_state(folder, cur, inputs, settings=settings),   # type: ignore[arg-type]
         printed=printed(folder), recruit_linked=recruit_inputs(folder) is not None,
         apply_state=local_apply_state(event, folder, now=now),   # type: ignore[arg-type]
         published_at=meta.published_at, exported_at=meta.exported_at,

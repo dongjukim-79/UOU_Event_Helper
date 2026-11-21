@@ -109,16 +109,17 @@ const page = fs.readFileSync(process.argv[1], 'utf8'), arg = JSON.parse(process.
 const a = page.indexOf('function infoDateText'), b = page.indexOf('function infoGcal');
 const box = vm.createContext({ F: arg.F });
 vm.runInContext(page.slice(a, b), box);
-process.stdout.write(JSON.stringify({ ics: box.infoIcs(arg.I), win: arg.W.map((w) => box.infoWindowText(w)) }));
+process.stdout.write(JSON.stringify({ ics: box.infoIcs(arg.I), win: arg.W.map((w) => box.infoWindowText(w)),
+  con: (arg.C || []).map((c) => box.infoContactParts(c)) }));
 """
 
 
-def _page_js(F: dict, I: dict, W: list) -> dict:
+def _page_js(F: dict, I: dict, W: list, C: list | None = None) -> dict:
     import json
     import subprocess
     from pathlib import Path
     page = Path(ep.__file__).parent / "gas" / "Page.html"
-    out = subprocess.run([NODE, "-e", _PAGE_JS, str(page), json.dumps({"F": F, "I": I, "W": W}, ensure_ascii=False)],
+    out = subprocess.run([NODE, "-e", _PAGE_JS, str(page), json.dumps({"F": F, "I": I, "W": W, "C": C or []}, ensure_ascii=False)],
                          capture_output=True, text=True, check=True, timeout=30)
     return json.loads(out.stdout)
 
@@ -148,3 +149,20 @@ def test_webapp_ics_and_window_text_match_html_edition():
     assert len(_vevent(py, "SUMMARY")) > 1, "접기 사례가 실제로 접혀야 함"
     assert js["win"] == [ex.window_text(w) for w in W]
     assert js["win"][1].endswith("까지") and js["win"][2].endswith("부터") and js["win"][3] == ""
+
+
+def test_webapp_contact_links_and_ics_place_match_html_edition():
+    """문의처 tel:·mailto: 조각이 두 판에서 같고, 웹 앱판 .ics는 장소+주소·문의처를 넣는다."""
+    from app.attendee import event_page_export as ex
+    mail = "x@" + "gmail.com"
+    C = ["가상학과 052-000-0000", f"가상학과 010-1111-2222, {mail} (평일)", "내선 1234", "2026-000-00001", "",
+         "02-123-4567/031-111-2222", f"메일{mail}"]
+    s, e = "2026-12-10T14:00:00+09:00", "2026-12-10T17:00:00+09:00"
+    js = _page_js({"title": "가상 공유회", "venue": "가상관 101호", "contact": "가상학과 052-000-0000"},
+                  {"starts_at": s, "ends_at": e, "now": "2026-11-21T00:00:00Z", "directions": {"address": "가상시 가상로 1"}}, [], C)
+    assert js["con"] == [[{"text": t, "href": h} for t, h in ex.contact_parts(c)] for c in C]
+    assert [x["href"] for x in js["con"][0]] == [None, "tel:052-000-0000"]
+    assert [x["href"] for x in js["con"][5]] == ["tel:02-123-4567", None, "tel:031-111-2222"]
+    unfolded = js["ics"].replace("\r\n ", "")
+    assert "LOCATION:가상관 101호\\, 가상시 가상로 1\r\n" in unfolded
+    assert "DESCRIPTION:문의: 가상학과 052-000-0000\r\n" in unfolded

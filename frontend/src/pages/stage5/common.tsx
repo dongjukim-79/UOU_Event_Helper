@@ -129,11 +129,30 @@ export function useAttendeePage(eventId: string, module: AttendeePageModule): At
  * 동기 호출 오류 안내. 웹 앱 오류(502 webapp, 409 webapp_access·version·key)는 설정 화면 [연결 시험]으로,
  * 막는 조건(409 page_gate)·크기 초과(422 page_too_large)·입력 충돌(409 conflict)은 풀어 쓴다.
  */
-export function PageActionError({ error, onClose, onReload }: { error: unknown; onClose?: () => void; onReload?: () => void }) {
+export function PageActionError({
+  error,
+  onClose,
+  onReload,
+  message,
+  hint: hintOverride,
+  children,
+}: {
+  error: unknown
+  onClose?: () => void
+  onReload?: () => void
+  /** 오류 본문 대신 쓸 한 줄(관문 목록을 아래에 따로 그릴 때 등). 없으면 서버 메시지. */
+  message?: string
+  /** 기본 안내 대신 쓸 안내(null이면 안내를 빼고, undefined면 기본 안내). */
+  hint?: ReactNode | null
+  /** 오류 칸 안에 함께 그릴 것(관문 목록 등). */
+  children?: ReactNode
+}) {
   if (!error) return null
-  const msg = errorMessage(error)
+  const msg = message ?? errorMessage(error)
   let hint: ReactNode = null
-  if (isWebappError(error)) {
+  if (hintOverride !== undefined) {
+    hint = hintOverride
+  } else if (isWebappError(error)) {
     hint = (
       <>
         웹 앱 연결을 확인하세요: <Link to={ATTENDEE_SETTINGS_PATH}>설정 &gt; 참석자 페이지</Link>에서 [연결 시험].
@@ -149,6 +168,7 @@ export function PageActionError({ error, onClose, onReload }: { error: unknown; 
   return (
     <ErrorBox message={msg}>
       {hint && <p className="small">{hint}</p>}
+      {children}
       <div className="row-gap wrap">
         {onReload && isPageInputsConflict(error) && (
           <button type="button" className="secondary small-btn" onClick={onReload}>

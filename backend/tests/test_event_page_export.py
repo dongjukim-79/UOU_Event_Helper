@@ -226,6 +226,29 @@ def test_external_and_none_apply_modes():
     assert "신청 기간" not in h
 
 
+def test_window_row_for_postponed_and_canceled():
+    """연기면 신청 기간 줄이 '신청: 일정이 정해지면 다시 안내합니다', 취소면 숨김(JS 없이도). id는 웹 앱판과 같은 info-window."""
+    h = html_of()
+    assert '<div class="ip-row" id="info-window"><div class="ip-k">신청 기간</div>' in h
+    p = html_of(built(i1__event_status="연기"))
+    assert '<div class="ip-row" id="info-window"><div class="ip-k">신청</div><div class="ip-v">일정이 정해지면 다시 안내합니다</div>' in p
+    assert "2026. 12. 5.(토) 18:00" not in p
+    c = html_of(built(i1__event_status="취소"))
+    assert '<div class="ip-row" id="info-window" hidden><div class="ip-k">신청 기간</div>' in c
+
+
+def test_contact_phone_and_mail_links():
+    """문의처의 전화번호 모양만 tel:, 이메일은 mailto:(안내만 화면도 같음). 다른 링크 규칙(https만)은 그대로."""
+    mail = "x@" + "gmail.com"
+    h = html_of(built(facts__contact=f"가상지원팀 010-1111-2222 · {mail}"))
+    assert ('<div class="ip-k">문의</div><div class="ip-v">가상지원팀 <a class="ip-tel" href="tel:010-1111-2222">010-1111-2222</a>'
+            f' · <a class="ip-tel" href="mailto:{mail}">{mail}</a></div>') in h
+    assert '<p class="ip-sub">문의: 가상지원팀 <a class="ip-tel" href="tel:010-1111-2222">' in h
+    assert X.contact_parts("내선 1234") == [("내선 1234", None)]
+    assert X.contact_parts("<b>052-000-0000</b>")[1] == ("052-000-0000", "tel:052-000-0000")
+    assert "&lt;b&gt;" in X._contact_html("<b>052-000-0000</b>"), "글자는 이스케이프"
+
+
 def test_ended_view_text_for_canceled():
     h = html_of(built(i1__event_status="취소"))
     assert "이 행사는 취소되었습니다." in h
@@ -282,6 +305,13 @@ def test_ics_utc_crlf_and_folding():
     no_url = X.build_ics(title="t", starts_at=datetime(2026, 12, 10, 14, tzinfo=KST),
                          ends_at=datetime(2026, 12, 10, 17, tzinfo=KST), uid="u", now=datetime(2026, 11, 21, tzinfo=KST))
     assert "DESCRIPTION" not in no_url and "DTEND:20261210T080000Z" in no_url
+    # 문의처가 있으면 웹 앱판과 같이 '문의: …'가 설명 첫 줄(5-4)
+    both = X.build_ics(title="t", starts_at=datetime(2026, 12, 10, 14, tzinfo=KST), ends_at=None,
+                       location="가상관 101호, 가상시 가상로 1", url="https://dept.example.ac.kr/event/",
+                       uid="u@x", now=datetime(2026, 11, 21, 10, tzinfo=KST), contact="가상학과 010-1111-2222")
+    unf = both.replace("\r\n ", "")
+    assert "LOCATION:가상관 101호\\, 가상시 가상로 1\r\n" in unf
+    assert "DESCRIPTION:문의: 가상학과 010-1111-2222\\n행사 안내: https://dept.example.ac.kr/event/\r\n" in unf
 
 
 # ---- 내보내기(가짜 build_info) ------------------------------------------------------------------
@@ -344,7 +374,8 @@ def test_export_writes_folder_zip_meta_and_marker(tmp_path, fake_ep):
     assert f'content="https://dept.example.ac.kr/event/{banner}"' in page
     readme = (d / "README.txt").read_text(encoding="utf-8")
     assert "공유 디버거" in readme and "캐시 초기화" in readme and "게시판" in readme and "본문만" in readme
-    assert "DESCRIPTION:행사 안내: https://dept.example.ac.kr/event" in (d / "event.ics").read_text().replace("\r\n ", "")
+    ics = (d / "event.ics").read_bytes().decode("utf-8").replace("\r\n ", "")
+    assert "행사 안내: https://dept.example.ac.kr/event" in ics and "DESCRIPTION:" in ics
     meta = EventPageMeta.model_validate_json((tmp_path / "outputs/event_page/meta.json").read_text(encoding="utf-8"))
     assert meta.exported_at == NOW and meta.export_sha256 == res.sha256 and meta.export_dir == "행사소개_2026-12-10"
     assert set(meta.export_parts) == {"facts", "i1", "i2", "head"}

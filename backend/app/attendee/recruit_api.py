@@ -14,7 +14,7 @@
 | GET  | pages/recruit_page/pull/{job_id}      | PullResult(import_id·3단계 미리보기). 이어서 roster/imports/{import_id}/preview·commit |
 | GET  | pages/recruit_page/count              | [새로 보기] op=count → AttendeePageView |
 | POST | pages/recruit_page/purge-remote       | {rids} 또는 {all, confirm:"DELETE <page id>"} → op=purge, remote:webapp 기록(따로) |
-| POST | pages/recruit_page/rotate             | 공개 토큰 교체(prev 24시간 유예) → AttendeePageView |
+| POST | pages/recruit_page/rotate             | 공개 토큰 교체(prev 24시간 유예) → AttendeePageView(findings 앞에 소개 페이지 알림) |
 | POST | pages/recruit_page/poster-qr          | {replace} 포스터 qr_url을 모집 주소로(비었을 때만, replace면 바꿈) |
 | GET  | pages/recruit_page/qr/apply.{svg,png} | 모집 QR(4단계 promo/qr.py) |
 | GET  | roster/waitlist                       | WaitlistFile(대기 목록, 명단 밖) |
@@ -200,8 +200,10 @@ def post_rotate(request: Request, event_id: str) -> AttendeePageView:
     store, event, folder = _open(request, event_id)
     inputs = _guard(recruit.read_inputs, folder)
     client = _client(request) if inputs.status in ("test", "open") else None
-    _guard(recruit.rotate, event, folder, _settings(request), client, store=store)
-    return _view(request, store, event, folder)
+    _, notes = _guard(recruit.rotate, event, folder, _settings(request), client, store=store)
+    view = _view(request, store, event, folder)
+    view.findings = list(notes) + view.findings          # 행사 소개 페이지 쪽 알림(다시 올림·HTML 판 다시 내보내기)
+    return view
 
 
 @router.post(BASE + "/poster-qr", response_model=PosterQrView)

@@ -110,6 +110,15 @@ def _lines(text: str) -> list[tuple[int, str]]:
     return [(i, ln) for i, ln in enumerate((text or "").splitlines(), 1) if ln.strip()]
 
 
+def _iga(word: str) -> str:
+    """받침에 맞는 주격 조사(이/가)를 붙인다 — '날짜가'·'금액이'. 한글이 아니면 '이(가)'."""
+    w = (word or "").rstrip()
+    last = w[-1:] if w else ""
+    if not ("가" <= last <= "힣"):
+        return f"{w}이(가)"
+    return w + ("이" if (ord(last) - 0xAC00) % 28 else "가")
+
+
 def check(event: Event, folder: Path | None, text: str, *, kind: CheckKind = "intro",
           names: list[str] | None = None, show_names: bool | None = None) -> list[Finding]:
     """소개글·한 줄 요약·식순 이름 검사(4-2). 오류가 하나라도 있으면 [확인]·올리기·내보내기를 막는다.
@@ -130,7 +139,7 @@ def check(event: Event, folder: Path | None, text: str, *, kind: CheckKind = "in
         names, loaded = name_dictionary(event, folder)
     if not loaded:
         out.append(Finding(level="주의", kind="이름",
-                           message="이름 사전(private/names.json)을 읽지 못해 내빈·사회자 이름 검사를 건너뛰었습니다."))
+                           message="이름 사전을 읽지 못해 내빈·사회자 이름 검사를 건너뛰었습니다."))
     pat = name_pattern(names)
     if kind == "program":
         show = _show_names(folder) if show_names is None else show_names
@@ -142,10 +151,10 @@ def check(event: Event, folder: Path | None, text: str, *, kind: CheckKind = "in
         found += [k for k, rx in _EXTRA_PATTERNS if rx.search(line) and k not in found]
         for k in found:
             strict = kind != "program" or k in ("전화", "메일")
-            msg = (f"{what}에 {k}이(가) 들어 있습니다. 날짜·시각·장소·금액·인원·연락처는 정보 칸에 앱이 따로 넣으니 "
+            msg = (f"{what}에 {_iga(k)} 들어 있습니다. 날짜·시각·장소·금액·인원·연락처는 정보 칸에 앱이 따로 넣으니 "
                    "이 글에서는 지워 주세요.")
             if not strict:
-                msg = f"식순 이름에 {k}이(가) 들어 있습니다. 정보 칸·일정 카드와 겹치지 않는지 확인하세요."
+                msg = f"식순 이름에 {_iga(k)} 들어 있습니다. 정보 칸·일정 카드와 겹치지 않는지 확인하세요."
             out.append(Finding(level="오류" if strict else "주의", kind=_FINDING_KIND.get(k, "표식"),  # type: ignore[arg-type]
                                message=msg, excerpt=_excerpt(line, pat), line=no))
         if pat is not None and pat.search(line):

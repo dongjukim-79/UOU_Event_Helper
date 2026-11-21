@@ -17,6 +17,7 @@ import { cardText } from '../../components/changeLogic'
 import { formatDateKo } from '../../format'
 import { countFindings } from '../stage3/common'
 import { PageStatusBadge } from './common'
+import { EVENT_PAGE_STATUS_LABELS, eventPageStatusTone } from './eventPageLogic'
 
 export default function AttendeeModuleCard({
   eventId,
@@ -62,6 +63,9 @@ export default function AttendeeModuleCard({
         <strong id={headId}>{m.name}</strong>
         {!m.implemented ? (
           <Badge tone="plain">{m.stage}단계 예정</Badge>
+        ) : view && m.id === 'event_page' ? (
+          // 소개 페이지는 응답을 받지 않아 '접수 중' 대신 소개 화면과 같은 글(준비·시험 중·공개 중·닫힘(안내만))
+          <Badge tone={eventPageStatusTone(view.status)}>{EVENT_PAGE_STATUS_LABELS[view.status]}</Badge>
         ) : view ? (
           <PageStatusBadge status={view.status} />
         ) : (

@@ -168,8 +168,20 @@ async def test_publish_check_open_close_flow(client, app, fake):
     r = await client.post(P(eid, "/close"))
     assert r.status_code == 200 and r.json()["status"] == "closed"
     assert fake.ops_of("close")[-1]["kind"] == "info"
+    r = await client.post(P(eid, "/open"))
+    assert r.status_code == 409 and "다시 올리기(시험)" in r.json()["error"]   # 닫은 페이지는 [공개]로 바로 열지 않음
+    # C1: 닫은 페이지의 [다시 올리기(시험)]은 시험 중으로 다시 열고 휴대폰 확인을 다시 받는다
     r = await client.post(P(eid, "/publish"))
-    assert r.status_code == 409                                         # 닫은 뒤 [올리기]로 되살리지 않음
+    assert r.status_code == 200, r.text
+    v = r.json()
+    assert v["status"] == "test" and v["inputs"]["test_checked_at"] is None
+    assert fake.info_configs()[-1]["status"] == "test"
+    assert any("다시 올렸습니다" in f["message"] for f in v["findings"])
+    r = await client.post(P(eid, "/open"))
+    assert r.status_code == 409                                         # 휴대폰 확인 전 공개는 막힘
+    assert (await client.post(P(eid, "/test-checked"))).status_code == 200
+    r = await client.post(P(eid, "/open"))
+    assert r.status_code == 200 and r.json()["status"] == "open"
 
 
 async def test_test_checked_needs_publish(client, app):
@@ -215,8 +227,52 @@ async def test_rotate_needs_confirm_and_resends(client, app, fake):
     assert inp.tokens["info"] != old and inp.prev_tokens[0].kind == "info"
     assert len(fake.info_configs()) == n + 1 and fake.info_configs()[-1]["settings"]["prev"][0]["p"] == "i"
     assert any("24시간" in f["message"] for f in r.json()["findings"])
-    assert r.json()["findings"]                                          # 옛 소개 주소 QR 주의
-    assert any("옛 소개 주소" in f["message"] for f in r.json()["findings"])
+    # C2: 인쇄 기록이 없으면 포스터 QR을 새 소개 주소로 다시 잇는다
+    v = r.json()
+    assert v["poster_qr_url"] == v["link"] and v["poster_qr_state"] == "event_page"
+    assert any("지금 소개 주소로 바꿨습니다" in f["message"] for f in v["findings"])
+    assert not any("옛 소개 주소" in f["message"] for f in v["findings"])
+
+
+async def test_rotate_printed_keeps_poster_and_warns(client, app, fake):
+    """C2: 인쇄 기록이 있으면 포스터 QR은 옛 주소 그대로 두고 경고만. 상태는 'stale'(바꾸기 단추가 보인다)."""
+    from app.contracts import PromoExport
+    eid, folder = await make_event(client, app)
+    ps.write_inputs(folder, "poster", PromoInputs())
+    await client.post(P(eid, "/publish"))
+    old_qr = ep.poster_qr_url(folder)
+    meta = ps.new_meta("poster")
+    meta.promo_exports = [PromoExport(format="pdf", file="a.pdf", from_sha256="x", font_sha256="y", at=NOW)]
+    ps.write_meta(folder, meta)
+    r = await client.post(P(eid, "/rotate"), json={"confirm": True})
+    assert r.status_code == 200, r.text
+    v = r.json()
+    assert ep.poster_qr_url(folder) == old_qr and v["poster_qr_url"] != v["link"]
+    assert v["poster_qr_state"] in ("stale", "other")                  # 계약에 stale이 없으면 other로 낸다
+    msgs = [f["message"] for f in v["findings"]]
+    assert ep.PRINTED_STALE_NOTE in msgs and any("옛 소개 주소" in m for m in msgs)
+    # 사람이 [포스터 QR을 소개 주소로]를 고르면 바꾼다
+    r = await client.post(P(eid, "/poster-qr"), json={"replace": True})
+    assert r.status_code == 200 and r.json()["result"] == "filled"
+    v = (await client.get(P(eid))).json()
+    assert ep.poster_qr_url(folder) == v["link"] and v["poster_qr_state"] == "event_page"
+
+
+async def test_qr_target_save_relinks_poster(client, app, fake):
+    """C2: 'QR이 가리킬 판'을 HTML 판으로 저장하면(인쇄 기록 없음) 포스터 QR도 HTML 판 주소로 바뀐다."""
+    eid, folder = await make_event(client, app)
+    ps.write_inputs(folder, "poster", PromoInputs())
+    await client.post(P(eid, "/publish"))
+    inp = ep.read_inputs(folder)
+    ep.write_inputs(folder, inp.model_copy(update={"export_base_url": "https://example.com/ev/",
+                                                   "export_verified_at": NOW}))
+    r = await put_inputs(client, eid, qr_target="export")
+    assert r.status_code == 200, r.text
+    assert ep.poster_qr_url(folder) == "https://example.com/ev/"
+    v = (await client.get(P(eid))).json()
+    assert v["poster_qr_state"] == "event_page" and v["qr_link"] == "https://example.com/ev/"
+    r = await put_inputs(client, eid, qr_target="webapp")
+    assert ep.poster_qr_url(folder) == (await client.get(P(eid))).json()["link"]
 
 
 async def test_recruit_rotate_republishes_event_page(client, app, fake):
@@ -233,6 +289,8 @@ async def test_recruit_rotate_republishes_event_page(client, app, fake):
     assert len(fake.info_configs()) == n + 1
     new_url = fake.info_configs()[-1]["info"]["i1"]["apply"]["url"]
     assert new_url != old_url and new_url == r.json()["links"]["apply"]
+    # C3: 소개 페이지 쪽 알림이 모집 rotate 응답 findings에 실린다
+    assert any("[신청하기] 주소도 새 모집 주소로" in f["message"] for f in r.json()["findings"])
     # 소개 웹 앱판은 다시 올렸으므로 바뀜 띠가 없다
     assert (await client.get(P(eid))).json()["changes"]["items"] == []
 
@@ -444,3 +502,18 @@ async def test_export_error_findings_from_export_module(client, app, monkeypatch
     mod.export = export2
     r = await client.post(P(eid, "/export"))
     assert r.status_code == 500 and r.json()["code"] == "export_secret" and "findings" not in r.json()
+
+
+async def test_recruit_rotate_reports_event_page_failure(client, app, fake, monkeypatch):
+    """C3: 소개 페이지를 다시 올리지 못하면 그 알림이 모집 화면 응답에 보인다(버려지지 않음)."""
+    eid, folder = await make_event(client, app)
+    assert (await client.post(f"/api/events/{eid}/pages/recruit_page/publish")).status_code == 200
+    await client.post(P(eid, "/publish"))
+
+    def boom(*a, **kw):
+        raise ep.EventPageError("가상 실패")
+
+    monkeypatch.setattr(ep, "publish", boom)
+    r = await client.post(f"/api/events/{eid}/pages/recruit_page/rotate")
+    assert r.status_code == 200, r.text
+    assert any("다시 올리지 못했습니다" in f["message"] for f in r.json()["findings"])

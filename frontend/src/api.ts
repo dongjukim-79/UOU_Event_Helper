@@ -2344,8 +2344,9 @@ export const APPLY_STATE_LABELS: Record<ApplyState, string> = {
   full: '정원 마감',
   closed: '접수 마감',
 }
-/** 지금 포스터 QR 칸이 가리키는 곳. */
-export const POSTER_QR_STATES = ['event_page', 'recruit', 'external', 'empty', 'other'] as const
+/** 지금 포스터 QR 칸이 가리키는 곳. event_page = 지금 QR이 가리켜야 할 주소(qr_link)와 똑같음 ·
+ *  stale = 소개 주소이긴 하지만 옛 주소(바꾸기 전)나 다른 판이라 qr_link와 다름. */
+export const POSTER_QR_STATES = ['event_page', 'stale', 'recruit', 'external', 'empty', 'other'] as const
 export type PosterQrState = (typeof POSTER_QR_STATES)[number]
 
 export interface EventPageLink {
@@ -2476,6 +2477,12 @@ export interface EventExportVerifyRequest {
 }
 
 export type EventPagePreviewView = 'mobile' | 'desktop'
+
+/** GET …/intro/draft/{job_id} — 끝난 AI 초안 작업의 결과(초안 글과 그 글의 검사 결과). */
+export interface IntroDraftResult {
+  text: string
+  findings: Finding[]
+}
 
 // ---- 모집: 가져오기·대기 (attendee/recruit.py) ----
 
@@ -4210,6 +4217,8 @@ export const api = {
     request<EventPageInputsView>('PUT', `${pagePath(id, 'event_page')}/inputs`, body),
   // 소개글 AI 초안 → 202 JobView. 끝나면 intro_draft에 들어간다(확정은 사람이 [확인])
   startEventIntroDraft: (id: string) => request<JobView>('POST', `${pagePath(id, 'event_page')}/intro/draft`),
+  getEventIntroDraft: (id: string, jobId: string) =>
+    request<IntroDraftResult>('GET', `${pagePath(id, 'event_page')}/intro/draft/${encodeURIComponent(jobId)}`),
   checkEventIntro: (id: string, body: EventIntroCheckRequest) =>
     request<EventIntroCheckView>('POST', `${pagePath(id, 'event_page')}/intro/check`, body),
   confirmEventIntro: (id: string, body: EventIntroConfirmRequest) =>
