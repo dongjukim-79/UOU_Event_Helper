@@ -58,7 +58,12 @@ _EXTRA_PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
     ("인원", re.compile(r"\d+\s*명|선착순")),
 )
 # 사실 종류 → Finding.kind(contracts.FindingKind 안에서 고른다)
-_FINDING_KIND = {"금액": "금액", "인원": "인원", "요일": "요일"}
+# 화면 검사 판에 그대로 보이는 이름이라 사람이 읽는 말로 — 무엇이 섞였는지('날짜 섞임'·'행사명 섞임' 등).
+# 표에 없는 종류가 새로 생겨도 개발 말('표식')이 아니라 '확인 필요'로 보인다.
+_FINDING_KIND = {"금액": "금액 섞임", "인원": "인원 섞임", "요일": "요일 섞임", "날짜": "날짜 섞임",
+                 "시각": "시각 섞임", "장소": "장소 섞임", "전화": "연락처 섞임", "메일": "연락처 섞임",
+                 "행사명": "행사명 섞임"}
+_FINDING_KIND_OTHER = "확인 필요"
 # 연락처 형태(보내기 전 지우기용 — 4단계 사실 패턴과 같은 꼴)
 _PHONE = re.compile(r"\d{2,4}\s*[-)]\s*\d{3,4}\s*-\s*\d{4}")
 _MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -155,7 +160,7 @@ def check(event: Event, folder: Path | None, text: str, *, kind: CheckKind = "in
                    "이 글에서는 지워 주세요.")
             if not strict:
                 msg = f"식순 이름에 {_iga(k)} 들어 있습니다. 정보 칸·일정 카드와 겹치지 않는지 확인하세요."
-            out.append(Finding(level="오류" if strict else "주의", kind=_FINDING_KIND.get(k, "표식"),  # type: ignore[arg-type]
+            out.append(Finding(level="오류" if strict else "주의", kind=_FINDING_KIND.get(k, _FINDING_KIND_OTHER),  # type: ignore[arg-type]
                                message=msg, excerpt=_excerpt(line, pat), line=no))
         if pat is not None and pat.search(line):
             if kind == "program" and show:

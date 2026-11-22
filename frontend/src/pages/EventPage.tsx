@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   api,
   DOC_MODULE_LABELS,
@@ -25,6 +25,9 @@ import {
 } from '../api'
 import { Badge, ErrorBox } from '../components'
 import { useJobs } from '../hooks/useJob'
+import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
+import { ConfirmDialog } from './stage5/common'
+import { genAllTargets, lateStartTasks } from './eventFormLogic'
 import Stage3ModuleCard, { PrivacyAlertCard } from './stage3/ModuleCard'
 import PromoModuleCard from './stage4/PromoModuleCard'
 import AttendeeModuleCard from './stage5/AttendeeModuleCard'
@@ -61,6 +64,27 @@ export default function EventPage() {
   const [liveJobs, setLiveJobs] = useState<JobView[]>([])
   const [error, setError] = useState<string | null>(null)
   const [scheduleError, setScheduleError] = useState<string | null>(null)
+  // 저장하지 않은 업무 메모(업무 key) — 있으면 떠나기 전에 묻는다. 메모 칸을 벗어나면 저절로 저장한다
+  const [dirtyMemos, setDirtyMemos] = useState<ReadonlySet<string>>(new Set())
+  const guard = useLeaveGuard(dirtyMemos.size > 0)
+  const markMemo = useCallback((key: string, dirty: boolean) => {
+    setDirtyMemos((prev) => {
+      if (prev.has(key) === dirty) return prev
+      const next = new Set(prev)
+      if (dirty) next.add(key)
+      else next.delete(key)
+      return next
+    })
+  }, [])
+  // 메모 칸을 벗어나며 링크를 누르면 저절로 저장이 먼저 시작된다 — 저장이 끝나 고친 메모가 없어지면 묻던 창을 닫고 그대로 이동한다
+  const { pending: leavePending, leave: leaveNow } = guard
+  useEffect(() => {
+    if (leavePending !== null && dirtyMemos.size === 0) leaveNow()
+  }, [leavePending, dirtyMemos, leaveNow])
+  const navigate = useNavigate()
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashBusy, setTrashBusy] = useState(false)
+  const [trashErr, setTrashErr] = useState<string | null>(null)
 
   const loadSchedule = useCallback(async () => {
     try {
@@ -116,6 +140,24 @@ export default function EventPage() {
     [id, loadSchedule],
   )
 
+  /** 만들기 전에 지난 업무를 한꺼번에 완료·건너뜀으로. */
+  const bulk = async (keys: string[], status: TaskStatus) => {
+    setSchedule(await api.bulkPatchTasks(id, keys, status))
+  }
+
+  const trash = async () => {
+    setTrashBusy(true)
+    setTrashErr(null)
+    try {
+      await api.trashEvent(id)
+      navigate('/', { replace: true })
+    } catch (e) {
+      setTrashErr(errorMessage(e))
+    } finally {
+      setTrashBusy(false)
+    }
+  }
+
   if (error) return <ErrorBox message={error} />
   if (!detail) return <p className="muted">불러오는 중…</p>
 
@@ -142,7 +184,19 @@ export default function EventPage() {
   // 6단계 회계(screen 'accounting') → 회계 카드(영수증 '확정 n/N'·검사 수),
   // 7단계 회고(screen 'retro') → 회고 카드(메모·확정, 항목 수). 결과보고(doc_kind 'report')는 문서 카드 → 결과보고 화면,
   // 화면 없는 모듈 → 설명 카드. 안내 문안(doc_kind 'message')은 문서 카드지만 /notice 화면으로 연다.
+  // 미리 써 보기로 연(공개 전) 모듈은 카드 위에 표시를 단다 — 정식 공개 모듈과 구별되게
   const card = (m: ModuleView, inUse: boolean) =>
+    m.preview ? (
+      <Fragment key={m.id}>
+        <p className="small preview-note">
+          <Badge tone="warn">미리 써 보기</Badge> {m.name} — 완성 전 기능이라 화면·저장 방식이 바뀔 수 있습니다
+        </p>
+        {cardOf(m, inUse)}
+      </Fragment>
+    ) : (
+      cardOf(m, inUse)
+    )
+  const cardOf = (m: ModuleView, inUse: boolean) =>
     m.screen === 'promo' ? (
       <PromoModuleCard
         key={m.id}
@@ -200,13 +254,39 @@ export default function EventPage() {
           </p>
           <p className="small muted">폴더: {detail.folder}</p>
         </div>
-        <div className="row-gap">
+        <div className="row-gap wrap">
           {schedule && <span className="dday">{formatDDay(schedule.d_day)}</span>}
           <Link className="button secondary" to={`/events/${encodeURIComponent(id)}/edit`}>
             기본정보 수정
           </Link>
+          <Link className="button secondary" to={`/events/new?from=${encodeURIComponent(id)}`}>
+            복제해 새 행사
+          </Link>
+          <button type="button" className="secondary" onClick={() => setTrashOpen(true)}>
+            행사 지우기
+          </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={trashOpen}
+        title="이 행사를 지울까요?"
+        confirmLabel={trashBusy ? '지우는 중…' : '행사 지우기'}
+        danger
+        busy={trashBusy}
+        onConfirm={() => void trash()}
+        onCancel={() => {
+          setTrashOpen(false)
+          setTrashErr(null)
+        }}
+      >
+        <p className="small">
+          '{ev.title}' 행사를 목록에서 뺍니다. 폴더 '{detail.folder}'는 지우지 않고 행사 폴더 안의 '지운 행사' 폴더로 옮깁니다(문서·명단 등 안의
+          파일도 그대로 옮겨집니다).
+        </p>
+        <p className="small">잘못 지웠으면 행사 목록 아래 '지운 행사'에서 [되돌리기]를 누르면 다시 살아납니다.</p>
+        {trashErr && <ErrorBox message={trashErr} />}
+      </ConfirmDialog>
+      <LeaveGuardDialog guard={guard} saveLabel="메모 저장" what="적고 있던 업무 메모 내용" />
 
       <div className="event-layout">
         <div className="event-main">
@@ -246,19 +326,52 @@ export default function EventPage() {
               </p>
             )}
             {!schedule && !scheduleError && <p className="muted">불러오는 중…</p>}
+            {schedule && <LateStartNotice tasks={schedule.tasks} onBulk={bulk} />}
             {schedule && (
               <ol className="task-list">
                 {schedule.tasks.map((t) => (
-                  <TaskRow key={t.key} task={t} eventDate={datePart(ev.starts_at)} titles={titles} onPatch={patch} />
+                  <TaskRow
+                    key={t.key}
+                    task={t}
+                    eventDate={datePart(ev.starts_at)}
+                    titles={titles}
+                    onPatch={patch}
+                    onDirty={markMemo}
+                  />
                 ))}
               </ol>
             )}
             {schedule && schedule.removed.length > 0 && <RemovedTasks removed={schedule.removed} onPatch={patch} />}
+            {schedule && (schedule.hidden?.length ?? 0) > 0 && (
+              <details className="removed-tasks">
+                <summary>이 행사에서 쓰지 않는 모듈의 업무 ({schedule.hidden?.length})</summary>
+                <p className="small muted">
+                  고르지 않았거나 아직 공개 전인 모듈의 업무라 일정표에서 숨겼습니다. [기본정보 수정]에서 그 모듈을 고르면 다시 나오고, 적어 둔
+                  메모·완료 표시는 그대로 남아 있습니다.
+                </p>
+                <ul>
+                  {schedule.hidden?.map((h) => (
+                    <li key={h.key} className="small">
+                      {h.title}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </section>
         </div>
 
         <aside className="event-side" aria-label="모듈">
-          <GenerateAllPanel eventId={id} jobs={jobs} nameOf={moduleName} onJobs={addJobs} />
+          <GenerateAllPanel
+            eventId={id}
+            jobs={jobs}
+            nameOf={moduleName}
+            onJobs={addJobs}
+            targets={genAllTargets(modules, ev.modules)}
+            hasArtifact={(mid) => !!artifactOf(mid)}
+            editedArtifact={(mid) => !!artifactOf(mid)?.user_edited}
+            loaded={modules.length > 0}
+          />
           <PrivacyAlertCard eventId={id} enabled={rosterEnabled} />
           <h2>모듈</h2>
           {modules.length === 0 && <p className="muted small">모듈 정보를 불러오지 못했습니다.</p>}
@@ -284,26 +397,40 @@ function GenerateAllPanel({
   jobs,
   nameOf,
   onJobs,
+  targets,
+  hasArtifact,
+  editedArtifact,
+  loaded,
 }: {
   eventId: string
   jobs: JobView[]
   nameOf: (moduleId: string) => string
   onJobs: (jobs: JobView[]) => void
+  targets: DocModuleId[] // 이 행사에서 고른 열린 글 문서(만드는 순서)
+  hasArtifact: (moduleId: string) => boolean
+  editedArtifact: (moduleId: string) => boolean
+  loaded: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [result, setResult] = useState<GenerateAllView | null>(null)
+  const [confirm, setConfirm] = useState(false)
 
   // 이번에 받은 작업만 진행 목록에 보인다(최신 상태는 행사 화면의 폴링 결과에서 읽는다)
   const batch = (result?.jobs ?? []).map((j) => jobs.find((x) => x.id === j.id) ?? j)
   const running = batch.some((j) => !isJobFinished(j))
   const skipped = Object.entries(result?.skipped ?? {})
 
+  const existing = targets.filter(hasArtifact)
+  const edited = existing.filter(editedArtifact)
+
   const start = async () => {
+    setConfirm(false)
     setBusy(true)
     setErr(null)
     try {
-      const r = await api.generateAll(eventId, {})
+      // 이 행사에서 고른 문서만 만든다(고르지 않은 문서는 보내지 않는다)
+      const r = await api.generateAll(eventId, { modules: targets })
       setResult(r)
       if (r.jobs.length > 0) onJobs(r.jobs)
     } catch (e) {
@@ -313,15 +440,55 @@ function GenerateAllPanel({
     }
   }
 
+  if (loaded && targets.length === 0 && !result) {
+    return (
+      <section className="card gen-all" aria-labelledby="gen-all-h">
+        <h2 id="gen-all-h">문서 한꺼번에 만들기</h2>
+        <p className="small muted">
+          이 행사에서 고른 글 문서(계획서·예산표·협조 공문·장소 확보·시나리오·보도자료)가 없습니다. 문서를 만들려면 [기본정보 수정]의 '이 행사에서
+          쓸 모듈'에서 문서를 고르세요.
+        </p>
+        <Link className="button secondary small-btn" to={`/events/${encodeURIComponent(eventId)}/edit`}>
+          기본정보 수정
+        </Link>
+      </section>
+    )
+  }
+  const label = targets.length === 6 ? '6종 모두 만들기' : `고른 문서 ${targets.length}개 만들기`
+
   return (
     <section className="card gen-all" aria-labelledby="gen-all-h">
-      <h2 id="gen-all-h">6종 모두 만들기</h2>
+      <h2 id="gen-all-h">{label}</h2>
       <p className="small muted">
-        예산표 → 계획서 → 계획서를 읽는 문서 순으로 줄을 세웁니다. 직접 고친 원고는 그대로 두고 새 초안으로 알려 드립니다.
+        이 행사에서 고른 문서({targets.map(nameOf).join(', ')})를 AI로 한꺼번에 만듭니다.
+        {targets.length > 1 && ' 예산표 → 계획서 → 계획서를 읽는 문서 순으로 줄을 세웁니다.'}
       </p>
-      <button type="button" disabled={busy || running} onClick={() => void start()}>
-        {busy ? '보내는 중…' : running ? '만드는 중…' : '6종 모두 만들기'}
+      <button type="button" disabled={busy || running || targets.length === 0} onClick={() => setConfirm(true)}>
+        {busy ? '보내는 중…' : running ? '만드는 중…' : label}
       </button>
+      <ConfirmDialog
+        open={confirm}
+        title={`문서 ${targets.length}개를 AI로 만들까요?`}
+        confirmLabel="만들기 시작"
+        onConfirm={() => void start()}
+        onCancel={() => setConfirm(false)}
+      >
+        <p className="small">만들 문서: {targets.map(nameOf).join(', ')}</p>
+        <p className="small">
+          문서마다 AI를 불러 초안을 씁니다. 모두 끝나려면 몇 분 걸리고, 그만큼 AI 사용량이 듭니다. 만드는 동안 다른 화면으로 가도 계속 만듭니다.
+        </p>
+        {existing.length > 0 ? (
+          <p className="small">
+            이미 원고가 있는 문서 {existing.length}개({existing.map(nameOf).join(', ')}):
+            {edited.length > 0
+              ? ` 직접 고친 원고(${edited.map(nameOf).join(', ')})는 그대로 두고 새 초안이 있다고 알려 드립니다. 고치지 않은 원고는 새 초안으로 바뀝니다.`
+              : ' 고치지 않은 원고라 새 초안으로 바뀝니다.'}{' '}
+            이전 초안은 문서 화면의 지난 초안에서 다시 볼 수 있습니다.
+          </p>
+        ) : (
+          <p className="small muted">아직 만든 원고가 없어 모두 새로 만듭니다.</p>
+        )}
+      </ConfirmDialog>
       {err && <ErrorBox message={err} />}
       {batch.length > 0 && (
         <ul className="plain-list gen-all-list" aria-live="polite">
@@ -454,6 +621,56 @@ function DocModuleCard({
   )
 }
 
+/** 만들기 전에 이미 기한이 지난 업무 묶음 — 늦게 만든 행사에서 하나씩 바꾸지 않고 한꺼번에 처리한다. */
+function LateStartNotice({ tasks, onBulk }: { tasks: PlannedTask[]; onBulk: (keys: string[], status: TaskStatus) => Promise<void> }) {
+  const late = lateStartTasks(tasks)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  if (late.length === 0) return null
+  const run = async (status: TaskStatus) => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await onBulk(
+        late.map((t) => t.key),
+        status,
+      )
+    } catch (e) {
+      setErr(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="notice late-start" role="status">
+      <strong>행사를 만들기 전에 이미 기한이 지난 업무 {late.length}건</strong>
+      <p className="small">
+        늦게 만든 행사라 기한이 지난 것으로 세지 않았습니다. 이미 한 일이면 한꺼번에 완료로, 하지 않을 일이면 건너뜀으로 표시하세요. 하나씩 바꾸려면 아래
+        일정표에서 상태를 고르세요.
+      </p>
+      <details>
+        <summary className="small">업무 보기</summary>
+        <ul className="small">
+          {late.map((t) => (
+            <li key={t.key}>
+              {t.title} ({formatDateKo(t.due)})
+            </li>
+          ))}
+        </ul>
+      </details>
+      <div className="notice-actions row-gap wrap">
+        <button type="button" disabled={busy} onClick={() => void run('완료')}>
+          모두 완료로 표시
+        </button>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void run('건너뜀')}>
+          모두 건너뜀으로 표시
+        </button>
+      </div>
+      {err && <ErrorBox message={err} />}
+    </div>
+  )
+}
+
 function RemovedTasks({ removed, onPatch }: { removed: RemovedTask[]; onPatch: (key: string, p: SchedulePatch) => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -491,11 +708,13 @@ function TaskRow({
   eventDate,
   titles,
   onPatch,
+  onDirty,
 }: {
   task: PlannedTask
   eventDate: string
   titles: Map<string, string>
   onPatch: (key: string, p: SchedulePatch) => Promise<void>
+  onDirty: (key: string, dirty: boolean) => void
 }) {
   const [date, setDate] = useState(t.due)
   const [memo, setMemo] = useState(t.memo)
@@ -507,6 +726,12 @@ function TaskRow({
     setDate(t.due)
     setMemo(t.memo)
   }, [t.due, t.memo])
+
+  const memoDirty = memo !== t.memo
+  useEffect(() => {
+    onDirty(t.key, memoDirty)
+  }, [t.key, memoDirty, onDirty])
+  useEffect(() => () => onDirty(t.key, false), [t.key, onDirty])
 
   const run = async (p: SchedulePatch) => {
     setBusy(true)
@@ -522,6 +747,10 @@ function TaskRow({
 
   const done = t.status === '완료' || t.status === '건너뜀'
   const cls = ['task', t.overdue ? 'overdue' : '', t.is_today ? 'today' : '', done ? 'done' : ''].filter(Boolean).join(' ')
+  // 메모 칸을 벗어나면 저절로 저장한다(버튼을 누르지 않고 다른 화면으로 가도 사라지지 않게)
+  const saveMemoOnBlur = () => {
+    if (memoDirty && !busy) void run({ memo })
+  }
   const blocked = t.blocked_by.map((k) => titles.get(k) ?? k)
   // 날짜를 직접 지정했으면 D-숫자도 실제 날짜로 다시 계산한다(원래 위치는 괄호로 함께 보인다).
   const actualOffset = t.manual ? daysBetween(eventDate, t.due) : null
@@ -539,6 +768,7 @@ function TaskRow({
           <div className="task-title">
             <strong>{t.title}</strong> <Badge tone={STATUS_TONE[t.status]}>{t.status}</Badge>
             {t.overdue && <Badge tone="danger">기한 지남</Badge>}
+            {t.before_created && !done && <Badge tone="plain">만들기 전에 지남</Badge>}
             {t.is_today && <Badge tone="today">오늘</Badge>}
             {t.human_only && <Badge tone="plain">사람 처리</Badge>}
             {t.module_name && <Badge tone="info">{t.module_name}</Badge>}
@@ -586,10 +816,13 @@ function TaskRow({
           </div>
           <label htmlFor={`m-${t.key}`}>
             메모
-            <textarea id={`m-${t.key}`} rows={2} value={memo} onChange={(e) => setMemo(e.target.value)} />
+            <textarea id={`m-${t.key}`} rows={2} value={memo} onChange={(e) => setMemo(e.target.value)} onBlur={saveMemoOnBlur} />
           </label>
+          <p className="small muted" aria-live="polite">
+            {busy ? '저장 중…' : memoDirty ? '저장 안 됨 — 칸을 벗어나면 저절로 저장합니다' : '메모는 칸을 벗어나면 저절로 저장합니다'}
+          </p>
           <div className="row-gap wrap">
-            <button type="button" disabled={busy || memo === t.memo} onClick={() => void run({ memo })}>
+            <button type="button" disabled={busy || !memoDirty} onClick={() => void run({ memo })}>
               메모 저장
             </button>
             <button

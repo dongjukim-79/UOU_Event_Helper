@@ -117,6 +117,66 @@ export function posterCaution(st: PosterQrState, status: PageStatus, qrTarget: Q
   return null
 }
 
+/**
+ * [닫기] 확인 창: 닫은 뒤 참석자에게 보이는 안내 문구(웹 앱 Page.html infoEndedText·HTML 판 ended_text와 같은 말).
+ * 정상이면 행사가 끝났는지에 따라 둘로 나뉘므로 두 줄을 보인다(when: 언제 그 문구인지, 한 줄뿐이면 '').
+ */
+export function closedNoticeLines(eventStatus: EventPageInputs['event_status']): Array<{ when: string; text: string }> {
+  if (eventStatus === '취소') return [{ when: '', text: '이 행사는 취소되었습니다.' }]
+  if (eventStatus === '연기') return [{ when: '', text: '이 행사는 일정이 연기되었습니다. 새 일정은 추후 안내합니다.' }]
+  return [
+    { when: '행사가 끝나기 전', text: '지금은 이 행사 안내를 잠시 닫았습니다. 다시 열면 같은 주소에서 볼 수 있습니다.' },
+    { when: '행사가 끝난 뒤', text: '이 행사 안내는 종료되었습니다.' },
+  ]
+}
+
+/** 이 화면 안에서 고칠 곳(탭·칸) 또는 행사 기본정보 화면에서 고칠 것. */
+export type FindingSpot = { place: FormPlace; field: string | null } | { basicsPage: true }
+
+/** 찾아오는 길 칸 이름(서버 event_page_intro._DIRECTION_LABELS) → 칸 id 꼬리. */
+const DIRECTION_FIELDS: Record<string, string> = {
+  주소: 'address',
+  주차: 'parking',
+  대중교통: 'transit',
+  도착: 'arrive_by',
+  준비물: 'bring',
+  기타: 'etc',
+}
+
+/**
+ * 검사 판 한 줄(서버 gate_findings) → 고칠 곳. 서버가 붙이는 칸 이름 머리('한 줄 요약 · ', '찾아오는 길 주차 · ',
+ * '알림 2 · ', '식순 순서명 · ' 등)와 종류로 찾는다. 모르면 null(누를 수 없는 줄).
+ * 식순·대상·문의처(주관 부서)·식순 줄 수는 이 화면이 아니라 행사 기본정보에서 고친다.
+ */
+export function findingSpot(f: { kind: string; message: string }, idBase: string): FindingSpot | null {
+  const m = (f.message ?? '').trim()
+  const at = (place: FormPlace, field: string | null): FindingSpot => ({ place, field: field && `${idBase}-${field}` })
+  if (m.startsWith('한 줄 요약 ·')) return at('basics', 'headline')
+  if (m.startsWith('소개글')) return at('intro', 'intro-draft')
+  if (m.startsWith('비용 ·')) return at('basics', 'fee')
+  if (m.startsWith('상태 한 줄 ·') || m.startsWith('행사 상태가')) return at('scope', 'note')
+  const notice = /^알림 (\d+) ·/.exec(m)
+  if (notice) return at('notices', `notice-${Number(notice[1]) - 1}-text`)
+  const dir = /^찾아오는 길 (\S+) ·/.exec(m)
+  if (dir) return at('directions', DIRECTION_FIELDS[dir[1]] ? `d-${DIRECTION_FIELDS[dir[1]]}` : null)
+  if (m.includes('지도 주소')) return at('directions', 'd-map')
+  if (m.startsWith('식순') || m.startsWith('대상 ·') || f.kind === '문의처') return { basicsPage: true }
+  // '접수 기간' 종류에는 모집 페이지 [접수 닫기] 권유도 있다 — 마지막 공개 시각 줄만 그 칸으로
+  if (f.kind === '접수 기간' && m.includes('마지막 시각')) return at('basics', 'until')
+  if (m.startsWith('신청 주소가 없습니다')) return at('basics', 'apply')
+  if (f.kind === '동의') return at('scope', null)
+  if (f.kind === '시험 제출' || f.kind === '웹 앱' || f.kind === 'QR' || f.kind === 'QR 토큰') return at('publish', null)
+  return null
+}
+
+/**
+ * 올리기 관문 오류 문구 → 이 화면에서 고칠 칸(그 칸으로 가기 단추용). 기본정보에서 고칠 것·모르는 것은 null.
+ */
+export function gateField(message: string | null | undefined, idBase: string): { place: FormPlace; field: string | null } | null {
+  const spot = findingSpot({ kind: '', message: message ?? '' }, idBase)
+  return spot && 'place' in spot ? spot : null
+}
+
 /** 외부 주소 옮기기 확인 창의 설명 — 모집 페이지가 연결된 행사면 주소는 어디에도 남지 않는다(서버가 외부 신청 주소에 적지 않음). */
 export function externalMoveText(recruitLinked: boolean): string {
   return recruitLinked

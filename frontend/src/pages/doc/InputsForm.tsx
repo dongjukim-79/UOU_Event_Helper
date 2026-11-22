@@ -1,6 +1,6 @@
 // 문서별 입력(outputs/<모듈>/inputs.json) 폼. 서버는 통째로 바꿔 저장하므로 늘 전체를 보낸다.
 // 시나리오의 내빈·사회자 이름은 inputs가 아니라 private/names.json(이 PC에만)에 따로 저장한다.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
   api,
   errorMessage,
@@ -24,9 +24,13 @@ export interface InputsFormProps {
   inputs: Record<string, unknown>
   eventKind: string
   onSaved: (doc: DocView) => void
+  /** 저장하지 않은 입력이 있는지 바뀔 때마다 알린다(문서 화면이 [만들기]·떠나기 확인에 쓴다) */
+  onDirtyChange?: (dirty: boolean) => void
+  /** 문서 화면이 [만들기] 전에 입력을 먼저 저장할 수 있게 저장 함수를 넣어 준다(성공하면 참) */
+  saveRef?: MutableRefObject<(() => Promise<boolean>) | null>
 }
 
-export default function InputsForm({ eventId, module, inputs, eventKind, onSaved }: InputsFormProps) {
+export default function InputsForm({ eventId, module, inputs, eventKind, onSaved, onDirtyChange, saveRef }: InputsFormProps) {
   // 다시 읽을 때마다 새 객체가 오므로 내용으로 비교한다(작업이 끝나 다시 읽어도 쓰던 입력을 지우지 않게)
   const inputsKey = JSON.stringify(inputs ?? {})
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,7 +57,12 @@ export default function InputsForm({ eventId, module, inputs, eventKind, onSaved
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || (names !== null && JSON.stringify(names) !== namesBase)
 
-  const save = async () => {
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
+
+  const save = async (): Promise<boolean> => {
     setBusy(true)
     setErr(null)
     setSaved(false)
@@ -74,12 +83,15 @@ export default function InputsForm({ eventId, module, inputs, eventKind, onSaved
       const doc = await api.saveDocInputs(eventId, module, body as never)
       setSaved(true)
       onSaved(doc)
+      return true
     } catch (e) {
       setErr(errorMessage(e))
+      return false
     } finally {
       setBusy(false)
     }
   }
+  if (saveRef) saveRef.current = save
 
   let body: ReactNode = null
   switch (module) {

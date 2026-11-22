@@ -15,10 +15,11 @@ from app.contracts import (
     TaskState,
 )
 from app.events.schema import Event
+from app.events.store import KST
 from app.modules import registry
 from app.modules.manifest import ScheduleTask
 from app.schedule.holidays import COVERED_YEARS
-from app.schedule.template import all_tasks, default_tasks
+from app.schedule.template import all_tasks, default_tasks, shown_on_event
 
 DONE = {"완료", "건너뜀"}
 
@@ -52,12 +53,33 @@ def _collect(event: Event, sf: ScheduleFile) -> list[tuple[ScheduleTask, bool]]:
     return items
 
 
-def plan(event: Event, sf: ScheduleFile, today: date, holiday_set: set[date]) -> ScheduleView:
+def created_date(event: Event) -> date:
+    """행사를 만든 날(서울 날짜)."""
+    c = event.created_at
+    return (c.astimezone(KST) if c.tzinfo is not None else c).date()
+
+
+def plan(event: Event, sf: ScheduleFile, today: date, holiday_set: set[date], *,
+         for_event_screen: bool = False) -> ScheduleView:
+    """for_event_screen이면 행사 화면 일정표용 — 이 행사에서 고른 열린 모듈의 업무만 보이고
+    (template.shown_on_event), 나머지는 hidden으로 제목만 알린다. 문서 사실 대조·회고는 기본값(전부)을 쓴다."""
     start = event.start_date
     collected = _collect(event, sf)
+    hidden: list[RemovedTask] = []
+    if for_event_screen:
+        by_key = {t.key: t for t, _ in collected}
+        kept = []
+        for t, c in collected:
+            st = sf.tasks.get(t.key)
+            if c or shown_on_event(event, t, st, by_key):
+                kept.append((t, c))
+            elif not (st is not None and st.removed):   # 이미 뺀 업무는 숨김 목록에도 넣지 않는다
+                hidden.append(RemovedTask(key=t.key, title=t.title))
+        collected = kept
     items = [(t, c) for t, c in collected if not sf.tasks.get(t.key, TaskState()).removed]
     removed = [RemovedTask(key=t.key, title=t.title) for t, _ in collected
                if sf.tasks.get(t.key, TaskState()).removed]
+    made_on = created_date(event)
     status_of = {t.key: sf.tasks.get(t.key, TaskState()).status for t, _ in items}
 
     planned: list[PlannedTask] = []
@@ -71,6 +93,8 @@ def plan(event: Event, sf: ScheduleFile, today: date, holiday_set: set[date]) ->
         else:
             due, manual = due_date(nominal, offset, holiday_set), False
         done = state.status in DONE
+        # 만든 날 이미 지난 업무는 '기한 지남'이 아니라 '만들기 전에 지난 업무'(사람이 날짜를 직접 정하면 그 날짜로 본다)
+        before_created = (not done) and (not manual) and due < made_on
         mod = registry.get(task.module)
         planned.append(PlannedTask(
             key=task.key,
@@ -87,13 +111,14 @@ def plan(event: Event, sf: ScheduleFile, today: date, holiday_set: set[date]) ->
             depends_on=list(task.depends_on),
             # 빠진(removed) 선행 업무는 알림 대상이 아니다
             blocked_by=[k for k in task.depends_on if k in status_of and status_of[k] not in DONE],
-            overdue=due < today and not done,
+            overdue=due < today and not done and not before_created,
             is_today=due == today,
             memo=state.memo,
             custom=custom,
             done_on=state.done_on,
             offset_override=state.offset_override,
             default_offset_days=task.offset_days,
+            before_created=before_created,
         ))
 
     # 안정 정렬 — 같은 날·같은 기준일은 선행 순(docs/stage6-design.md 8장), 그다음 선언 순서
@@ -107,6 +132,7 @@ def plan(event: Event, sf: ScheduleFile, today: date, holiday_set: set[date]) ->
         tasks=planned,
         focus=focus,
         removed=removed,
+        hidden=hidden,
         # 직접 정한 날짜는 공휴일을 따지지 않으므로 뺀다.
         uncovered_years=sorted({y for p in planned if not p.manual
                                 for y in (p.nominal.year, p.due.year) if y not in COVERED_YEARS}),

@@ -297,7 +297,7 @@ function renderInline(text: string, opts: InlineOpts, keyBase: string): ReactNod
           key={key()}
           className={`md-iblock${closed ? '' : ' md-unclosed'}`}
           data-block={f.name ?? undefined}
-          title={`고정 블록: ${f.name}${closed ? '' : ' (닫는 주석 없음)'}`}
+          title={`자동으로 채우는 칸: ${f.name}${closed ? '' : ' (끝 표시 줄이 없음)'}`}
         >
           {f.nodes}
         </span>,
@@ -531,11 +531,11 @@ function renderBlock(b: MdBlock, ctx: RenderCtx, key: string): ReactNode {
           className={`md-region${b.closed ? '' : ' md-unclosed'}`}
           data-line={b.line}
           data-block={b.name}
-          aria-label={`고정 블록 ${b.name}`}
+          aria-label={`자동으로 채우는 표 ${b.name}`}
         >
           <span className="md-region-label">
-            고정 블록 · {b.name}
-            {!b.closed && ' (닫는 주석 없음)'}
+            자동으로 채우는 표 · {b.name}
+            {!b.closed && ' (끝 표시 줄이 없음)'}
           </span>
           {children}
         </section>

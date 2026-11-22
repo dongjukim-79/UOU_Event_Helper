@@ -17,15 +17,15 @@ from pathlib import Path
 
 import platformdirs
 
+from mcp_bridge import texts
+
 APP_NAME = "UOU_Event_Helper"
 ENV_CONFIG_DIR = "UOU_EVENT_HELPER_CONFIG_DIR"
 SESSION_FILE = "session.json"
 APP_LEVELS = ("off", "read", "brief", "write")
 
-MSG_NOT_RUNNING = ("행사도우미 앱이 켜져 있지 않습니다. 앱을 먼저 켜 주세요"
-                   "(맥: bash scripts/run.sh, 윈도우: scripts\\run.ps1). 켠 뒤 다시 요청하면 됩니다.")
-MSG_CONNECTOR_OFF = ("행사도우미 앱 설정에서 커넥터가 꺼져 있습니다. 앱 설정의 커넥터 권한을 "
-                     "'읽기' 이상으로 켜 주세요.")
+MSG_NOT_RUNNING = texts.start_app_message()
+MSG_CONNECTOR_OFF = ("행사도우미 앱에서 Claude 데스크톱 연결이 꺼져 있습니다. " + texts.raise_level_hint("read"))
 
 
 class SessionError(Exception):

@@ -28,6 +28,8 @@ EVENT_FILE = "event.json"
 SCHEDULE_FILE = "schedule.json"
 SUBDIRS = ("outputs", "receipts", "private", "log")
 MAX_FOLDER_NAME = 60
+# 지운 행사를 옮겨 두는 폴더(행사 루트 안). 다시 쓰려면 앱의 [되돌리기] 또는 이 폴더에서 꺼내 행사 루트로 옮긴다
+TRASH_DIR = "지운 행사"
 
 _FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -331,6 +333,57 @@ class EventStore:
         # 제목·날짜가 바뀌어도 폴더 이름은 그대로 — 공유 폴더 경로가 흔들리지 않게
         self._write_event(self.root / name, event)
         return event
+
+    # ---- 지운 행사(되돌릴 수 있게 옮겨 두기) ---------------------------------------
+
+    @property
+    def trash_dir(self) -> Path:
+        return self.root / TRASH_DIR
+
+    def _free_name(self, parent: Path, name: str) -> Path:
+        n = 1
+        while True:
+            suffix = "" if n == 1 else f"-{n}"
+            path = parent / (name[: MAX_FOLDER_NAME - len(suffix)].rstrip(" .") + suffix)
+            if not path.exists():
+                return path
+            n += 1
+
+    def trash(self, event_id: str) -> str:
+        """행사 폴더를 행사 루트 안 '지운 행사' 폴더로 옮긴다(지우지 않는다). 옮긴 폴더 이름을 돌려준다.
+        '지운 행사' 폴더에는 event.json이 바로 없으므로 목록에 나오지 않는다(_scan은 한 단계만 본다)."""
+        _, name = self._locate(event_id)
+        self.trash_dir.mkdir(parents=True, exist_ok=True)
+        dest = self._free_name(self.trash_dir, name)
+        os.replace(self.root / name, dest)
+        self._cache.pop(event_id, None)
+        return dest.name
+
+    def list_trash(self) -> list[tuple[str, Event | None]]:
+        """(지운 행사 폴더 이름, 읽은 행사 또는 None). 이름 순."""
+        if not self.trash_dir.is_dir():
+            return []
+        out: list[tuple[str, Event | None]] = []
+        for child in sorted(self.trash_dir.iterdir(), key=lambda p: p.name):
+            if not child.is_dir() or not (child / EVENT_FILE).is_file():
+                continue
+            try:
+                ev: Event | None = self._read_event(child)
+            except (OSError, ValueError, ValidationError):
+                ev = None
+            out.append((child.name, ev))
+        return out
+
+    def restore(self, trash_name: str) -> str:
+        """'지운 행사'의 폴더를 행사 루트로 되돌린다. 되돌린 폴더 이름을 돌려준다."""
+        if not trash_name or "/" in trash_name or "\\" in trash_name or trash_name in (".", ".."):
+            raise NotFound("지운 행사를 찾을 수 없습니다.")
+        src = self.trash_dir / trash_name
+        if not (src.is_dir() and (src / EVENT_FILE).is_file()):
+            raise NotFound("지운 행사를 찾을 수 없습니다.")
+        dest = self._free_name(self.root, trash_name)
+        os.replace(src, dest)
+        return dest.name
 
     # ---- 일정 상태 -------------------------------------------------------------
 

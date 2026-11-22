@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api, errorMessage, type EventSummary, type SkippedFolder } from '../api'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, errorMessage, type EventSummary, type SkippedFolder, type TrashedEvent } from '../api'
 import { Badge, ErrorBox } from '../components'
 import { formatDateKo, formatDDay, timePart } from '../format'
 
@@ -8,8 +8,12 @@ export default function EventListPage() {
   const [events, setEvents] = useState<EventSummary[] | null>(null)
   const [skipped, setSkipped] = useState<SkippedFolder[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [trash, setTrash] = useState<TrashedEvent[]>([])
+  const [restoring, setRestoring] = useState<string | null>(null)
+  const [restoreErr, setRestoreErr] = useState<string | null>(null)
+  const navigate = useNavigate()
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api
       .listEvents()
       .then((r) => {
@@ -17,7 +21,29 @@ export default function EventListPage() {
         setSkipped(r.skipped ?? [])
       })
       .catch((e) => setError(errorMessage(e)))
+    api
+      .listTrash()
+      .then(setTrash)
+      .catch(() => setTrash([]))
   }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const restore = async (folder: string) => {
+    setRestoring(folder)
+    setRestoreErr(null)
+    try {
+      const r = await api.restoreEvent(folder)
+      if (r.event_id) navigate(`/events/${encodeURIComponent(r.event_id)}`)
+      else load()
+    } catch (e) {
+      setRestoreErr(errorMessage(e))
+    } finally {
+      setRestoring(null)
+    }
+  }
 
   const needsUpdate = skipped.filter((s) => s.needs_update)
   const broken = skipped.filter((s) => !s.needs_update)
@@ -82,6 +108,11 @@ export default function EventListPage() {
                     <div className="small muted">
                       {ev.kind} · {ev.folder}
                     </div>
+                    {ev.new_drafts && ev.new_drafts.length > 0 && (
+                      <div className="small">
+                        <Badge tone="info">새 초안 있음</Badge> {ev.new_drafts.join(', ')}
+                      </div>
+                    )}
                   </td>
                   <td className="nowrap" data-label="날짜">
                     {formatDateKo(ev.starts_at)} {timePart(ev.starts_at)}
@@ -96,6 +127,32 @@ export default function EventListPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {events && events.length > 0 && (
+        <p className="small muted">행사를 복제하거나 지우려면 행사를 열고 위쪽의 [복제해 새 행사]·[행사 지우기]를 누르세요.</p>
+      )}
+      {trash.length > 0 && (
+        <details className="card trash-list">
+          <summary>지운 행사 ({trash.length})</summary>
+          <p className="small muted">
+            지운 행사는 행사 폴더 안 '지운 행사' 폴더에 그대로 있습니다. [되돌리기]를 누르면 목록으로 돌아옵니다. 아주 없애려면 그 폴더에서 직접
+            지우세요.
+          </p>
+          {restoreErr && <ErrorBox message={restoreErr} />}
+          <ul className="plain-list">
+            {trash.map((t) => (
+              <li key={t.folder} className="row-gap wrap">
+                <span>
+                  {t.title ?? t.folder}
+                  {t.starts_at && <span className="small muted"> · {formatDateKo(t.starts_at)}</span>}
+                </span>
+                <button type="button" className="secondary small-btn" disabled={restoring !== null} onClick={() => void restore(t.folder)}>
+                  {restoring === t.folder ? '되돌리는 중…' : '되돌리기'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </div>
   )

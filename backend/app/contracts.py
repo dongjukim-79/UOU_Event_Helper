@@ -174,6 +174,9 @@ class PlannedTask(BaseModel):
     done_on: date | None = None          # TaskState.done_on 그대로
     offset_override: int | None = None   # 있으면 offset_days가 이 값이다(default_offset_days = 등록부 기본값)
     default_offset_days: int | None = None
+    # 행사를 만든 날보다 기한이 앞선(만들 때 이미 지난) 끝나지 않은 업무. 기한 지남(overdue)으로 세지 않고
+    # 화면이 '만들기 전에 지난 업무'로 묶어 한꺼번에 완료·건너뜀으로 표시하게 한다
+    before_created: bool = False
 
 
 class RemovedTask(BaseModel):
@@ -189,7 +192,15 @@ class ScheduleView(BaseModel):
     tasks: list[PlannedTask]      # due 순
     focus: list[str]              # 오늘 할 일 + 기한 지남 key (화면 맨 위)
     removed: list[RemovedTask] = Field(default_factory=list)   # 뺀 업무
+    # 이 행사에서 고르지 않았거나 아직 공개 전인 모듈의 업무(행사 화면 일정표에서 숨김, 상태는 schedule.json에 남음)
+    hidden: list[RemovedTask] = Field(default_factory=list)
     uncovered_years: list[int] = Field(default_factory=list)   # 업무 날짜 중 내장 공휴일 목록에 없는 연도
+
+
+class ScheduleBulkPatch(BaseModel):
+    """여러 업무를 한 번에 완료·건너뜀으로(만들기 전에 지난 업무 묶음)."""
+    keys: list[str] = Field(min_length=1)
+    status: TaskStatus
 
 
 class SchedulePatch(BaseModel):
@@ -331,6 +342,7 @@ FindingKind = Literal[
     # ---- 2단계 (docs/stage2-design.md 6장) ----
     "항목 기호", "예산 계산", "단가 한도", "금액 한글", "시각 순서", "오전·오후", "외국 문자",
     "주최·주관", "어림 인원", "상투구", "확인 필요", "고정 블록", "장소 기한",
+    "회신 기한",        # 협조 공문 회신·요청 기한이 오늘보다 앞섬/행사일보다 뒤(화면에 보낼 때 오늘 기준으로 덧붙임)
     # ---- 2단계 마무리: 기존 종류를 빌려 쓰던 검사를 따로 센다(옛 값은 그대로 두어 저장된 결과도 읽힌다) ----
     "근거 없는 시각",   # 말로 쓴 시각이 행사·진행 시각에 없음(예전 '시각 순서')
     "시간 길이",        # 'N분 후·N분간·N시간 동안'이 진행표 시각으로 잰 길이와 다름
@@ -399,6 +411,14 @@ FindingKind = Literal[
     "응답 적음",        # 만족도 응답 적음·응답 수 > 출석자 수(6-4)
     "응답 형식",        # 가져온 웹 앱 응답 형식 오류·접수 번호 형식(R19, 6-5)
     "QR 토큰",          # 서명·현장 토큰이 든 주소를 홍보물 QR에(R12, 6-6)
+    "날짜 섞임",        # 행사 소개 글(소개글·한 줄 요약·식순)에 날짜 — 정보 칸이 따로 싣는다(event-page-design 4-2)
+    "시각 섞임",        # 〃 시각
+    "장소 섞임",        # 〃 장소
+    "연락처 섞임",      # 〃 전화·메일
+    "요일 섞임",        # 〃 요일
+    "금액 섞임",        # 〃 금액(…원)
+    "인원 섞임",        # 〃 인원(…명·선착순)
+    "행사명 섞임",      # 〃 행사명(지금 소개글 검사는 행사명을 보지 않지만 이름표를 맞춰 둔다)
     # ---- 6단계 회계 (docs/stage6-design.md 6장) ----
     "쪼개기",           # 같은 날·같은 가맹점 영수증 여러 건(6-3)
     "카드 사용",        # 주말·공휴일·자정 이후 법인카드, 카드 사용 사유(6-3)
@@ -472,6 +492,8 @@ class EventSummary(BaseModel):
     d_day: int
     folder: str                    # 행사 루트 기준 폴더 이름
     next_task: str | None          # 가장 이른 미완료 업무 제목
+    # 현재본보다 새 생성본(새 초안)이 있는 글 문서 이름(MCP 커넥터·다시 만들기가 남긴 것 — 목록에서 찾게)
+    new_drafts: list[str] = Field(default_factory=list)
 
 
 class EventListView(BaseModel):
@@ -2084,6 +2106,7 @@ class EventPageView(BaseModel):
     apply_state: ApplyState = "none"           # 로컬이 아는 신청 상태(미리보기·HTML 판)
     published_at: datetime | None = None
     exported_at: datetime | None = None
+    export_dir: str = ""                       # 마지막으로 내보낸 폴더 이름(행사 폴더 outputs/event_page/export/ 아래, 있을 때만)
     changes: Changes = Field(default_factory=Changes)
     export_changed: bool = False               # HTML 판이 지금 내용과 다름
     notice_suggestions: list[EventPageNotice] = Field(default_factory=list)   # 일시·장소 바뀜 알림 초안

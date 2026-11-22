@@ -45,6 +45,7 @@ import {
   useLoad,
 } from './common'
 import { formatLinks, joinEmails, joinPhones, parseLinks, parseTags, type PhoneSeparator } from './screenLogicB'
+import { fieldLabels } from '../doc/docText'
 import './screensB.css'
 
 const MODULE = 'notice'
@@ -411,7 +412,7 @@ function DraftCard({ eventId, doc, onDoc, onRefresh }: { eventId: string; doc: D
           </div>
         )}
       </div>
-      {doc.missing_requires.length > 0 && <InfoBox>먼저 기본정보에 넣어야 할 것: {doc.missing_requires.join(', ')}</InfoBox>}
+      {doc.missing_requires.length > 0 && <InfoBox>먼저 기본정보에 넣어야 할 것: {fieldLabels(doc.missing_requires).join(', ')}</InfoBox>}
       {hasDoc && <ChangeBand changes={doc.changes} busy={busy || active} actions={{ regenerate: () => void generate() }} />}
         <div className="row-gap wrap">
           <button type="button" disabled={busy || active} onClick={() => void generate()}>

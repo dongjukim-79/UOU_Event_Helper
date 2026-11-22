@@ -96,7 +96,10 @@ def test_external_badge_on_history_and_compare():
 
 def test_settings_page_shows_mcp_card():
     assert "import McpConnectorCard from './McpConnectorCard'" in SETTINGS
-    assert "<McpConnectorCard />" in _code(SETTINGS)
+    # 적용 안 한 범위를 설정 화면의 아래 저장 막대·떠나기 확인 창이 함께 알리도록 onPendingChange로 받는다
+    code = _code(SETTINGS)
+    assert "<McpConnectorCard onPendingChange={setMcpPending} />" in code
+    assert "useLeaveGuard(dirty || mcpPending)" in code
     assert "Claude 데스크톱 연결 (MCP)" in CARD
 
 
@@ -106,7 +109,8 @@ def test_mcp_card_controls_and_copy_buttons():
     assert "apply('off'" in code                           # 폐기
     assert "apply(view.level" in code                      # 같은 수준으로 재발급
     assert "MCP_LEVELS.map" in code                        # 범위 고르기
-    assert "view.registration.desktop_json" in code and "view.registration.claude_code" in code
+    assert "const reg = view?.registration" in code                # 등록 문구는 reg로 줄여 쓴다
+    assert "reg.desktop_json" in code and "reg.desktop_entry" in code and "reg.claude_code" in code
     assert code.count("copyText(") == 1 and "데스크톱 설정 조각 복사" in code and "claude mcp add 명령 복사" in code
 
 

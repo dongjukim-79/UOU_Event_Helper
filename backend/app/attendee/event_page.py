@@ -569,7 +569,8 @@ def build_ctx(event: Event, folder: Path, inputs: EventPageInputs, settings: Att
     info = build_info(event, folder, inputs, settings, now=now)
     if now is not None and ended(event, inputs, now=now):
         I: dict[str, Any] = {"ended": True, "event_status": inputs.event_status,
-                             "kind_label": info["i1"]["kind_label"]}
+                             "kind_label": info["i1"]["kind_label"],
+                             "ends_at": info["i1"]["ends_at"] or info["i1"]["starts_at"]}   # 안내 문구 고르기용
     else:
         # 키 집합은 웹 앱 publicCtx_의 p=i ctx와 같다(5-1 '키 맞춤', tests/test_event_page_gas.py). 열림 기간은 I에
         # 넣지 않는다 — 웹 앱은 판정에 쓰고, HTML 판은 event_page_export.render_html(visible=)이 따로 박는다
@@ -696,9 +697,15 @@ def gate_findings(event: Event, folder: Path, inputs: EventPageInputs, settings:
     return out
 
 
+def publish_target(inputs: EventPageInputs) -> str:
+    """[페이지 올리기]가 보낼 상태 — 준비·닫힘은 시험(test)으로 올린다(publish와 같은 규칙)."""
+    return inputs.status if inputs.status in ("test", "open") else "test"
+
+
 def publish_gate(findings: list[Finding], inputs: EventPageInputs) -> str | None:
-    if inputs.status not in ("test", "open"):
-        return None
+    """올리기를 막는 첫 오류 문구. 준비(draft)·닫힘도 [페이지 올리기(시험)]·[다시 올리기(시험)]이 같은 관문에 걸리므로
+    미리 보인다 — findings는 publish_target 상태로 본 gate_findings여야 한다(build_view)."""
+    del inputs
     return next((f.message for f in findings if f.level == "오류"), None)
 
 
@@ -756,7 +763,7 @@ def publish(event: Event, folder: Path, settings: AttendeePageSettings, client: 
             inputs = transform(inputs)
         # 닫은 페이지의 [다시 올리기(시험)]은 시험(test)으로 다시 연다 — 휴대폰 확인도 다시 받는다(공개는 그 뒤 [공개])
         reopen = status is None and inputs.status == "closed"
-        target = status or (inputs.status if inputs.status in ("test", "open") else "test")
+        target = status or publish_target(inputs)
         if target not in ("test", "open"):
             raise EventPageError("닫기는 [닫기]로 하세요.")
         inputs, _ = tokens.ensure_tokens(inputs, MODULE, now=now)
@@ -1446,6 +1453,12 @@ def view_findings(event: Event, folder: Path, inputs: EventPageInputs, settings:
     return out
 
 
+def _export_dir_name(folder: Path, meta: EventPageMeta) -> str:
+    """화면에 보일 HTML 판 폴더 이름(경로가 아니라 이름만). 지워졌으면 ''."""
+    name = Path(meta.export_dir or "").name
+    return name if name and (export_root(folder) / name).is_dir() else ""
+
+
 def build_view(event: Event, folder: Path, settings: AttendeePageSettings, *, now: datetime | None = None,
                store=None, running_job: str | None = None) -> EventPageView:
     """GET …/pages/event_page — 네트워크 호출 없음."""
@@ -1454,7 +1467,9 @@ def build_view(event: Event, folder: Path, settings: AttendeePageSettings, *, no
     inputs = read_inputs(folder, strict=False) if saved(folder) else default_inputs(event, folder)
     meta = read_meta(folder)
     findings = view_findings(event, folder, inputs, settings, now=now)
-    gate = publish_gate(gate_findings(event, folder, inputs, settings, now=now), inputs)
+    target = publish_target(inputs)
+    gate = publish_gate(gate_findings(event, folder, inputs.model_copy(update={"status": target}), settings,
+                                      now=now, target=target), inputs)
     from app import changes as ch
     cur = poster_qr_url(folder)
     link = info_link(folder, settings, inputs)
@@ -1464,7 +1479,7 @@ def build_view(event: Event, folder: Path, settings: AttendeePageSettings, *, no
         poster_qr_state=poster_state(folder, cur, inputs, settings=settings),   # type: ignore[arg-type]
         printed=printed(folder), recruit_linked=recruit_inputs(folder) is not None,
         apply_state=local_apply_state(event, folder, now=now),   # type: ignore[arg-type]
-        published_at=meta.published_at, exported_at=meta.exported_at,
+        published_at=meta.published_at, exported_at=meta.exported_at, export_dir=_export_dir_name(folder, meta),
         changes=ch.changes(event, folder, MODULE), export_changed=export_changed(event, folder, settings),
         notice_suggestions=notice_suggestions(event, folder, inputs, now=now),
         directions_differ=directions_differ(folder, inputs), intro_stale=intro_stale(event, inputs),

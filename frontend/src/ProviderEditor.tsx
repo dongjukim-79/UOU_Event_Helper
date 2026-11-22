@@ -13,6 +13,7 @@ import {
   type ProviderStatus,
 } from './api'
 import { Badge } from './components'
+import { splitErrorDetail } from './pages/doc/docText'
 
 export function kindNeedsKey(kind: ProviderKind): 'required' | 'optional' | 'none' {
   if (kind.startsWith('api_')) return 'required'
@@ -47,8 +48,18 @@ export function switchKind(p: ProviderConfig, kind: ProviderKind): ProviderConfi
   return { ...p, kind, concurrency: defaultConcurrencyFor(kind), timeout_s, options }
 }
 
-/** 종류 고르기 칸의 선택지 — 구독 CLI 셋(대등한 선택지)과 '고급·옵션' API 넷. */
-export function ProviderKindOptions() {
+/** 종류 고르기 칸의 선택지 — 구독 CLI 셋(대등한 선택지)과 '고급·옵션' API 넷. only='api'면 API 넷만(처음 실행의 고급·옵션). */
+export function ProviderKindOptions({ only }: { only?: 'api' } = {}) {
+  const api = (
+    <optgroup label="고급·옵션 (API)">
+      {API_PROVIDER_KINDS.map((k) => (
+        <option key={k} value={k}>
+          {PROVIDER_KIND_LABELS[k]}
+        </option>
+      ))}
+    </optgroup>
+  )
+  if (only === 'api') return api
   return (
     <>
       <optgroup label="구독 CLI (클로드가 기본)">
@@ -58,13 +69,26 @@ export function ProviderKindOptions() {
           </option>
         ))}
       </optgroup>
-      <optgroup label="고급·옵션 (API)">
-        {API_PROVIDER_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {PROVIDER_KIND_LABELS[k]}
-          </option>
-        ))}
-      </optgroup>
+      {api}
+    </>
+  )
+}
+
+/** 모델 칸 자리표시 — 회사 안내에 나오는 모델 이름 꼴의 예시. */
+const MODEL_EXAMPLES: Partial<Record<ProviderKind, string>> = {
+  api_anthropic: '예: claude-sonnet-4-5',
+  api_openai: '예: gpt-5',
+  api_gemini: '예: gemini-2.5-pro',
+  openai_compat: '비워 두면 서버의 첫 모델',
+}
+
+/** 안내 한 줄 — `…`로 감싼 명령은 역따옴표 없이 명령 상자(code)로 그린다. */
+export function GuideLine({ text }: { text: string }) {
+  const parts = text.split('`')
+  if (parts.length < 3) return <>{text}</>
+  return (
+    <>
+      {parts.map((part, i) => (i % 2 === 1 && i < parts.length - 1 ? <code key={i} className="cmd">{part}</code> : <span key={i}>{part}</span>))}
     </>
   )
 }
@@ -82,10 +106,12 @@ export function normalizeProvider(p: ProviderConfig): ProviderConfig {
 interface FieldsProps {
   value: ProviderConfig
   onChange: (p: ProviderConfig) => void
+  /** 'api'면 종류 고르기에 API 넷만 보인다(처음 실행의 고급·옵션 — 위 라디오의 구독 CLI와 겹치지 않게). */
+  kinds?: 'api'
 }
 
 /** 종류별 입력칸 (이름·종류·주소·모델·옵션·동시 실행·제한 시간) */
-export function ProviderFields({ value, onChange }: FieldsProps) {
+export function ProviderFields({ value, onChange, kinds }: FieldsProps) {
   const uid = useId()
   const set = (patch: Partial<ProviderConfig>) => onChange({ ...value, ...patch })
   const isCli = isCliKind(value.kind)
@@ -105,7 +131,7 @@ export function ProviderFields({ value, onChange }: FieldsProps) {
             value={value.kind}
             onChange={(e) => onChange(switchKind(value, e.target.value as ProviderKind))}
           >
-            <ProviderKindOptions />
+            <ProviderKindOptions only={kinds} />
           </select>
         </label>
       </div>
@@ -123,8 +149,15 @@ export function ProviderFields({ value, onChange }: FieldsProps) {
         </label>
       )}
       <label htmlFor={`${uid}-model`}>
-        모델 {isCli ? '(선택 — 비우면 CLI 기본)' : ''}
-        <input id={`${uid}-model`} value={value.model ?? ''} onChange={(e) => set({ model: e.target.value })} />
+        모델 {isCli ? '(선택 — 비우면 CLI 기본)' : isApi ? '(필수)' : '(선택)'}
+        <input
+          id={`${uid}-model`}
+          value={value.model ?? ''}
+          onChange={(e) => set({ model: e.target.value })}
+          placeholder={MODEL_EXAMPLES[value.kind] ?? ''}
+          required={isApi}
+          spellCheck={false}
+        />
       </label>
       {value.kind === 'openai_compat' && (
         <label className="check">
@@ -250,13 +283,21 @@ export function ProviderStatusView({ status }: { status: ProviderStatus }) {
   const alts = status.alternatives ?? []
   const yesNo = (v: boolean | null | undefined, yes: string, no: string) =>
     v == null ? null : v ? <Badge tone="ok">{yes}</Badge> : <Badge tone="danger">{no}</Badge>
+  // 서버가 쉬운 안내 뒤에 붙인 프로그램 원문(' — 자세히: …', app/llm/cli.py check_hint)은 접어 둔다
+  const { head, detail } = splitErrorDetail(status.detail)
   return (
     <div className="provider-status">
       <p className="small">
-        {status.ok ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">실패</Badge>} {status.detail}
+        {status.ok ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">실패</Badge>} {head}
         {status.model && <> · 모델 {status.model}</>}
         {status.elapsed_s != null && <> · {status.elapsed_s.toFixed(1)}초</>}
       </p>
+      {detail && (
+        <details className="small muted provider-status-detail">
+          <summary>자세히(문제를 물어볼 때 보여 주세요)</summary>
+          <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', margin: 0 }}>{detail}</pre>
+        </details>
+      )}
       {(status.installed != null || status.version || status.logged_in != null) && (
         <p className="small row-gap wrap">
           {yesNo(status.installed, '설치됨', '설치 안 됨')}
@@ -267,7 +308,9 @@ export function ProviderStatusView({ status }: { status: ProviderStatus }) {
       {!status.ok && guide.length > 0 && (
         <ul className="small plain-list">
           {guide.map((g) => (
-            <li key={g}>{g}</li>
+            <li key={g}>
+              <GuideLine text={g} />
+            </li>
           ))}
         </ul>
       )}
@@ -276,7 +319,9 @@ export function ProviderStatusView({ status }: { status: ProviderStatus }) {
           <p className="small muted">다른 선택지</p>
           <ul className="small plain-list muted">
             {alts.map((a) => (
-              <li key={a}>{a}</li>
+              <li key={a}>
+                <GuideLine text={a} />
+              </li>
             ))}
           </ul>
         </>

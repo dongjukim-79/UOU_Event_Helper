@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   api,
+  ApiError,
   errorMessage,
   isAttendeePageModule,
   isPromoModule,
@@ -22,9 +23,12 @@ import {
   type ProviderConfig,
   type Settings,
   type SettingsView,
+  type SetupDefaults,
   type ToolStatus,
 } from '../api'
-import { Badge, ErrorBox, newId } from '../components'
+import { Badge, ErrorBox, InfoBox, newId } from '../components'
+import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
+import { isRootError, looksAbsolute, providerOptionLabel, removeProviderConfirm } from '../setupLogic'
 import { formatDateKo } from '../format'
 import {
   blankProvider,
@@ -65,6 +69,15 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   const [check, setCheck] = useState<ExporterCheck | null>(null)
   const [checkError, setCheckError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
+  // 저장 실패 — 누른 자리(아래 고정 막대)에도 보이고, 행사 루트 오류는 그 칸으로 스크롤·초점을 옮긴다
+  const [rootError, setRootError] = useState<string | null>(null)
+  const [rootMissing, setRootMissing] = useState(false) // 없는 폴더 — [폴더 만들고 저장]을 보인다
+  const [showError, setShowError] = useState(0)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [defaults, setDefaults] = useState<SetupDefaults | null>(null)
+  const topErrorRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLInputElement>(null)
+  const errorOnRoot = useRef(false)
 
   // 내보내기 점검은 저장된 설정(node 경로)으로 서버가 돌린다
   const runCheck = useCallback(async () => {
@@ -111,13 +124,30 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
       .then(setBundles)
       .catch(() => setBundles([]))
     void runCheck()
+    api
+      .getSetupDefaults()
+      .then(setDefaults)
+      .catch(() => undefined)
   }, [load, runCheck])
+
+  useEffect(() => {
+    if (!showError) return
+    const target = errorOnRoot.current ? rootRef.current : topErrorRef.current
+    target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    target?.focus({ preventScroll: true })
+    // 오류가 새로 났을 때만 옮긴다 — 칸을 고치는 동안(rootError가 지워질 때) 초점을 빼앗지 않게
+  }, [showError])
+
+  // 저장하지 않은 고침이 있으면 창 닫기·다른 메뉴 이동을 붙잡는다(공용 훅)
+  const dirty = !!view && !!draft && JSON.stringify(draft) !== JSON.stringify(view.settings)
+  // MCP 칸은 [설정 저장]과 따로 [이 범위로 적용]으로 적용된다 — 고르기만 하고 적용 안 한 것도 함께 묻는다
+  const [mcpPending, setMcpPending] = useState(false)
+  const guard = useLeaveGuard(dirty || mcpPending)
 
   if (error && !draft) return <ErrorBox message={error} />
   if (!view || !draft) return <p className="muted">불러오는 중…</p>
 
   const savedIds = new Set(view.settings.providers.map((p) => p.id))
-  const dirty = JSON.stringify(draft) !== JSON.stringify(view.settings)
   const set = (patch: Partial<Settings>) => {
     setSaved(false)
     setDraft({ ...draft, ...patch })
@@ -178,15 +208,30 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     })
   }
 
-  const save = async () => {
-    setBusy(true)
+  const fail = (message: string, onRoot: boolean, missing = false) => {
+    setError(message)
+    setRootError(onRoot ? message : null)
+    errorOnRoot.current = onRoot
+    setRootMissing(missing)
+    setSaveFailed(true)
+    setShowError((n) => n + 1)
+  }
+  const rootExample = defaults?.events_root ?? ''
+
+  const save = async (opts?: { createRoot?: boolean }) => {
     setError(null)
+    setRootError(null)
+    setRootMissing(false)
+    setSaveFailed(false)
     setSaved(false)
+    const providers = draft.providers.map(normalizeProvider)
+    const bad = providers.find((p) => p.kind === 'openai_compat' && !p.base_url)
+    if (bad) return fail(`'${bad.name || bad.id}' 공급자의 주소를 입력하세요.`, false)
+    if (!draft.events_root?.trim()) return fail('행사 폴더를 둘 경로를 입력하세요.', true)
+    if (!looksAbsolute(draft.events_root))
+      return fail(`행사 폴더는 전체 경로로 적어야 합니다${rootExample ? ` (예: ${rootExample})` : ''}.`, true)
+    setBusy(true)
     try {
-      const providers = draft.providers.map(normalizeProvider)
-      const bad = providers.find((p) => p.kind === 'openai_compat' && !p.base_url)
-      if (bad) throw new Error(`'${bad.name || bad.id}' 공급자의 주소를 입력하세요.`)
-      if (!draft.events_root?.trim()) throw new Error('행사 루트 경로를 입력하세요.')
       const next: Settings = {
         ...draft,
         events_root: draft.events_root.trim(),
@@ -205,7 +250,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         }
       }
       const removed = view.settings.providers.filter((p) => !next.providers.some((q) => q.id === p.id))
-      const res = await api.putSettings(next)
+      const res = await api.putSettings(next, opts)
       // 지운 공급자의 키는 보안 저장소에서도 지운다.
       for (const p of removed) {
         if (view.secrets_present[p.id]) await api.deleteSecret(providerSecretName(p.id)).catch(() => undefined)
@@ -223,7 +268,9 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
       // node 경로가 바뀌었으면 저장한 값으로 다시 점검한다
       if (JSON.stringify(next.exporter ?? null) !== JSON.stringify(view.settings.exporter ?? null)) void runCheck()
     } catch (e) {
-      setError(errorMessage(e))
+      const msg = errorMessage(e)
+      const code = e instanceof ApiError ? e.code : undefined
+      fail(msg, isRootError(code, msg), code === 'folder_missing')
     } finally {
       setBusy(false)
     }
@@ -260,7 +307,8 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             type="button"
             className="danger"
             onClick={() => {
-              if (window.confirm(`'${p.name || p.id}' 공급자를 지울까요? 설정을 저장하면 저장된 키도 함께 지워집니다.`)) removeProvider(p.id)
+              const msg = removeProviderConfirm(p.name || p.id, draft.providers.length, draft.default_provider === p.id)
+              if (window.confirm(msg)) removeProvider(p.id)
             }}
           >
             공급자 삭제
@@ -269,6 +317,77 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
       </div>
     )
   }
+
+  // 모듈 표 — 열린 모듈은 바로 보이고, 공개 전 모듈은 접어 둔다(설정 화면이 지나치게 길어지지 않게)
+  const openModules = modules.filter((m) => m.implemented)
+  const closedModules = modules.filter((m) => !m.implemented)
+  const moduleTable = (list: ModuleView[], caption: string) => (
+    <div className="table-wrap">
+      <table className="list stack">
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">모듈</th>
+            <th scope="col">단계</th>
+            <th scope="col">공급자</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((m) => {
+            const eff = effectiveProvider(m.id)
+            return (
+              <tr key={m.id}>
+                <td className="stack-title" data-label="모듈">
+                  <strong>{m.name}</strong>
+                </td>
+                <td className="nowrap" data-label="단계">
+                  {m.implemented && m.preview ? (
+                    <Badge tone="warn" title="완성 전 모듈을 이 PC에서만 미리 열었습니다">
+                      미리 써 보기
+                    </Badge>
+                  ) : m.implemented ? (
+                    '사용 가능'
+                  ) : (
+                    `${m.stage}단계 예정`
+                  )}
+                </td>
+                <td data-label="공급자">
+                  {!m.uses_llm ? (
+                    <span className="small muted">AI를 쓰지 않음</span>
+                  ) : (
+                    <>
+                      <label className="sr-only" htmlFor={`s-mod-${m.id}`}>
+                        {m.name} 공급자
+                      </label>
+                      <select
+                        id={`s-mod-${m.id}`}
+                        value={draft.module_providers[m.id] ?? ''}
+                        onChange={(e) => {
+                          const mp = { ...draft.module_providers }
+                          if (e.target.value) mp[m.id] = e.target.value
+                          else delete mp[m.id]
+                          set({ module_providers: mp })
+                        }}
+                      >
+                        <option value="">(전역 기본 따름)</option>
+                        {draft.providers.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name || p.id}
+                          </option>
+                        ))}
+                      </select>
+                      {!draft.module_providers[m.id] && eff && <span className="small muted"> 지금: {eff.name || eff.id}</span>}
+                    </>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+  const previewOnCount = previewCandidates.filter((m) => previewIds.includes(m.id) || m.env_flag).length
 
   return (
     <div className="page">
@@ -282,15 +401,50 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           </button>
         </div>
       </div>
-      {error && <ErrorBox message={error} />}
+      {error && (
+        <div ref={topErrorRef} tabIndex={-1} className="focus-target">
+          <ErrorBox message={error} />
+        </div>
+      )}
+      <LeaveGuardDialog
+        guard={guard}
+        saveLabel={[...(dirty ? ['설정 저장'] : []), ...(mcpPending ? ['이 범위로 적용'] : [])]}
+        what={dirty && mcpPending ? '바꾼 설정과 적용하지 않은 연결 범위 선택' : dirty ? '바꾼 설정' : '아직 적용하지 않은 연결 범위 선택'}
+      />
 
       <section className="card">
         <h2>행사 루트</h2>
         <label htmlFor="s-root">
           행사 폴더를 모아 둘 경로
-          <input id="s-root" value={draft.events_root ?? ''} onChange={(e) => set({ events_root: e.target.value })} spellCheck={false} />
+          <input
+            id="s-root"
+            ref={rootRef}
+            value={draft.events_root ?? ''}
+            onChange={(e) => {
+              set({ events_root: e.target.value })
+              setRootError(null)
+              setRootMissing(false)
+            }}
+            placeholder={rootExample ? `예: ${rootExample}` : undefined}
+            spellCheck={false}
+            aria-invalid={rootError ? true : undefined}
+          />
         </label>
-        <p className="small muted">바꾸면 새 경로 아래의 행사만 목록에 보입니다. 기존 폴더는 옮기지 않습니다.</p>
+        {rootError && (
+          <div className="row-gap wrap">
+            <p className="small error-text" role="alert">
+              {rootError}
+            </p>
+            {rootMissing && (
+              <button type="button" disabled={busy} onClick={() => void save({ createRoot: true })}>
+                폴더 만들고 저장
+              </button>
+            )}
+          </div>
+        )}
+        <p className="small muted">
+          바꾸면 새 경로 아래의 행사만 목록에 보입니다. 기존 폴더는 옮기지 않습니다. 없는 폴더를 적으면 [폴더 만들고 저장]으로 만들 수 있습니다.
+        </p>
       </section>
 
       <section className="card">
@@ -332,7 +486,20 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           기본은 구독 CLI 클로드입니다. 코덱스·제미나이도 같은 자리의 선택지이고, 한 공급자가 실패해도 다른 공급자로 저절로 넘기지 않습니다.
           모듈마다 다른 공급자를 지정할 수 있습니다.
         </p>
-        {draft.providers.length === 0 && <p className="muted">등록된 공급자가 없습니다.</p>}
+        {draft.providers.length === 0 && (
+          <InfoBox>
+            <p>등록된 AI 공급자가 없어 계획서·공문 초안 등 AI 기능을 쓸 수 없습니다.</p>
+            <button
+              type="button"
+              onClick={() =>
+                // 공급자가 하나도 없으니 id가 겹치지 않는다 — 처음 설정과 같은 클로드(구독 CLI)를 전역 기본으로 되살린다
+                set({ providers: [{ ...blankProvider('claude', 'cli_claude'), name: '클로드' }], default_provider: 'claude' })
+              }
+            >
+              클로드 다시 추가
+            </button>
+          </InfoBox>
+        )}
         {draft.providers.map((p, i) => (isCliKind(p.kind) ? providerCard(p, i) : null))}
         <details className="advanced-providers" open={draft.providers.some((p) => !isCliKind(p.kind))}>
           <summary>고급·옵션 — API 공급자 ({draft.providers.filter((p) => !isCliKind(p.kind)).length})</summary>
@@ -358,64 +525,20 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             <option value="">(없음)</option>
             {draft.providers.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name || p.id} — {PROVIDER_KIND_LABELS[p.kind]}
+                {providerOptionLabel(p.name, p.id, PROVIDER_KIND_LABELS[p.kind])}
               </option>
             ))}
           </select>
         </label>
-        {modules.length > 0 && (
-          <div className="table-wrap">
-            <table className="list stack">
-              <caption className="sr-only">모듈별 공급자 지정</caption>
-              <thead>
-                <tr>
-                  <th scope="col">모듈</th>
-                  <th scope="col">단계</th>
-                  <th scope="col">공급자</th>
-                </tr>
-              </thead>
-              <tbody>
-                {modules.map((m) => {
-                  const eff = effectiveProvider(m.id)
-                  return (
-                    <tr key={m.id}>
-                      <td className="stack-title" data-label="모듈">
-                        <strong>{m.name}</strong>
-                        {!m.uses_llm && <div className="small muted">AI를 쓰지 않음</div>}
-                      </td>
-                      <td className="nowrap" data-label="단계">{m.implemented ? '사용 가능' : `${m.stage}단계 예정`}</td>
-                      <td data-label="공급자">
-                        <label className="sr-only" htmlFor={`s-mod-${m.id}`}>
-                          {m.name} 공급자
-                        </label>
-                        <select
-                          id={`s-mod-${m.id}`}
-                          value={draft.module_providers[m.id] ?? ''}
-                          disabled={!m.uses_llm}
-                          onChange={(e) => {
-                            const mp = { ...draft.module_providers }
-                            if (e.target.value) mp[m.id] = e.target.value
-                            else delete mp[m.id]
-                            set({ module_providers: mp })
-                          }}
-                        >
-                          <option value="">(전역 기본 따름)</option>
-                          {draft.providers.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name || p.id}
-                            </option>
-                          ))}
-                        </select>
-                        {m.uses_llm && !draft.module_providers[m.id] && eff && (
-                          <span className="small muted"> 지금: {eff.name || eff.id}</span>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+        {openModules.length > 0 && moduleTable(openModules, '모듈별 공급자 지정')}
+        {closedModules.length > 0 && (
+          <details className="fold">
+            <summary>공개 전 모듈 {closedModules.length}개 — 아직 쓸 수 없음</summary>
+            <p className="small muted">
+              다음 단계에서 열릴 모듈입니다. 미리 쓰려면 아래 &lsquo;미리 써 보기 모듈&rsquo;에서 고르세요. 공급자를 미리 정해 둘 수도 있습니다.
+            </p>
+            {moduleTable(closedModules, '공개 전 모듈별 공급자 지정')}
+          </details>
         )}
       </section>
 
@@ -426,6 +549,13 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             아직 공개 전인 3단계 이후 모듈입니다. 이 PC에서만 열립니다. 써 본 뒤 기능 요청 탭으로 알려 주세요. 글 문서(계획서·예산표·협조 공문·장소
             확보·시나리오·보도자료)는 모두에게 공개되어 여기서 고르지 않아도 열립니다.
           </p>
+          <p className="small warn-text">
+            완성 전이라 화면·저장 형식이 바뀔 수 있습니다. 실제 행사에 쓸 때는 결과를 꼭 직접 확인하세요. 켠 모듈은 화면에 &lsquo;미리 써 보기&rsquo;로 표시됩니다.
+          </p>
+          <details className="fold" open={previewOnCount > 0}>
+            <summary>
+              모듈 고르기 ({previewOnCount > 0 ? `${previewOnCount}개 켜짐` : '모두 꺼짐'} · 후보 {previewCandidates.length}개)
+            </summary>
           <div className="check-list">
             {previewCandidates.map((m) => (
               <label key={m.id} className="check">
@@ -442,10 +572,11 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                   }
                 />{' '}
                 {m.name} <span className="small muted">({m.stage}단계)</span>
-                {m.env_flag && <span className="small muted"> — 환경변수(UOU_EVENT_HELPER_MODULES)로 열려 있어 여기서는 닫을 수 없습니다</span>}
+                {m.env_flag && <span className="small muted"> — 앱을 켤 때 따로 열어 두어 여기서는 닫을 수 없습니다</span>}
               </label>
             ))}
           </div>
+          </details>
         </section>
       )}
 
@@ -603,11 +734,15 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
 
       {requestsOpen && <RequestConnectionCard value={view.settings.feature_requests} onSaved={onConnectionSaved} />}
       {inboxOpen && (
-        <InboxAdminSettingsCard
-          key={view.settings.feature_requests?.inbox_admin_url ?? ''}
-          value={view.settings.feature_requests}
-          onSaved={onFeatureRequestsSaved}
-        />
+        <details className="fold card advanced-fold">
+          <summary>고급 — 요청함 관리자 설정 (관리자만)</summary>
+          <p className="small muted">기능 요청을 모아 보는 관리자만 씁니다. 다른 분은 열지 않아도 됩니다.</p>
+          <InboxAdminSettingsCard
+            key={view.settings.feature_requests?.inbox_admin_url ?? ''}
+            value={view.settings.feature_requests}
+            onSaved={onFeatureRequestsSaved}
+          />
+        </details>
       )}
 
       {retroOpen && (
@@ -639,7 +774,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         </section>
       )}
 
-      <McpConnectorCard />
+      <McpConnectorCard onPendingChange={setMcpPending} />
 
       <section className="card">
         <h2>공휴일 추가</h2>
@@ -681,7 +816,36 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
       </section>
 
       <div className="actions sticky-actions">
-        {dirty ? <span className="small warn-text">저장하지 않은 변경이 있습니다</span> : <span className="small muted">변경 없음</span>}
+        {saveFailed && error ? (
+          <span className="small error-text near-action" role="status">
+            저장하지 못했습니다: {error}
+            {rootMissing && (
+              <>
+                {' '}
+                <button type="button" className="secondary small-btn" disabled={busy} onClick={() => void save({ createRoot: true })}>
+                  폴더 만들고 저장
+                </button>
+              </>
+            )}
+          </span>
+        ) : dirty && mcpPending ? (
+          // 둘 다 남았으면 한 줄로 — 휴대폰 폭에서 막대가 세 줄로 불어나 아래 칸을 덮지 않게
+          <span className="small warn-text" role="status">
+            저장하지 않은 변경과 MCP 칸에서 적용하지 않은 범위가 있습니다
+          </span>
+        ) : dirty ? (
+          <span className="small warn-text">저장하지 않은 변경이 있습니다</span>
+        ) : mcpPending ? (
+          // MCP 범위만 골라 두었으면 '변경 없음'은 숨긴다(둘이 함께 나오면 헷갈린다)
+          <span className="small warn-text" role="status">
+            MCP 칸의 [이 범위로 적용]을 아직 누르지 않았습니다
+          </span>
+        ) : (
+          <span className="small muted">변경 없음</span>
+        )}
+        {saveFailed && error && mcpPending && (
+          <span className="small warn-text">· MCP 칸의 [이 범위로 적용]도 아직 누르지 않았습니다</span>
+        )}
         <button type="button" onClick={() => void save()} disabled={busy || !dirty}>
           {busy ? '저장 중…' : '설정 저장'}
         </button>

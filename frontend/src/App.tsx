@@ -5,6 +5,7 @@ import {
   appModuleOpen,
   errorMessage,
   FEATURE_INBOX_MODULE,
+  isSessionExpired,
   FEATURE_REQUEST_MODULE,
   INBOX_SCREEN_PATH,
   REQUESTS_SCREEN_PATH,
@@ -46,6 +47,8 @@ import RetroPage from './pages/stage7/RetroPage'
 export default function App() {
   const [view, setView] = useState<SettingsView | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 접속 확인이 끊긴 오류는 [다시 시도]로 풀리지 않는다 — 단추 대신 다시 여는 방법만 보인다
+  const [sessionLost, setSessionLost] = useState(false)
   const location = useLocation()
   // 기능 요청 상황 정보의 '직전 화면 경로 틀' — 앱 안 이동(pushState)마다 적는다(hashchange는 오지 않음)
   useEffect(() => {
@@ -54,10 +57,12 @@ export default function App() {
 
   const reload = useCallback(async () => {
     setError(null)
+    setSessionLost(false)
     try {
       setView(await api.getSettings())
     } catch (e) {
       setError(errorMessage(e))
+      setSessionLost(isSessionExpired(e))
     }
   }, [])
 
@@ -146,9 +151,11 @@ export default function App() {
       <main className="content">
         {error && (
           <ErrorBox message={error}>
-            <button type="button" onClick={() => void reload()}>
-              다시 시도
-            </button>
+            {!sessionLost && (
+              <button type="button" onClick={() => void reload()}>
+                다시 시도
+              </button>
+            )}
           </ErrorBox>
         )}
         {!error && !view && <p className="muted">불러오는 중…</p>}

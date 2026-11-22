@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ApiError,
   api,
@@ -19,6 +19,8 @@ import {
   eventModules,
 } from '../api'
 import { Badge, ErrorBox } from '../components'
+import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
+import { groupModules } from './eventFormLogic'
 import { datePart, formatDateKo, formatWon, timePart, toIsoKst } from '../format'
 
 // 표 입력칸은 비워 둘 수 있게 문자열로 들고 있다가 저장할 때 숫자로 바꾼다.
@@ -157,6 +159,18 @@ function fromEvent(ev: Event): Draft {
   }
 }
 
+/** 복제해 새 행사: 기본정보·프로그램·예산만 가져오고 날짜는 비운다(새 날짜를 꼭 고르게). 일정·문서는 가져오지 않는다. */
+function copyDraft(ev: Event): Draft {
+  const d = fromEvent(ev)
+  return {
+    ...d,
+    date: '',
+    endDate: '',
+    program: d.program.map((r) => ({ ...r, base: {} })),
+    budget: d.budget.map((r) => ({ ...r, base: {} })),
+  }
+}
+
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function toInt(s: string): number {
@@ -188,23 +202,32 @@ function limitFor(name: string, category: string, limits: Record<string, number>
   return null
 }
 
-/** 입력 검사 후 저장 형태로 바꾼다. 문제가 있으면 한국어 메시지 목록을 돌려준다. */
-function toInput(d: Draft): { input?: EventInput; problems: string[] } {
-  const problems: string[] = []
-  if (!d.title.trim()) problems.push('행사명을 입력하세요.')
-  if (!d.date) problems.push('행사 날짜를 고르세요.')
-  if (!HHMM.test(d.startTime)) problems.push('시작 시각을 HH:MM으로 입력하세요.')
-  if (d.endTime && !HHMM.test(d.endTime)) problems.push('종료 시각을 HH:MM으로 입력하세요.')
+/** 입력 문제 하나 — field는 고칠 칸의 id(초점을 옮기고 칸 옆에 문구를 단다). */
+export interface Problem {
+  field: string
+  msg: string
+}
+
+/** 입력 검사 후 저장 형태로 바꾼다. 문제가 있으면 한국어 메시지 목록(칸 id와 함께)을 돌려준다. */
+function toInput(d: Draft): { input?: EventInput; problems: Problem[] } {
+  const problems: Problem[] = []
+  const add = (field: string, msg: string) => problems.push({ field, msg })
+  if (!d.title.trim()) add('f-title', '행사명을 입력하세요.')
+  if (!d.date) add('f-date', '행사 날짜를 고르세요.')
+  if (!HHMM.test(d.startTime)) add('f-start', '시작 시각을 시:분(예: 14:00)으로 입력하세요.')
+  if (d.endTime && !HHMM.test(d.endTime)) add('f-end', '종료 시각을 시:분(예: 17:00)으로 입력하세요.')
   const starts = toIsoKst(d.date, d.startTime)
   const ends = d.endTime ? toIsoKst(d.endDate || d.date, d.endTime) : null
-  if (ends && d.date && (d.endDate || d.date) + d.endTime < d.date + d.startTime) problems.push('종료 시각이 시작 시각보다 빠릅니다.')
+  if (ends && d.date && (d.endDate || d.date) + d.endTime < d.date + d.startTime)
+    add(d.endDate ? 'f-enddate' : 'f-end', '종료 시각이 시작 시각보다 빠릅니다.')
 
   const program = d.program
+    .map((r, idx) => ({ ...r, idx }))
     .filter((r) => r.start || r.end || r.title || r.owner || programHasExtra(r))
-    .map((r, i) => {
-      if (!HHMM.test(r.start)) problems.push(`프로그램 ${i + 1}행: 시작 시각을 HH:MM으로 입력하세요.`)
-      if (r.end && !HHMM.test(r.end)) problems.push(`프로그램 ${i + 1}행: 종료 시각을 HH:MM으로 입력하세요.`)
-      if (!r.title.trim()) problems.push(`프로그램 ${i + 1}행: 내용을 입력하세요.`)
+    .map((r) => {
+      if (!HHMM.test(r.start)) add(`p-${r.idx}-start`, `프로그램 ${r.idx + 1}행: 시작 시각을 시:분으로 입력하세요.`)
+      if (r.end && !HHMM.test(r.end)) add(`p-${r.idx}-end`, `프로그램 ${r.idx + 1}행: 종료 시각을 시:분으로 입력하세요.`)
+      if (!r.title.trim()) add(`p-${r.idx}-title`, `프로그램 ${r.idx + 1}행: 내용을 입력하세요.`)
       return {
         ...r.base,
         start: r.start,
@@ -218,9 +241,10 @@ function toInput(d: Draft): { input?: EventInput; problems: string[] } {
       }
     })
   const items = d.budget
+    .map((r, idx) => ({ ...r, idx }))
     .filter((r) => r.category || r.name || r.unit_price || r.quantity || r.unit || r.basis || r.note)
-    .map((r, i) => {
-      if (!r.name.trim()) problems.push(`예산 ${i + 1}행: 항목명을 입력하세요.`)
+    .map((r) => {
+      if (!r.name.trim()) add(`b-${r.idx}-name`, `예산 ${r.idx + 1}행: 항목명을 입력하세요.`)
       return {
         ...r.base,
         name: r.name.trim(),
@@ -265,13 +289,20 @@ function toInput(d: Draft): { input?: EventInput; problems: string[] } {
 export default function EventFormPage() {
   const { id } = useParams()
   const isEdit = Boolean(id)
+  const [params] = useSearchParams()
+  const copyFrom = isEdit ? null : params.get('from')
   const navigate = useNavigate()
   const [draft, setDraft] = useState<Draft>(EMPTY)
+  // 불러온(또는 처음) 입력 — 지금 입력과 다르면 떠나기 전에 묻는다
+  const [baseline, setBaseline] = useState<Draft>(EMPTY)
+  const [copiedTitle, setCopiedTitle] = useState<string | null>(null)
   const [revision, setRevision] = useState<number | null>(null)
   const [loading, setLoading] = useState(isEdit)
   const [modules, setModules] = useState<ModuleView[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [problems, setProblems] = useState<string[]>([])
+  const [problems, setProblems] = useState<Problem[]>([])
+  const problemBox = useRef<HTMLDivElement>(null)
+  const errorBox = useRef<HTMLDivElement>(null)
   const [conflict, setConflict] = useState(false)
   const [busy, setBusy] = useState(false)
   const [bundles, setBundles] = useState<BundleView[]>([])
@@ -281,22 +312,42 @@ export default function EventFormPage() {
   const [programExtra, setProgramExtra] = useState(false)
 
   const load = useCallback(async () => {
-    if (!id) return
+    if (!id && !copyFrom) {
+      // 같은 화면을 다시 쓰는 경우(복제·기본정보 수정 화면에서 메뉴의 '새 행사'로 옴) 앞 행사의 입력이 남지 않게 비운다
+      setDraft(EMPTY)
+      setBaseline(EMPTY)
+      setCopiedTitle(null)
+      setRevision(null)
+      setProblems([])
+      setProgramExtra(false)
+      return
+    }
     setLoading(true)
+    setCopiedTitle(null)
     setError(null)
     try {
-      const detail = await api.getEvent(id)
-      const d = fromEvent(detail.event)
-      setDraft(d)
-      setProgramExtra(d.program.some(programHasExtra))
-      setRevision(detail.event.revision)
-      setConflict(false)
+      if (id) {
+        const detail = await api.getEvent(id)
+        const d = fromEvent(detail.event)
+        setDraft(d)
+        setBaseline(d)
+        setProgramExtra(d.program.some(programHasExtra))
+        setRevision(detail.event.revision)
+        setConflict(false)
+      } else if (copyFrom) {
+        const detail = await api.getEvent(copyFrom)
+        const d = copyDraft(detail.event)
+        setDraft(d)
+        setBaseline(d)
+        setProgramExtra(d.program.some(programHasExtra))
+        setCopiedTitle(detail.event.title)
+      }
     } catch (e) {
       setError(errorMessage(e))
     } finally {
       setLoading(false)
     }
-  }, [id])
+  }, [id, copyFrom])
 
   useEffect(() => {
     void load()
@@ -335,6 +386,11 @@ export default function EventFormPage() {
   }, [bundleId])
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
+  // 한 번 [만들기]·[저장]에 걸린 뒤에는 고치는 대로 다시 검사해, 고친 칸의 빨간 문구가 바로 사라지게 한다
+  const hasProblems = problems.length > 0
+  useEffect(() => {
+    if (hasProblems) setProblems(toInput(draft).problems)
+  }, [draft, hasProblems])
   const setProgram = (i: number, patch: Partial<ProgramRow>) =>
     setDraft((d) => ({ ...d, program: d.program.map((r, j) => (j === i ? { ...r, ...patch } : r)) }))
   const setBudget = (i: number, patch: Partial<BudgetRow>) =>
@@ -347,20 +403,58 @@ export default function EventFormPage() {
   }
   const overCount = draft.budget.filter((r) => overLimit(r)).length
   const knownBundle = bundles.some((b) => b.id === draft.templateBundle)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const guard = useLeaveGuard(dirty && !busy)
+  const problemOf = (field: string) => problems.find((p) => p.field === field)?.msg
+  // 칸 옆 문구와 aria 속성. 고치면(값이 바뀌면) 다음 [만들기]·[저장] 때 다시 검사한다
+  const invalid = (field: string) => {
+    const msg = problemOf(field)
+    return msg ? { 'aria-invalid': true as const, 'aria-describedby': `${field}-err` } : {}
+  }
+  const fieldErr = (field: string) => {
+    const msg = problemOf(field)
+    return msg ? (
+      <span id={`${field}-err`} className="small error-text field-err">
+        {msg}
+      </span>
+    ) : null
+  }
+  const moduleGroups = groupModules(modules)
+
+  /** 첫 문제 칸으로 화면을 옮기고 초점을 준다(접힌 칸이면 펼친다). 칸을 못 찾으면 오류 상자로. */
+  const focusFirstProblem = (ps: Problem[]) => {
+    requestAnimationFrame(() => {
+      const el = ps.length ? document.getElementById(ps[0].field) : null
+      if (el) {
+        const det = el.closest('details')
+        if (det && !det.open) det.open = true
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        ;(el as HTMLElement).focus({ preventScroll: true })
+      } else {
+        problemBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        problemBox.current?.focus({ preventScroll: true })
+      }
+    })
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     const { input, problems: ps } = toInput(draft)
     setProblems(ps)
-    if (!input) return
+    if (!input) {
+      focusFirstProblem(ps)
+      return
+    }
     setBusy(true)
     try {
       if (isEdit && id) {
         const res = await api.updateEvent(id, input, revision ?? 0)
+        setBaseline(draft)
         navigate(`/events/${encodeURIComponent(eventOf(res).id)}`)
       } else {
         const res = await api.createEvent(input)
+        setBaseline(draft)
         navigate(`/events/${encodeURIComponent(eventOf(res).id)}`)
       }
     } catch (err) {
@@ -368,9 +462,34 @@ export default function EventFormPage() {
       // 본문 없는 409는 errorFromBody가 'revision_conflict'로 바꾼다.
       if (err instanceof ApiError && err.code === 'revision_conflict') setConflict(true)
       else setError(errorMessage(err))
+      requestAnimationFrame(() => errorBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
     } finally {
       setBusy(false)
     }
+  }
+
+  const moduleCheck = (m: ModuleView, kind: 'open' | 'preview' | 'closed' = 'open') => {
+    const checked = draft.modules.includes(m.id)
+    // 공개 전 모듈은 새로 고를 수 없다(예전에 골라 둔 것은 풀 수 있게 둔다)
+    const locked = kind === 'closed' && !checked
+    return (
+      <label key={m.id} className={`check${locked ? ' muted' : ''}`}>
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={locked}
+          onChange={(e) => set({ modules: e.target.checked ? [...draft.modules, m.id] : draft.modules.filter((x) => x !== m.id) })}
+        />
+        {m.name}
+        {kind === 'preview' && (
+          <>
+            {' '}
+            <Badge tone="warn">미리 써 보기</Badge>
+          </>
+        )}
+        {kind === 'closed' && <span className="small muted"> ({m.stage}단계 예정)</span>}
+      </label>
+    )
   }
 
   if (loading) return <p className="muted">불러오는 중…</p>
@@ -386,6 +505,13 @@ export default function EventFormPage() {
         )}
       </div>
 
+      {copiedTitle && (
+        <div className="notice" role="status">
+          <strong>'{copiedTitle}'의 기본정보·프로그램·예산을 복사했습니다.</strong>
+          <p className="small">날짜는 비워 두었습니다 — 새 날짜를 고르고 행사명도 확인하세요. 일정표 상태와 문서는 복사하지 않습니다.</p>
+        </div>
+      )}
+      <div ref={errorBox}>
       {conflict && (
         <div className="notice notice-error" role="alert">
           <strong>다른 곳에서 바뀌었습니다 — 다시 불러오기</strong>
@@ -398,12 +524,23 @@ export default function EventFormPage() {
         </div>
       )}
       {error && <ErrorBox message={error} />}
+      </div>
       {problems.length > 0 && (
-        <div className="notice notice-error" role="alert">
+        <div className="notice notice-error" role="alert" ref={problemBox} tabIndex={-1}>
           <strong>입력을 확인하세요.</strong>
           <ul>
             {problems.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p.field + p.msg}>
+                <a
+                  href={`#${p.field}`}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    focusFirstProblem([p])
+                  }}
+                >
+                  {p.msg}
+                </a>
+              </li>
             ))}
           </ul>
         </div>
@@ -414,7 +551,8 @@ export default function EventFormPage() {
         <div className="grid-2">
           <label htmlFor="f-title">
             행사명 (필수)
-            <input id="f-title" value={draft.title} onChange={(e) => set({ title: e.target.value })} required />
+            <input id="f-title" value={draft.title} onChange={(e) => set({ title: e.target.value })} required {...invalid('f-title')} />
+            {fieldErr('f-title')}
           </label>
           <label htmlFor="f-kind">
             종류
@@ -440,25 +578,29 @@ export default function EventFormPage() {
         <div className="grid-3">
           <label htmlFor="f-date">
             날짜 (필수)
-            <input id="f-date" type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} required />
+            <input id="f-date" type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} required {...invalid('f-date')} />
+            {fieldErr('f-date')}
             <span className="hint" aria-live="polite">
               {draft.date ? formatDateKo(draft.date) : ' '}
             </span>
           </label>
           <label htmlFor="f-start">
             시작 시각 (필수)
-            <input id="f-start" type="time" value={draft.startTime} onChange={(e) => set({ startTime: e.target.value })} required />
+            <input id="f-start" type="time" value={draft.startTime} onChange={(e) => set({ startTime: e.target.value })} required {...invalid('f-start')} />
+            {fieldErr('f-start')}
           </label>
           <label htmlFor="f-end">
             종료 시각
-            <input id="f-end" type="time" value={draft.endTime} onChange={(e) => set({ endTime: e.target.value })} />
+            <input id="f-end" type="time" value={draft.endTime} onChange={(e) => set({ endTime: e.target.value })} {...invalid('f-end')} />
+            {fieldErr('f-end')}
           </label>
         </div>
         <details>
           <summary>여러 날에 걸친 행사</summary>
           <label htmlFor="f-enddate">
             종료 날짜 (비우면 시작일과 같음)
-            <input id="f-enddate" type="date" value={draft.endDate} onChange={(e) => set({ endDate: e.target.value })} />
+            <input id="f-enddate" type="date" value={draft.endDate} onChange={(e) => set({ endDate: e.target.value })} {...invalid('f-enddate')} />
+            {fieldErr('f-enddate')}
             <span className="hint">{draft.endDate ? formatDateKo(draft.endDate) : ' '}</span>
           </label>
         </details>
@@ -562,13 +704,16 @@ export default function EventFormPage() {
                     </td>
                   )}
                   <td data-label="시작">
-                    <input aria-label={`${i + 1}행 시작`} type="time" value={r.start} onChange={(e) => setProgram(i, { start: e.target.value })} />
+                    <input id={`p-${i}-start`} aria-label={`${i + 1}행 시작`} type="time" value={r.start} onChange={(e) => setProgram(i, { start: e.target.value })} {...invalid(`p-${i}-start`)} />
+                    {fieldErr(`p-${i}-start`)}
                   </td>
                   <td data-label="종료">
-                    <input aria-label={`${i + 1}행 종료`} type="time" value={r.end} onChange={(e) => setProgram(i, { end: e.target.value })} />
+                    <input id={`p-${i}-end`} aria-label={`${i + 1}행 종료`} type="time" value={r.end} onChange={(e) => setProgram(i, { end: e.target.value })} {...invalid(`p-${i}-end`)} />
+                    {fieldErr(`p-${i}-end`)}
                   </td>
                   <td data-label="내용">
-                    <input aria-label={`${i + 1}행 내용`} value={r.title} onChange={(e) => setProgram(i, { title: e.target.value })} />
+                    <input id={`p-${i}-title`} aria-label={`${i + 1}행 내용`} value={r.title} onChange={(e) => setProgram(i, { title: e.target.value })} {...invalid(`p-${i}-title`)} />
+                    {fieldErr(`p-${i}-title`)}
                   </td>
                   <td data-label="담당">
                     <input aria-label={`${i + 1}행 담당`} value={r.owner} onChange={(e) => setProgram(i, { owner: e.target.value })} />
@@ -669,7 +814,8 @@ export default function EventFormPage() {
                       />
                     </td>
                     <td data-label="항목">
-                      <input aria-label={`${i + 1}행 항목`} value={r.name} onChange={(e) => setBudget(i, { name: e.target.value })} />
+                      <input id={`b-${i}-name`} aria-label={`${i + 1}행 항목`} value={r.name} onChange={(e) => setBudget(i, { name: e.target.value })} {...invalid(`b-${i}-name`)} />
+                      {fieldErr(`b-${i}-name`)}
                     </td>
                     <td data-label="단가(원)">
                       <input
@@ -751,21 +897,28 @@ export default function EventFormPage() {
         {modules.length > 0 && (
           <fieldset>
             <legend>이 행사에서 쓸 모듈</legend>
+            <p className="small muted">고른 모듈의 업무만 일정표에 들어가고, [6종 모두 만들기]도 고른 문서만 만듭니다.</p>
             <div className="check-list">
-              {modules.map((m) => (
-                <label key={m.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={draft.modules.includes(m.id)}
-                    onChange={(e) =>
-                      set({ modules: e.target.checked ? [...draft.modules, m.id] : draft.modules.filter((x) => x !== m.id) })
-                    }
-                  />
-                  {m.name}
-                  {!m.implemented && <span className="small muted"> ({m.stage}단계 예정)</span>}
-                </label>
-              ))}
+              {moduleGroups.open.map((m) => moduleCheck(m))}
             </div>
+            {moduleGroups.preview.length > 0 && (
+              <div className="module-group">
+                <p className="small">
+                  <Badge tone="warn">미리 써 보기</Badge> 설정에서 미리 열어 둔 모듈입니다. 완성 전이라 화면과 저장 방식이 바뀔 수 있으니, 실제 행사에
+                  쓸 때는 결과를 꼭 확인하세요.
+                </p>
+                <div className="check-list">{moduleGroups.preview.map((m) => moduleCheck(m, 'preview'))}</div>
+              </div>
+            )}
+            {moduleGroups.closed.length > 0 && (
+              <details className="module-group">
+                <summary>아직 공개 전인 모듈 ({moduleGroups.closed.length})</summary>
+                <p className="small muted">
+                  다음 단계에 열릴 기능이라 지금은 고를 수 없습니다. 미리 써 보려면 설정의 '미리 써 보기'에서 여세요.
+                </p>
+                <div className="check-list">{moduleGroups.closed.map((m) => moduleCheck(m, 'closed'))}</div>
+              </details>
+            )}
           </fieldset>
         )}
         <label htmlFor="f-bundle">
@@ -795,11 +948,23 @@ export default function EventFormPage() {
       <div className="actions sticky-actions">
         <span className="muted small">
           {draft.date ? `${formatDateKo(draft.date)} ${draft.startTime}` : '날짜 미정'} · 예산 합계 {formatWon(total)}
+          {dirty && ' · 저장 안 됨'}
         </span>
+        {problems.length > 0 && (
+          <button type="button" className="secondary small-btn" onClick={() => focusFirstProblem(problems)}>
+            입력 확인 필요 {problems.length}건
+          </button>
+        )}
+        {(error || conflict) && (
+          <span className="small error-text" role="status">
+            {conflict ? '다른 곳에서 먼저 저장됐습니다 — 위 안내를 보세요' : '저장하지 못했습니다 — 위 안내를 보세요'}
+          </span>
+        )}
         <button type="submit" disabled={busy}>
           {busy ? '저장 중…' : isEdit ? '저장' : '만들기'}
         </button>
       </div>
+      <LeaveGuardDialog guard={guard} saveLabel={isEdit ? '저장' : '만들기'} what="입력한 내용" />
     </form>
   )
 }

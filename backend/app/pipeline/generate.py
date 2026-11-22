@@ -189,6 +189,17 @@ def fact_prose(ctx: DocContext, part: str) -> dict[str, str]:
     return dict(fn(ctx.report_facts, part))
 
 
+def missing_labels(fields: list[str]) -> list[str]:
+    """빈 필수 칸의 화면 이름(장소·일시 등). 'venue.name' 같은 내부 칸 이름은 보여 주지 않는다."""
+    from app.events.artifacts import FIELD_LABELS
+    return list(dict.fromkeys(FIELD_LABELS.get(f, FIELD_LABELS.get(f.split(".")[0], "기타 기본정보")) for f in fields))
+
+
+def missing_text(fields: list[str]) -> str:
+    return ("필수 기본정보가 비어 있습니다: " + ", ".join(missing_labels(fields))
+            + " — 행사 화면 오른쪽 위 [기본정보 수정]에서 채운 뒤 다시 만드세요.")
+
+
 def prepare(ctx: DocContext, request: GenerateRequest) -> Prepared:
     """입력을 검사하고 초안 지침을 조립한다. 막을 일이면 PipelineError."""
     mid = ctx.module_id
@@ -197,7 +208,7 @@ def prepare(ctx: DocContext, request: GenerateRequest) -> Prepared:
         raise PipelineError("이 문서는 부분(part)별로 다시 만들 수 없습니다")
     missing = ds.missing_requires(ctx.event, mid)
     if missing:
-        raise PipelineError("필수 기본정보가 비어 있습니다: " + ", ".join(missing), detail=missing)
+        raise PipelineError(missing_text(missing), detail=missing)
     snapshot = ds.take_snapshot(ctx.event, ctx.folder, mid)
     if mid == "budget_table":   # 예산표 문서는 코드가 전부 만든다(AI 호출 없음)
         return Prepared(ctx=ctx, request=request, settings=ctx.settings, provider=None, snapshot=snapshot)

@@ -160,6 +160,9 @@ def env(tmp_path, monkeypatch):
     root = tmp_path / "events"
     root.mkdir()
     _, event, folder = make_event(root)
+    # 일정표는 이 행사에서 고른 모듈의 업무만 보인다 — 영수증 모듈을 고른 행사로
+    event = event.model_copy(update={"modules": ["schedule", "receipts"]})
+    (folder / "event.json").write_text(event.model_dump_json(indent=2), encoding="utf-8")
     cfg = tmp_path / "config"
     cfg.mkdir()
     s = Settings()

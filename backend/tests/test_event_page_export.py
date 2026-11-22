@@ -252,7 +252,61 @@ def test_contact_phone_and_mail_links():
 def test_ended_view_text_for_canceled():
     h = html_of(built(i1__event_status="취소"))
     assert "이 행사는 취소되었습니다." in h
-    assert "이 행사 안내는 종료되었습니다." in html_of()
+    after = datetime(2026, 12, 11, 9, 0, tzinfo=KST)
+    assert "이 행사 안내는 종료되었습니다." in html_of(now=after)
+
+
+def test_ended_text_by_status_and_time():
+    """닫은 안내 화면 문구: 취소·연기는 그 상태, 정상은 행사가 끝난 뒤만 '종료', 끝나기 전에 닫았으면 '잠시 닫음'."""
+    before = datetime(2026, 12, 1, 9, 0, tzinfo=KST)
+    after = datetime(2026, 12, 10, 17, 0, 1, tzinfo=KST)
+    i = X.info_of(built())
+    assert X.ended_text(i, before) == X.PAUSED_TEXT and "종료" not in X.PAUSED_TEXT
+    assert X.ended_text(i, after) == X.ENDED_TEXT
+    assert X.ended_text({**i, "event_status": "연기"}, after) == X.POSTPONED_TEXT and "추후 안내" in X.POSTPONED_TEXT
+    assert X.ended_text({**i, "event_status": "취소"}, before) == X.CANCELED_TEXT
+    assert X.ended_text({**i, "ends_at": None}, datetime(2026, 12, 10, 14, 0, 1, tzinfo=KST)) == X.ENDED_TEXT, "종료 시각 없으면 시작"
+    h = html_of(built(i1__event_status="연기"), ended=True, now=before)
+    assert 'id="info-ended-msg">' + X.POSTPONED_TEXT + "." in h and X.ENDED_TEXT not in h
+    assert X.PAUSED_TEXT + "." in html_of(ended=True, now=before)
+
+
+def test_ended_text_matches_page_js():
+    """HTML 판 JS(infoEndedText)도 같은 말을 고른다 — 방문자 기기 시각으로 다시 고르므로 둘이 같아야 한다."""
+    cases = []
+    for es in ("정상", "연기", "취소"):
+        for iso in ("2026-12-01T09:00:00+09:00", "2026-12-10T17:00:01+09:00"):
+            cases.append(({"event_status": es, "ends_at": "2026-12-10T17:00:00+09:00"}, iso))
+    cases.append(({"event_status": "정상", "starts_at": "2026-12-10T14:00:00+09:00"}, "2026-12-10T15:00:00+09:00"))
+    js = X.page_fragments().js + "\nconsole.log(JSON.stringify(" + json.dumps([[c, t] for c, t in cases]) + \
+        ".map(function(x){return infoEndedText(x[0], Date.parse(x[1]));})));"
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout.strip().splitlines()[-1])
+    want = [X.ended_text(c, datetime.fromisoformat(t)) + "." for c, t in cases]
+    assert got == want
+
+
+RO_CASES = [("가상학과 052-000-0000", "으로"), ("052-000-0001", "로"), ("052-000-0002", "로"), ("052-000-0003", "으로"),
+            ("052-000-0004", "로"), ("052-000-0005", "로"), ("052-000-0006", "으로"), ("052-000-0007", "로"),
+            ("052-000-0008", "로"), ("052-000-0009", "로"), ("virtual@" + "example.com", "으로"),
+            ("virtual@" + "example.ac.kr", "로"), ("virtual@" + "example.net", "으로"), ("x@" + "example.co", "로"),
+            ("가상학과", "로"), ("가상팀", "으로"), ("가상실", "로"), ("가상학과(052-000-0000)", "으로"),
+            ("가상학과 사무실.", "로"), ("", "(으)로")]
+
+
+@pytest.mark.parametrize("text, want", RO_CASES)
+def test_josa_ro(text, want):
+    assert X.josa_ro(text) == want
+
+
+def test_josa_ro_matches_page_js_and_check_band():
+    js = X.page_fragments().js + "\nconsole.log(JSON.stringify(" + json.dumps([t for t, _ in RO_CASES]) + ".map(infoRo)));"
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == [w for _, w in RO_CASES]
+    h = html_of()
+    assert "(으)로" not in h
 
 
 def test_preview_view_width_and_fixed_now():
@@ -591,3 +645,10 @@ def test_export_writes_marker_and_meta_under_lock(tmp_path, fake_ep, monkeypatch
     assert seen == [True] and fake_ep["locked"].count("e_virtual01") == 2
     saved = pages.read_inputs(tmp_path, "event_page")
     assert saved.export_marker == res.marker and saved.fee == "1만 원"      # 다시 읽어 덮지 않았다
+
+
+def test_ended_texts_match_close_dialog():
+    """[닫기] 확인 창(eventPageLogic.closedNoticeLines)이 보여 주는 문구 = 참석자 화면 문구."""
+    src = (Path(__file__).resolve().parents[2] / "frontend/src/pages/stage5/eventPageLogic.ts").read_text(encoding="utf-8")
+    for t in (X.CANCELED_TEXT, X.POSTPONED_TEXT, X.PAUSED_TEXT, X.ENDED_TEXT):
+        assert f"'{t}.'" in src, t

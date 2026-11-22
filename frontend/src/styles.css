@@ -1362,3 +1362,91 @@ details > summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- mcp ---- */
+/* 설정 'Claude 데스크톱 연결(MCP)' 카드: 적용 안 한 범위·다시 등록 알림, 등록 순서 목록 */
+.mcp-warn {
+  background: var(--color-surface-pearl);
+  border-color: var(--color-hairline);
+  border-left-color: var(--color-status-caution);
+}
+.mcp-steps { padding-left: 1.4rem; margin: var(--space-xs) 0 var(--space-md); }
+.mcp-steps > li { margin-bottom: var(--space-sm); }
+.mcp-steps p { margin: var(--space-xxs) 0; }
+.mcp-advanced { margin: var(--space-sm) 0; }
+.mcp-advanced > summary { cursor: pointer; }
+
+/* ---- onboard ---- */
+/* 처음 실행·설정: 오류 상자로 초점을 옮길 때 테두리가 튀지 않게 */
+.focus-target:focus {
+  outline: none;
+}
+/* 누른 단추 바로 옆의 오류 글 — 긴 글도 줄을 바꿔 보인다 */
+.near-action {
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* 경로처럼 긴 글은 아무 데서나 줄을 바꾼다 */
+.path-text {
+  overflow-wrap: anywhere;
+}
+/* 글 속 링크처럼 보이는 단추(기본 경로로 되돌리기) */
+button.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  color: var(--color-link-on-light);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+/* 연결 시험 안내 속 명령 — 역따옴표 대신 상자로 */
+code.cmd {
+  background: var(--color-canvas-warm);
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+  padding: 0 0.3em;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+/* 설정의 접어 두는 묶음(공개 전 모듈·미리 써 보기 고르기·관리자용 고급) */
+details.fold {
+  margin-top: var(--space-md);
+}
+details.fold > summary {
+  font-weight: 600;
+}
+details.advanced-fold > .card {
+  margin-top: var(--space-sm);
+}
+
+/* ---- stage1 ---- */
+.field-err {
+  display: block;
+  margin-top: 2px;
+}
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  outline: 2px solid var(--color-status-error);
+  outline-offset: 1px;
+}
+.module-group {
+  margin-top: 0.75rem;
+}
+.preview-note {
+  margin: 0.5rem 0 0.25rem;
+}
+.late-start {
+  margin: 0.5rem 0 0.75rem;
+}
+.trash-list {
+  margin-top: 1rem;
+}
+.trash-list li {
+  justify-content: space-between;
+  padding: 0.25rem 0;
+}

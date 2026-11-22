@@ -32,6 +32,9 @@ class ScheduleTask(BaseModel):
     # 3단계: '진행 중' 올리기에 함께 보는 모듈(docs/stage3-design.md 8장). module 또는 이 목록의 모듈 중
     # 하나라도 산출물을 만들면 '진행 중'이 된다. 예: D-3 출력 업무 = 명패 + 서명부·자리배치
     related_modules: list[str] = Field(default_factory=list)
+    # 사람 업무(module=None)가 이어진 모듈 — 일정표에 보일지 정할 때만 본다('진행 중' 올리기와는 무관).
+    # 비어 있으면 선행 업무(depends_on)의 모듈·related_modules로 정한다(app.schedule.template.linked_modules)
+    for_modules: list[str] = Field(default_factory=list)
 
     def touches(self, module_id: str) -> bool:
         """이 업무가 그 모듈과 이어졌는지(연결 모듈 또는 함께 보는 모듈)."""

@@ -57,18 +57,18 @@ def test_event_title_passes_and_clean_text_has_no_findings(tmp_path):
 
 
 @pytest.mark.parametrize("line, kind", [
-    ("12월 10일에 만납니다.", "표식"),
-    ("2026. 12. 10.에 엽니다.", "표식"),
-    ("목요일에 엽니다.", "요일"),
-    ("14:00에 시작합니다.", "표식"),
-    ("오후 2시에 시작합니다.", "표식"),
-    ("가상관 101호에서 열립니다.", "표식"),
-    ("참가비 10,000원입니다.", "금액"),
-    ("참가비는 1만 원입니다.", "금액"),
-    ("80명까지 받습니다.", "인원"),
-    ("선착순으로 받습니다.", "인원"),
-    ("052-000-0000으로 문의하세요.", "표식"),
-    ("virtual@example.com으로 문의하세요.", "표식"),
+    ("12월 10일에 만납니다.", "날짜 섞임"),
+    ("2026. 12. 10.에 엽니다.", "날짜 섞임"),
+    ("목요일에 엽니다.", "요일 섞임"),
+    ("14:00에 시작합니다.", "시각 섞임"),
+    ("오후 2시에 시작합니다.", "시각 섞임"),
+    ("가상관 101호에서 열립니다.", "장소 섞임"),
+    ("참가비 10,000원입니다.", "금액 섞임"),
+    ("참가비는 1만 원입니다.", "금액 섞임"),
+    ("80명까지 받습니다.", "인원 섞임"),
+    ("선착순으로 받습니다.", "인원 섞임"),
+    ("052-000-0000으로 문의하세요.", "연락처 섞임"),
+    ("virtual@example.com으로 문의하세요.", "연락처 섞임"),
 ])
 def test_fact_leaks_are_errors(tmp_path, line, kind):
     fs = I.check(make_event(), tmp_path, "첫 줄은 괜찮습니다.\n" + line)
@@ -104,13 +104,33 @@ def test_contact_forms_raised_to_error(tmp_path):
     assert len(contact) == 2 and all(f.level == "오류" for f in contact)
 
 
+def test_leak_kind_names_are_plain_words(tmp_path):
+    """검사 판 이름표는 사람이 읽는 말 — '표식'(개발 말)이 아니라 무엇이 섞였는지(날짜·시각·장소·연락처 섞임)."""
+    fs = I.check(make_event(), tmp_path, "12월 10일 14:00 가상관 101호, 문의 052-000-0000")
+    ks = kinds(fs)
+    assert {"날짜 섞임", "시각 섞임", "장소 섞임", "연락처 섞임"} <= ks and "표식" not in ks
+
+
+def test_every_leak_kind_has_plain_label():
+    """사실 섞임 종류 전부(행사명 포함)가 '…섞임' 이름표를 갖고, 그 이름이 FindingKind 안에 있으며 화면(api.ts)과 같다."""
+    import typing
+    from pathlib import Path
+    from app.contracts import FindingKind
+    allowed = set(typing.get_args(FindingKind))
+    api_ts = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "api.ts").read_text(encoding="utf-8")
+    for k in [*pv.LEAK_KINDS, "금액", "인원"]:
+        label = I._FINDING_KIND[k]
+        assert label.endswith("섞임") and label in allowed and f"'{label}'" in api_ts
+    assert I._FINDING_KIND_OTHER in allowed and I._FINDING_KIND_OTHER != "표식"
+
+
 def test_length_limits(tmp_path):
     ev = make_event()
     assert "문자 길이" in kinds(I.check(ev, tmp_path, "가" * 1201))
     assert "문자 길이" not in kinds(I.check(ev, tmp_path, "가" * 1200))
     assert "문자 길이" in kinds(I.check(ev, tmp_path, "가" * 81, kind="headline"))
     assert I.check(ev, tmp_path, "가상 업무 도구를 나누는 자리", kind="headline") == []
-    assert "표식" in kinds(I.check(ev, tmp_path, "12월 10일 사례 공유", kind="headline"))
+    assert "날짜 섞임" in kinds(I.check(ev, tmp_path, "12월 10일 사례 공유", kind="headline"))
     with pytest.raises(ValueError):
         I.check(ev, tmp_path, "x", kind="nope")  # type: ignore[arg-type]
 
@@ -119,12 +139,12 @@ def test_program_kind_dates_warn_names_error_only_when_hidden(tmp_path):
     ev = make_event()
     write_names(tmp_path, guests={"1": "가상총"})
     fs = I.check(ev, tmp_path, "12월 10일 개회", kind="program", show_names=False)
-    assert kinds(fs) == set() and "표식" in kinds(fs, "주의")
+    assert kinds(fs) == set() and "날짜 섞임" in kinds(fs, "주의")
     fs = I.check(ev, tmp_path, "환영사 — 가상총 총장", kind="program", show_names=False)
     assert "이름" in kinds(fs)
     fs = I.check(ev, tmp_path, "환영사 — 가상총 총장", kind="program", show_names=True)
     assert "이름" not in kinds(fs) and "이름" in kinds(fs, "주의")
-    assert "표식" in kinds(I.check(ev, tmp_path, "문의 052-000-0000", kind="program", show_names=True))
+    assert "연락처 섞임" in kinds(I.check(ev, tmp_path, "문의 052-000-0000", kind="program", show_names=True))
 
 
 def test_program_kind_reads_show_names_from_inputs(tmp_path):
@@ -219,7 +239,7 @@ async def test_draft_findings_flag_leaks(tmp_path, fake):
     fake["answer"] = "12월 10일 가상관 101호에서 가상일 님이 발표합니다. 참가비 5,000원."
     res = await I.draft(make_event(), tmp_path, SETTINGS, secret_getter=lambda pid: None)
     assert I.has_errors(res.findings)
-    assert {"표식", "이름", "금액"} <= kinds(res.findings)
+    assert {"날짜 섞임", "장소 섞임", "이름", "금액 섞임"} <= kinds(res.findings)
 
 
 def test_clean_draft_trims():

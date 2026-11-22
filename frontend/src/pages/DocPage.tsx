@@ -23,12 +23,14 @@ import {
 } from '../api'
 import { Badge, ErrorBox, InfoBox } from '../components'
 import { ChangeBand } from '../components/ChangeBand'
+import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
 import MarkdownView, { scrollToLine } from '../components/MarkdownView'
 import { useJob } from '../hooks/useJob'
 import BudgetSuggest from './doc/BudgetSuggest'
 import ExportPanel from './doc/ExportPanel'
 import InputsForm from './doc/InputsForm'
 import PdfPreview from './doc/PdfPreview'
+import { fieldLabels, findingKindLabel, pointsToSettings, splitErrorDetail } from './doc/docText'
 import { externalSourceLabel, generationLabel, isDiscardedRewrite, isDocModule, latestAiGeneration, refillKeyLabel, seconds, shortStamp } from './doc/util'
 import './doc/doc.css'
 import ReportPage from './stage7/ReportPage'
@@ -93,6 +95,13 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   const dirty = draft !== draftBase
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
+  // 문서별 입력(접이식 칸)의 저장하지 않은 고침 — [만들기] 전에 먼저 저장하고, 떠날 때 묻는다
+  const [inputsDirty, setInputsDirty] = useState(false)
+  const saveInputsRef = useRef<(() => Promise<boolean>) | null>(null)
+  const [inputsOpen, setInputsOpen] = useState<boolean | null>(null)
+  // 방금 끝난 작업 알림(진행 표시는 끝나면 사라지므로). 어떤 작업을 시작했는지 기억해 둔다
+  const jobKindRef = useRef<'generate' | 'export' | null>(null)
+  const [doneMsg, setDoneMsg] = useState<{ kind: 'generate' | 'export'; text: string } | null>(null)
 
   /** 받은 DocView를 반영한다. 고치던 원고가 없을 때만 편집 칸도 새 원고로 바꾼다. */
   const applyDoc = useCallback((v: DocView, force = false) => {
@@ -136,19 +145,23 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   }, [eventId, module, reload])
 
   const { job, active: jobActive, cancel, cancelling, error: pollError } = useJob(jobId, jobInitial, {
-    onFinish: () => void reload(),
+    onFinish: (j) => {
+      void reload()
+      const kind = jobKindRef.current
+      jobKindRef.current = null
+      if (j.state !== 'done' || !kind) return
+      const at = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })
+      setDoneMsg(
+        kind === 'export'
+          ? { kind, text: `파일을 다 만들었습니다(${at}). 아래 [내려받기]를 누르세요.` }
+          : { kind, text: `원고를 다 만들었습니다(${at}). 아래 미리보기와 검사 결과를 확인하세요.` },
+      )
+    },
   })
 
-  // 저장하지 않은 원고가 있으면 창을 닫을 때 묻는다
-  useEffect(() => {
-    if (!dirty) return
-    const h = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', h)
-    return () => window.removeEventListener('beforeunload', h)
-  }, [dirty])
+  // 저장하지 않은 원고·문서별 입력이 있으면 창을 닫거나 앱 안 링크로 떠날 때 묻는다
+  const guard = useLeaveGuard(dirty || inputsDirty)
+  const onInputsDirty = useCallback((d: boolean) => setInputsDirty(d), [])
 
   // 문서 생성에 AI를 쓰는가. 예산표는 매니페스트상 uses_llm(항목 제안용)이지만 문서는 코드가 만든다
   // — 추가 지침을 띄우지 않는다.
@@ -181,25 +194,42 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
     }
   }
 
-  const startJob = (v: JobView) => {
+  const startJob = (v: JobView, kind: 'generate' | 'export') => {
+    jobKindRef.current = kind
+    setDoneMsg(null)
     setJobInitial(v)
     setJobId(v.id)
   }
 
+  /** 저장하지 않은 문서별 입력이 있으면 먼저 저장한다(옛 입력으로 만들지 않게). 저장에 실패하면 거짓. */
+  const saveInputsFirst = async (): Promise<boolean> => {
+    if (!inputsDirty || !saveInputsRef.current) return true
+    const ok = await saveInputsRef.current()
+    if (!ok) {
+      setInputsOpen(true)
+      setActionError('문서별 입력을 저장하지 못해 멈췄습니다. 아래 문서별 입력 칸의 안내를 보고 고친 뒤 다시 누르세요.')
+    }
+    return ok
+  }
+
   const generate = () =>
     act(async () => {
-      startJob(await api.generateDoc(eventId, module, { extra_instruction: extra, replace_current: replaceCurrent }))
+      const hadInputs = inputsDirty
+      if (!(await saveInputsFirst())) return
+      startJob(await api.generateDoc(eventId, module, { extra_instruction: extra, replace_current: replaceCurrent }), 'generate')
+      if (hadInputs) setActionMsg('고친 문서별 입력을 먼저 저장하고 만들기 시작했습니다.')
     })
 
   const exportDoc = async (formats: Array<'hwpx' | 'pdf'>) => {
     setActionError(null)
     const v = await api.exportDoc(eventId, module, { formats })
-    startJob(v)
+    startJob(v, 'export')
   }
 
   const refill = () =>
     act(async () => {
       if (!doc) return
+      if (!(await saveInputsFirst())) return
       let r = await api.refillDoc(eventId, module, { base_sha256: doc.sha256 })
       if (!r.saved && r.needs_confirm.length > 0) {
         const ok = window.confirm(
@@ -213,8 +243,8 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
       if (r.regenerated) parts.push('예산표를 지금 값으로 다시 만들었습니다')
       else parts.push(r.replaced.length > 0 ? `다시 채운 표: ${r.replaced.join(', ')}` : '바뀐 표가 없습니다')
       if (r.parts_saved?.length) parts.push(`함께 다시 채움: ${r.parts_saved.map(refillKeyLabel).join(', ')}`)
-      if (r.not_in_document.length > 0) parts.push(`원고에 없는 블록: ${r.not_in_document.join(', ')}`)
-      if (r.orphaned.length > 0) parts.push(`쓰이지 않는 블록: ${r.orphaned.join(', ')}`)
+      if (r.not_in_document.length > 0) parts.push(`원고에 자리가 없어 채우지 못한 표: ${r.not_in_document.join(', ')}`)
+      if (r.orphaned.length > 0) parts.push(`원고에 있지만 쓰이지 않는 표: ${r.orphaned.join(', ')}`)
       setActionMsg(parts.join(' · '))
     })
 
@@ -303,6 +333,8 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   // 장소 사용 신청 기한 주의(오늘 기준) — 화면 위에 띠로. 어느 문서에 띄울지는 서버가 정한다
   // (stale.VENUE_NOTICE_MODULES = 장소 확보만). 화면은 모듈을 따로 거르지 않고 받은 notice만 그린다.
   const venueNotice = venueDeadlineText(doc)
+  // 문서별 입력 칸: 원고가 없으면 펼치고, 있으면 접는다(누르면 바뀜). 저장하지 않은 입력이 있으면 늘 펼친다
+  const inputsShown = inputsDirty || (inputsOpen ?? !hasDoc)
 
   return (
     <div className="page doc-page">
@@ -330,7 +362,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
       {notInEvent && <InfoBox>이 문서는 행사 기본정보의 '쓸 모듈'에 들어 있지 않습니다. 만들 수는 있지만 일정표에는 나오지 않습니다.</InfoBox>}
       {doc.missing_requires.length > 0 && (
         <InfoBox>
-          먼저 기본정보에 넣어야 할 것: {doc.missing_requires.join(', ')} — <Link to={`${eventLink}/edit`}>기본정보 수정</Link>
+          먼저 기본정보에 넣어야 할 것: {fieldLabels(doc.missing_requires).join(', ')} — <Link to={`${eventLink}/edit`}>기본정보 수정</Link>
         </InfoBox>
       )}
       {hasDoc && (
@@ -369,6 +401,11 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
           {hasDoc && doc.user_edited && !replaceCurrent && (
             <p className="hint">직접 고친 원고는 그대로 두고, 새 생성본은 '새 생성본 있음'으로 알려 드립니다.</p>
           )}
+          {inputsDirty && (
+            <p className="small warn-text" role="note">
+              문서별 입력에 저장하지 않은 고침이 있습니다. [{hasDoc ? '다시 만들기' : '만들기'}]를 누르면 입력을 먼저 저장한 뒤 만듭니다.
+            </p>
+          )}
           <div className="row-gap wrap">
             <button type="button" disabled={busy} onClick={() => void generate()}>
               {hasDoc ? '다시 만들기' : '만들기'}
@@ -380,18 +417,11 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
             )}
           </div>
         </>
-        {job && (jobActive || job.state !== 'done') && (
-          <div className="doc-progress" role="status" aria-live="polite">
-            {jobActive && <span className="doc-spinner" aria-hidden="true" />}
-            <span className={job.state === 'failed' ? 'error-text' : undefined}>
-              {jobStatusText(job)}
-            </span>
-            {jobActive && (
-              <button type="button" className="secondary small-btn" disabled={cancelling} onClick={() => void cancel()}>
-                {cancelling ? '취소하는 중…' : '취소'}
-              </button>
-            )}
-          </div>
+        {job && (jobActive || job.state !== 'done') && <JobLine job={job} active={jobActive} cancelling={cancelling} onCancel={() => void cancel()} />}
+        {!jobActive && doneMsg?.kind === 'generate' && (
+          <p className="small doc-done" role="status">
+            {doneMsg.text}
+          </p>
         )}
         {pollError && <ErrorBox message={`진행 상태를 읽지 못했습니다: ${pollError}`} />}
         {actionError && <ErrorBox message={actionError} />}
@@ -462,11 +492,31 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
       <div className="event-layout">
         <div className="event-main">
           <section className="card" aria-labelledby="in-h">
-            <details open={!hasDoc}>
-              <summary>
+            {/* 저장하지 않은 입력이 있으면 칸을 접지 않는다(생성이 끝나 원고가 생겨도) — 접혀도 제목 옆에 알림이 보인다 */}
+            <details open={inputsShown}>
+              <summary
+                onClick={(e) => {
+                  e.preventDefault()
+                  setInputsOpen(!inputsShown)
+                }}
+              >
                 <span id="in-h">문서별 입력</span>
+                {inputsDirty && (
+                  <>
+                    {' '}
+                    <Badge tone="warn">저장 안 함</Badge>
+                  </>
+                )}
               </summary>
-              <InputsForm eventId={eventId} module={module} inputs={doc.inputs} eventKind={event?.kind ?? ''} onSaved={(v) => applyDoc(v)} />
+              <InputsForm
+                eventId={eventId}
+                module={module}
+                inputs={doc.inputs}
+                eventKind={event?.kind ?? ''}
+                onSaved={(v) => applyDoc(v)}
+                onDirtyChange={onInputsDirty}
+                saveRef={saveInputsRef}
+              />
             </details>
           </section>
 
@@ -535,7 +585,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
               ) : (
                 <>
                   <label htmlFor="doc-md" className="sr-only">
-                    원고 (Markdown)
+                    원고 고치기
                   </label>
                   <textarea
                     id="doc-md"
@@ -549,7 +599,9 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
                     }}
                   />
                   <p className="hint">
-                    {'<!-- block:… -->'} 주석으로 감싼 고정 블록은 [표 다시 채우기]가 다시 씁니다. 주석은 지우지 마세요. 〔…〕 표식은 내보내기 전에 채워야 합니다.
+                    줄 앞의 #은 제목, |로 나눈 줄은 표, - 는 항목을 뜻합니다. {'<!-- … -->'}로 시작하는 줄은 자동으로 채우는 표의 자리
+                    표시라 미리보기와 파일에는 나오지 않습니다 — 지우지 마세요([표 다시 채우기]가 그 사이를 다시 씁니다). 〔…〕 자리는 내보내기
+                    전에 채워야 합니다.
                   </p>
                 </>
               )}
@@ -581,7 +633,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
             </div>
           </section>
 
-          <PdfPreview eventId={eventId} module={module} doc={doc} docName={[event?.title, label].filter(Boolean).join(' ')} />
+          <PdfPreview eventId={eventId} module={module} doc={doc} docName={[event?.title, label].filter(Boolean).join(' ')} eventTitle={event?.title} docLabel={label} />
         </div>
 
         <aside className="event-side" aria-label="검사·내보내기">
@@ -600,11 +652,53 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
               </ul>
             </section>
           )}
-          <ExportPanel eventId={eventId} module={module} doc={doc} jobActive={busy} onExport={exportDoc} dirty={dirty} />
+          <ExportPanel
+            eventId={eventId}
+            module={module}
+            doc={doc}
+            jobActive={busy}
+            onExport={exportDoc}
+            dirty={dirty}
+            inputsDirty={inputsDirty}
+            eventTitle={event?.title}
+            docLabel={label}
+            doneMsg={!jobActive && doneMsg?.kind === 'export' ? doneMsg.text : null}
+          />
           {module === 'plan' && hasDoc && <ApprovalBody eventId={eventId} sha={doc.sha256} />}
           <HistoryPanel gens={doc.generations} currentSha={doc.sha256} busy={busy} onView={view} onAdopt={adopt} />
         </aside>
       </div>
+      <LeaveGuardDialog
+        guard={guard}
+        saveLabel={dirty && inputsDirty ? ['원고 저장', '입력 저장'] : dirty ? '원고 저장' : '입력 저장'}
+        what={dirty && inputsDirty ? '고친 원고와 문서별 입력' : dirty ? '고친 원고 내용' : '고친 문서별 입력'}
+      />
+    </div>
+  )
+}
+
+// ---- 진행 표시(실패하면 원인별 안내 + 접힌 원문) ----
+
+function JobLine({ job, active, cancelling, onCancel }: { job: JobView; active: boolean; cancelling: boolean; onCancel: () => void }) {
+  const failed = job.state === 'failed'
+  const { head, detail } = splitErrorDetail(failed ? job.error : null)
+  const text = failed && head ? `${jobStatusText({ ...job, error: null })}: ${head}` : jobStatusText(job)
+  return (
+    <div className="doc-progress doc-fail" role="status" aria-live="polite">
+      {active && <span className="doc-spinner" aria-hidden="true" />}
+      <span className={failed ? 'error-text' : undefined}>{text}</span>
+      {failed && pointsToSettings(head) && <Link to="/settings">설정 화면 열기</Link>}
+      {active && (
+        <button type="button" className="secondary small-btn" disabled={cancelling} onClick={onCancel}>
+          {cancelling ? '취소하는 중…' : '취소'}
+        </button>
+      )}
+      {failed && detail && (
+        <details className="doc-fail-detail small muted">
+          <summary>자세히(문제를 물어볼 때 보여 주세요)</summary>
+          <pre>{detail}</pre>
+        </details>
+      )}
     </div>
   )
 }
@@ -622,7 +716,7 @@ function FindingsPanel({ findings, hasDoc, onGo }: { findings: Finding[]; hasDoc
         <ul className="doc-findings">
           {sorted.map((f, i) => (
             <li key={i} className={f.level === '오류' ? 'err' : undefined}>
-              <Badge tone={f.level === '오류' ? 'danger' : 'warn'}>{f.level}</Badge> <strong className="small">{f.kind}</strong>
+              <Badge tone={f.level === '오류' ? 'danger' : 'warn'}>{f.level}</Badge> <strong className="small">{findingKindLabel(f.kind)}</strong>
               <p className="small">{f.message}</p>
               {f.excerpt && <p className="small muted doc-excerpt">“{f.excerpt}”</p>}
               {f.line != null && (

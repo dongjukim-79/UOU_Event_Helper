@@ -8,7 +8,7 @@
 // 서버 칸만 다시 받고 고치던 칸은 지킨다(모집 화면과 같은 규칙). 미리보기 HTML은 sandbox iframe(스크립트만, 앱 출처 아님)으로만 띄운다.
 // 개인정보는 다루지 않는다(명단 없음). 발표자 이름은 이름 공개를 켜고 동의를 확인한 행사만 나간다(E5).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   ApiError,
   api,
@@ -33,6 +33,7 @@ import {
 } from '../../api'
 import { Badge, ErrorBox, InfoBox } from '../../components'
 import { ChangeBand } from '../../components/ChangeBand'
+import { LeaveGuardDialog, useLeaveGuard } from '../../hooks/useLeaveGuard'
 import { formatDateKo } from '../../format'
 import {
   AttendeeColumns,
@@ -42,8 +43,8 @@ import {
   CautionBox,
   ConfirmDialog,
   CopyButton,
+  FindingCounts,
   FindingList,
-  FindingsPanel,
   formatStamp,
   LoadError,
   NeedWebappBox,
@@ -59,13 +60,16 @@ import {
 import {
   addBlankNotice,
   cleanInputs,
+  closedNoticeLines,
   EVENT_PAGE_STATUS_LABELS,
   eventFormErrors,
   eventPageStatusTone,
   externalMoveText,
+  findingSpot,
   formErrorText,
+  gateField,
   isHttpsOrEmpty,
-  leaveTarget,
+  PLACE_LABELS,
   posterCaution,
   type FormError,
   type FormPlace,
@@ -331,46 +335,8 @@ function guessJobKind(j: JobView | null | undefined): JobKind5 {
 
 /**
  * 저장하지 않은 고침이 있으면 떠나기 전에 묻는다(다른 화면과 같은 beforeunload + 앱 안 링크 확인 창).
- * 앱 안 링크('#/…')는 누르는 순간 잡아 확인 창을 띄우고, [떠나기]를 누르면 그때 옮긴다.
+ * 앱 안 링크('#/…')는 누르는 순간 잡아 확인 창을 띄우고, [저장하지 않고 떠나기]를 누르면 그때 옮긴다.
  */
-function useLeaveGuard(dirty: boolean) {
-  const navigate = useNavigate()
-  const [pending, setPending] = useState<string | null>(null)
-  useEffect(() => {
-    if (!dirty) return
-    const h = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', h)
-    return () => window.removeEventListener('beforeunload', h)
-  }, [dirty])
-  useEffect(() => {
-    if (!dirty) return
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-      const a = e.target instanceof Element ? e.target.closest('a') : null
-      if (!a) return
-      const to = leaveTarget(a.getAttribute('href'), a.getAttribute('target'), a.hasAttribute('download'), window.location.hash)
-      if (!to) return
-      e.preventDefault()
-      e.stopPropagation()
-      setPending(to)
-    }
-    document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
-  }, [dirty])
-  return {
-    pending,
-    stay: useCallback(() => setPending(null), []),
-    leave: () => {
-      const to = pending
-      setPending(null)
-      if (to) navigate(to)
-    },
-  }
-}
-
 export default function EventInfoPage({ eventId }: { eventId: string }) {
   const state = useEventPage(eventId)
   const form = useEventInputs(eventId, state)
@@ -447,15 +413,20 @@ export default function EventInfoPage({ eventId }: { eventId: string }) {
   return (
     <AttendeeShell eventId={eventId} title={TITLE} badges={<EventStatusBadge status={view.status} />}>
       {settings && !settings.webapp_url && <NeedWebappBox />}
+      {/* 잠긴 칸보다 먼저 보이게 3열 위에 둔다(좁으면 왼쪽 첫 화면 칸이 맨 위로 쌓인다) */}
+      {!wide && (
+        <p className="small muted" role="note">
+          좁은 화면에서는 보기만 합니다. 고치거나 올리려면 넓은 화면에서 여세요.
+        </p>
+      )}
       <AttendeeColumns
         left={
           <fieldset className="s5-narrow-lock" disabled={!wide}>
             <BasicsForm form={form} view={view} eventId={eventId} />
           </fieldset>
         }
-        right={<FindingsPanel findings={view.findings} headingId={`${ID}-findings-h`} />}
+        right={<EventFindingsPanel findings={view.findings} eventId={eventId} onGo={goField} />}
       >
-        {!wide && <p className="small muted">좁은 화면에서는 보기만 합니다. 고치거나 올리려면 넓은 화면에서 여세요.</p>}
         <fieldset className="s5-narrow-lock" disabled={!wide}>
           {/* 바뀜 띠: 웹 앱판 [다시 올리기]·HTML 판 [다시 내보내기](9장). 저장 안 한 고침·공개 관문 오류가 있으면 막는다 */}
           <ChangeBand
@@ -503,6 +474,7 @@ export default function EventInfoPage({ eventId }: { eventId: string }) {
                 runningKind={runningKind}
                 onPublish={doPublish}
                 onExport={() => void doExport()}
+                onGo={goField}
               >
                 {runningKind === 'export' && <AttendeeJobLine state={job} />}
               </PublishTab>
@@ -523,17 +495,7 @@ export default function EventInfoPage({ eventId }: { eventId: string }) {
       >
         <p className="small">왼쪽 첫 화면 칸과 모든 탭에서 고친 내용이 마지막으로 저장한 값으로 돌아갑니다. 되돌린 고침은 다시 살릴 수 없습니다.</p>
       </ConfirmDialog>
-      <ConfirmDialog
-        open={guard.pending !== null}
-        title="저장하지 않은 고침이 있습니다"
-        confirmLabel="저장하지 않고 떠나기"
-        cancelLabel="남기"
-        danger
-        onConfirm={guard.leave}
-        onCancel={guard.stay}
-      >
-        <p className="small">이 화면을 떠나면 고친 내용이 사라집니다. 남아서 [입력 저장]을 누르면 지킬 수 있습니다.</p>
-      </ConfirmDialog>
+      <LeaveGuardDialog guard={guard} saveLabel="입력 저장" />
     </AttendeeShell>
   )
 }
@@ -601,6 +563,63 @@ function SaveFirst({ form }: { form: EventInputsState }) {
         </button>
       )}
     </Why>
+  )
+}
+
+/**
+ * 검사 판(올리기·내보내기 관문). 줄을 누르면 그 칸이 있는 탭으로 옮겨 칸에 초점을 준다(입력 오류 줄과 같은 방식).
+ * 식순·대상·문의처처럼 행사 기본정보에서 고칠 것은 그 화면 링크를 단다.
+ */
+function EventFindingsPanel({ findings, eventId, onGo }: { findings: Finding[]; eventId: string; onGo: (place: FormPlace, field: string | null) => void }) {
+  const sorted = [...findings].sort((a, b) => (a.level === b.level ? 0 : a.level === '오류' ? -1 : 1))
+  const hid = `${ID}-findings-h`
+  const infoCount = findings.filter((f) => f.level === '정보').length
+  return (
+    <section className="card" aria-labelledby={hid}>
+      <h2 id={hid}>검사</h2>
+      <div className="s3-badges">
+        {/* 공용 개수 배지는 정보도 '주의'로 센다 — 이 판은 줄마다 정보 배지를 달므로 개수도 따로 센다 */}
+        <FindingCounts findings={findings.filter((f) => f.level !== '정보')} okText={findings.length ? '오류·주의 없음' : '검사 이상 없음'} />
+        {infoCount > 0 && <Badge tone="info">정보 {infoCount}</Badge>}
+      </div>
+      {sorted.length === 0 ? (
+        <p className="small muted">걸린 것이 없습니다.</p>
+      ) : (
+        <ul className="s3-findings s5e-findings">
+          {sorted.map((f, i) => {
+            const spot = findingSpot(f, ID)
+            const head = (
+              <span className="small">
+                {f.level === '오류' ? <Badge tone="danger">오류</Badge> : f.level === '정보' ? <Badge tone="info">정보</Badge> : <Badge tone="warn">주의</Badge>}{' '}
+                <strong>{f.kind}</strong>
+              </span>
+            )
+            return (
+              <li key={`${f.kind}-${i}`} className={f.level === '오류' ? 'err' : undefined}>
+                {spot && 'place' in spot ? (
+                  <button type="button" className="s5e-errlink s5e-findlink" onClick={() => onGo(spot.place, spot.field)}>
+                    {head}
+                    <span className="small s5e-findmsg">{f.message}</span>
+                    <span className="small s5e-findgo">{PLACE_LABELS[spot.place]}에서 고치기</span>
+                  </button>
+                ) : (
+                  <>
+                    {head}
+                    <p className="small">{f.message}</p>
+                    {spot && (
+                      <p className="small">
+                        <Link to={`/events/${encodeURIComponent(eventId)}/edit`}>행사 기본정보에서 고치기</Link>
+                      </p>
+                    )}
+                  </>
+                )}
+                {f.excerpt && <p className="small muted">{f.excerpt}</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -1343,6 +1362,7 @@ function PublishTab({
   runningKind,
   onPublish,
   onExport,
+  onGo,
   children,
 }: {
   eventId: string
@@ -1352,6 +1372,7 @@ function PublishTab({
   runningKind: 'draft' | 'export' | null
   onPublish: () => void
   onExport: () => void
+  onGo: (place: FormPlace, field: string | null) => void
   children?: ReactNode
 }) {
   const inputs = form.saved?.inputs ?? view.inputs
@@ -1359,6 +1380,9 @@ function PublishTab({
   const busy = state.busy !== null
   const checked = !!inputs.test_checked_at
   const block = form.dirty ? '입력을 먼저 저장하세요' : null
+  // 검사 판 오류(서버 관문과 같은 것): 준비·닫힘의 첫 올리기도 미리 막는다. 저장 안 한 고침이 있으면 그 이유가 먼저
+  const gate = view.publish_gate
+  const gateSpot = gateField(gate, ID)
   const [dialog, setDialog] = useState<'close' | 'rotate1' | 'rotate2' | null>(null)
   const go = async (name: string, fn: () => Promise<EventPageView>) => {
     const v = await state.run(name, fn)
@@ -1370,26 +1394,34 @@ function PublishTab({
         <h3 id={`${ID}-pub-h`}>
           웹 앱에 올리기 <EventStatusBadge status={status} />
         </h3>
-        {view.publish_gate && (
+        {gate && (
           <p className="small error-text" role="note">
-            올리기 전에 풀어야 할 것: {view.publish_gate}
+            올리기 전에 풀어야 할 것: {gate}
+            {gateSpot && (
+              <>
+                {' '}
+                <button type="button" className="secondary small-btn" onClick={() => onGo(gateSpot.place, gateSpot.field)}>
+                  그 칸으로 가기
+                </button>
+              </>
+            )}
           </p>
         )}
         <div className="row-gap wrap">
           {(status === 'draft' || status === 'closed') && (
-            <button type="button" disabled={busy || !!block} onClick={onPublish}>
+            <button type="button" disabled={busy || !!block || !!gate} onClick={onPublish}>
               {state.busy === 'publish' ? '올리는 중…' : status === 'draft' ? '페이지 올리기(시험)' : '다시 올리기(시험)'}
             </button>
           )}
           {(status === 'test' || status === 'open') && (
-            <button type="button" className="secondary" disabled={busy || !!block} onClick={onPublish}>
+            <button type="button" className="secondary" disabled={busy || !!block || !!gate} onClick={onPublish}>
               {state.busy === 'publish' ? '올리는 중…' : '다시 올리기'}
             </button>
           )}
           {status === 'test' && (
             <button
               type="button"
-              disabled={busy || !checked}
+              disabled={busy || !checked || !!gate}
               onClick={() => void go('open', () => api.openEventPage(eventId))}
             >
               {state.busy === 'open' ? '공개하는 중…' : '공개'}
@@ -1401,7 +1433,8 @@ function PublishTab({
             </button>
           )}
           {block && <SaveFirst form={form} />}
-          {!block && status === 'test' && !checked && <Why>[공개]는 아래 휴대폰 확인을 마쳐야 누를 수 있습니다.</Why>}
+          {!block && gate && <Why>위 &lsquo;올리기 전에 풀어야 할 것&rsquo;을 고치고 저장하면 누를 수 있습니다.</Why>}
+          {!block && !gate && status === 'test' && !checked && <Why>[공개]는 아래 휴대폰 확인을 마쳐야 누를 수 있습니다.</Why>}
         </div>
         {status === 'draft' && (
           <p className="small muted">처음 올리면 &lsquo;시험 중&rsquo;입니다. 주소를 아는 사람만 볼 수 있고 맨 위에 &lsquo;시험 중 — 아직 공개 전입니다&rsquo; 띠가 붙습니다.</p>
@@ -1470,6 +1503,14 @@ function PublishTab({
         <p className="small">
           닫으면 같은 주소·QR로 들어와도 행사명과 문의처만 남은 안내 화면이 보입니다. 소개글·일정은 웹 앱에서 지웁니다(저장 공간을 비웁니다).
         </p>
+        <p className="small">참석자에게 보이는 안내 문구:</p>
+        <ul className="small">
+          {closedNoticeLines(inputs.event_status).map((l) => (
+            <li key={l.when}>
+              {l.when && <>{l.when}: </>}&lsquo;{l.text}&rsquo;
+            </li>
+          ))}
+        </ul>
         <p className="small muted">다시 열려면 [다시 올리기(시험)] → 휴대폰으로 확인 → [공개] 순서로 합니다.</p>
         {view.exported_at && (
           <p className="small warn-text">HTML 판은 앱이 내리거나 지울 수 없습니다. 올린 곳에서 HTML 판을 직접 내리거나 다시 내보내 올려 주세요.</p>
@@ -1602,7 +1643,11 @@ function PosterQrCard({ eventId, state, form, view }: { eventId: string; state: 
           )}
         </fieldset>
       )}
-      {target && <p className="small muted">QR이 가리킬 주소: {target}</p>}
+      {target && (
+        <p className="small muted">
+          QR이 가리킬 주소: <span className="s5e-url">{target}</span>
+        </p>
+      )}
       {view.link && st !== 'event_page' && (
         <div className="s5r-subline">
           <button
@@ -1713,6 +1758,12 @@ function ExportCard({
       {children}
       {dlError && <p className="small error-text">{dlError}</p>}
       {view.exported_at && <p className="small muted">마지막으로 내보냄 {formatStamp(view.exported_at)}</p>}
+      {view.exported_at && view.export_dir && (
+        <p className="small">
+          만든 폴더: 행사 폴더 안 &lsquo;<span className="s5e-url">{view.export_dir}</span>&rsquo; 폴더(찾기 어려우면 Finder·파일 탐색기 검색에 이 이름을
+          넣으세요). 올릴 때는 이 폴더 안 파일을 모두 함께 올리고, index.html이 첫 화면입니다. [zip 받기]로 같은 파일을 한 번에 받을 수도 있습니다.
+        </p>
+      )}
       {view.exported_at && view.export_changed && (
         <CautionBox>
           <p className="small">HTML 판이 지금 내용과 다릅니다. 다시 내보내 올린 곳에 다시 올리세요.</p>

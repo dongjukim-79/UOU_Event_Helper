@@ -101,3 +101,55 @@ TABLE = {
     # docs.store.EXTRA_DATES 훅으로 더한다(pipeline.ext.EXTRA_DATES['report'])
     "report": common,
 }
+
+
+# ---- 지난 기한(오늘 기준 주의) ----------------------------------------------------------
+# 오늘에 따라 결과가 바뀌므로 저장·캐시되는 원고 검사(check_document)에 넣지 않고, 화면에 보낼 때
+# (docs.api.build_view) 오늘 날짜로 덧붙인다 — 장소 기한 주의와 같은 방식.
+
+def _dot(d: date) -> str:
+    return f"{d.year}. {d.month}. {d.day}."
+
+
+def _line_of(lines: list[str], d: date) -> int | None:
+    """원고에서 그 날짜가 처음 나오는 줄 번호(1부터). 없으면 None."""
+    for no, line in enumerate(lines, start=1):
+        for x in find_dates(line):
+            if (x.year is None or x.year == d.year) and x.month == d.month and x.day == d.day:
+                return no
+    return None
+
+
+def due_findings(module_id: str, event: Event, inputs: dict | BaseModel | None, markdown: str,
+                 today: date) -> list:
+    """협조 공문의 회신 기한·협조 요청별 기한이 오늘보다 앞서거나 행사일보다 뒤면 주의."""
+    from app.contracts import Finding
+
+    if module_id != "coop_letter":
+        return []
+    try:
+        inp = parse_inputs(module_id, inputs)
+    except ValueError:
+        return []
+    if not isinstance(inp, CoopLetterInputs):
+        return []
+    lines = (markdown or "").splitlines()
+    ev_day = event.start_date
+    out: list[Finding] = []
+
+    def add(d: date, what: str) -> None:
+        if d < today:
+            msg = (f"{what}({_dot(d)})이 이미 지났습니다(오늘 {_dot(today)}). 받는 부서가 회신할 수 없으니 "
+                   "문서별 입력에서 기한을 고친 뒤 [입력 저장]과 [다시 만들기]를 누르세요.")
+        elif d > ev_day:
+            msg = (f"{what}({_dot(d)})이 행사일({_dot(ev_day)})보다 뒤입니다. 행사 전으로 고칠지 확인하세요.")
+        else:
+            return
+        out.append(Finding(level="주의", kind="회신 기한", message=msg, line=_line_of(lines, d)))
+
+    if inp.reply_due:
+        add(inp.reply_due, "회신 기한")
+    for r in inp.requests:
+        if r.due:
+            add(r.due, f"협조 요청({r.department or '부서'}) 기한")
+    return out

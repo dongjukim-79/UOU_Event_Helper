@@ -100,7 +100,8 @@ def _event(client: TestClient) -> str:
     r = client.post("/api/events", json={"title": "가상 연구성과 공유회", "kind": "공유회", "purpose": "성과 공유",
                                          "starts_at": "2026-12-04T14:00:00+09:00",
                                          "ends_at": "2026-12-04T17:00:00+09:00",
-                                         "venue": {"name": "가상관 101호", "kind": "강의실"}})
+                                         "venue": {"name": "가상관 101호", "kind": "강의실"},
+                                         "modules": ["schedule", "retro", "report"]})
     assert r.status_code in (200, 201), r.text
     return r.json()["event"]["id"]
 
@@ -246,8 +247,11 @@ def test_schedule_without_retro_module_has_no_retro_annotations(cfg, root, monke
     monkeypatch.delenv("UOU_EVENT_HELPER_MODULES", raising=False)
     client = make_client(cfg, root)
     eid = _event(client)
-    t = _tasks(client.get(f"/api/events/{eid}/schedule"))
-    assert t["retro"]["progress"] is None and t["result_report"]["progress"] is None
+    r = client.get(f"/api/events/{eid}/schedule")
+    t = _tasks(r)
+    # 공개 전 모듈의 업무는 골라 두었어도 일정표에서 숨긴다(제목만 hidden으로 알림)
+    assert "retro" not in t and "result_report" not in t
+    assert {"retro", "result_report"} <= {h["key"] for h in r.json()["hidden"]}
 
 
 # =============================================================================

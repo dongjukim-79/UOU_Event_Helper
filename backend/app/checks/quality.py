@@ -490,12 +490,30 @@ def check_phrases(lines: list[str], phrases: list[str] | tuple[str, ...], col: _
 _CONFIRM = re.compile(r"\[\s*확인\s*필요[^\]\n]*\]|〔\s*확인\s*필요[^〕\n]*〕")
 
 
+# 코드가 일부러 비워 두는 자리 — 무엇을 보면 되는지 따로 안내한다(prompting/values.py의 기본값)
+_CONFIRM_HINTS = {
+    "추진 일정": "일정표에 남은 할 일이 없어 이 자리를 비워 두었습니다. 행사 화면의 일정표에서 할 일과 진행 상태를 "
+               "확인한 뒤 [다시 만들기]를 누르거나, 원고에 직접 적으세요.",
+}
+
+
+def confirm_message(mark: str) -> str:
+    """'[확인 필요: …]' 자리 안내. 누가 넣었는지(AI·앱)는 말하지 않고, 무엇을 할지만 알린다."""
+    what = re.sub(r"^[\[〔]\s*확인\s*필요\s*[:：]?\s*|\s*[\]〕]$", "", mark).strip()
+    hint = _CONFIRM_HINTS.get(what)
+    if hint:
+        return f"'{mark}' 자리가 남아 있습니다. {hint}"
+    target = f"'{what}' 내용을" if what else "이 자리를"
+    return (f"'{mark}' 자리가 남아 있습니다. {target} 확인해 직접 채우거나 그 표시를 지우세요. "
+            "그대로 두면 내보낸 파일에도 인쇄됩니다.")
+
+
 def check_confirm_needed(lines: list[str], col: _Collector) -> None:
     for no, line in enumerate(lines, start=1):
         for m in _CONFIRM.finditer(line):
             col.add(("확인 필요", no, m.start()), Finding(
                 level="주의", kind="확인 필요",
-                message=f"AI가 남긴 '{m.group(0)}' 표식이 있습니다. 내용을 확인해 채웁니다.",
+                message=confirm_message(m.group(0)),
                 excerpt=excerpt(line, m.start(), m.end()), line=no,
             ))
 
@@ -848,9 +866,9 @@ def venue_deadline_findings(deadline: date, today: date, label: str = "장소 �
     left = (deadline - today).days
     when = f"{deadline.year}. {deadline.month}. {deadline.day}."
     if left < 0:
-        msg = f"{label} 기한 {when}이 지났습니다. 관리부서에 바로 확인합니다."
+        msg = f"{label} 기한({when})이 지났습니다. 관리부서에 바로 확인합니다."
     elif left <= 3:
-        msg = f"{label} 기한 {when}까지 {left}일 남았습니다." if left else f"오늘({when})이 {label} 기한입니다."
+        msg = f"{label} 기한({when})까지 {left}일 남았습니다." if left else f"오늘({when})이 {label} 기한입니다."
     else:
         return []
     return [Finding(level="주의", kind="장소 기한", message=msg)]

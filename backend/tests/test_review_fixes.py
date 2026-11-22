@@ -232,11 +232,11 @@ def test_uncovered_holiday_years_reported():
 def test_removed_tasks_listed_and_restorable(cfg, root):
     c = make_client(cfg, root)
     eid = c.post("/api/events", json=EVENT).json()["event"]["id"]
-    v = c.patch(f"/api/events/{eid}/schedule/survey", json={"removed": True}).json()
-    assert "survey" not in [t["key"] for t in v["tasks"]]
-    assert [r["key"] for r in v["removed"]] == ["survey"] and v["removed"][0]["title"]
-    v = c.patch(f"/api/events/{eid}/schedule/survey", json={"removed": False}).json()
-    assert "survey" in [t["key"] for t in v["tasks"]] and v["removed"] == []
+    v = c.patch(f"/api/events/{eid}/schedule/rehearsal", json={"removed": True}).json()
+    assert "rehearsal" not in [t["key"] for t in v["tasks"]]
+    assert [r["key"] for r in v["removed"]] == ["rehearsal"] and v["removed"][0]["title"]
+    v = c.patch(f"/api/events/{eid}/schedule/rehearsal", json={"removed": False}).json()
+    assert "rehearsal" in [t["key"] for t in v["tasks"]] and v["removed"] == []
 
 
 # ---- 행사 저장소·API ------------------------------------------------------------------

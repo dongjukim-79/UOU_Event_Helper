@@ -463,7 +463,10 @@ def test_info_page_closed_shows_notice_only(shell, browser):
     page.goto(f"http://localhost:{shell['port']}/exec?e={shell['ec']}&p=i&t={shell['toki']['c']}")
     f = _user_frame(page)
     text = f.inner_text("main")
-    assert "이 행사 안내는 종료되었습니다" in text and "가상 연구성과 공유회" in text and "가상학과 052-000-0000" in text
+    # 행사가 끝나기 전에 닫았으므로 '종료'가 아니라 '잠시 닫음'(연기·취소·끝난 뒤 문구는 tests/gas/test_info.js)
+    assert "지금은 이 행사 안내를 잠시 닫았습니다" in text and "종료" not in text
+    assert "가상 연구성과 공유회" in text and "가상학과 052-000-0000" in text
+    assert "052-000-0000으로 확인하세요" in text and "(으)로" not in text
     assert "가상 공유회에 초대합니다" not in text and "14:10" not in text and f.evaluate("document.getElementById('info-full')") is None
     ctx.close()
 

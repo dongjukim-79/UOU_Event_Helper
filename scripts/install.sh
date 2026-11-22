@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 행사도우미 설치 (맥·리눅스). 다시 실행해도 안전하다.
-#   사용: bash scripts/install.sh [--dev]
-#   --dev  시험 도구(pytest 등)까지 설치
+#   사용: bash scripts/install.sh [--dev] [--no-mcp]
+#   --dev     시험 도구(pytest 등)까지 설치
+#   --no-mcp  Claude 데스크톱 연결 다리([mcp])를 설치하지 않음(기본은 설치를 시도하고, 실패해도 앱 설치는 계속)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,11 +11,13 @@ FRONTEND="$ROOT/frontend"
 VENV="$BACKEND/.venv"
 
 DEV=0
+MCP=1
 for arg in "$@"; do
   case "$arg" in
     --dev) DEV=1 ;;
+    --no-mcp) MCP=0 ;;
     -h|--help)
-      echo "사용: bash scripts/install.sh [--dev]"
+      echo "사용: bash scripts/install.sh [--dev] [--no-mcp]"
       exit 0 ;;
     *)
       echo "알 수 없는 옵션: $arg" >&2
@@ -76,6 +79,18 @@ if [ "$DEV" -eq 1 ]; then
   "$VPY" -m pip install -e "$BACKEND[dev]"
 else
   "$VPY" -m pip install -e "$BACKEND"
+fi
+
+# ---- 3-0. Claude 데스크톱 연결 다리(선택, [mcp]) — 실패해도 앱 설치는 계속한다 --------
+if [ "$MCP" -eq 1 ]; then
+  say "Claude 데스크톱 연결 다리 설치 (선택)"
+  if "$VPY" -m pip install -e "$BACKEND[mcp]"; then
+    echo "    연결 다리를 설치했습니다."
+  else
+    echo "    [알림] 연결 다리를 설치하지 못했습니다. 앱은 그대로 쓸 수 있습니다."
+    echo "    Claude 데스크톱 연결이 필요하면 나중에 이 한 줄을 실행하세요:"
+    echo "      \"$VPY\" -m pip install -e \"$BACKEND[mcp]\""
+  fi
 fi
 
 # ---- 3-1. 내보내기 도구(kordoc 고정 설치 + PDF용 Chromium) --------------------

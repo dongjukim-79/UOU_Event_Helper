@@ -17,14 +17,15 @@ from urllib.parse import quote
 
 import httpx
 
-from mcp_bridge.session import Session, SessionError, load_session
+from mcp_bridge import texts
+from mcp_bridge.session import MSG_NOT_RUNNING, Session, SessionError, load_session
 
 log = logging.getLogger(__name__)
 
 HEADER = "X-Session-Token"
 TIMEOUT_S = 60.0
 _RANK = {"off": 0, "read": 1, "brief": 2, "write": 3}
-LEVEL_NAMES = {"read": "읽기", "brief": "지침·검사", "write": "초안 저장"}
+LEVEL_NAMES = texts.LEVEL_LABELS          # 설정 카드 선택지 이름 그대로(McpConnectorCard MCP_LEVEL_LABELS)
 
 _SEG = r"[^/]+"
 # (메서드, 경로 꼴, 필요한 앱 수준, 꼭 있어야 하는 질의 값) — 앱 app.mcp_access._RULES와 같다
@@ -119,7 +120,8 @@ class AppClient:
             if resp.status_code in (401, 403):
                 raise BridgeError(
                     "session_stale",
-                    "행사도우미 앱이 이 요청을 받아 주지 않습니다. 앱을 다시 켜거나, 앱 설정의 커넥터 권한을 확인해 주세요.",
+                    "행사도우미 앱이 이 요청을 받아 주지 않습니다. 앱을 다시 켜거나, "
+                    f"{texts.CARD_WHERE}가 '{texts.LEVEL_LABELS['off']}'가 아닌지 확인해 주세요.",
                     status=resp.status_code)
         return self._decode(resp)
 
@@ -128,8 +130,8 @@ class AppClient:
         if _RANK.get(sess.mcp_level, 0) < _RANK[need]:
             raise BridgeError(
                 "connector_level",
-                f"앱 설정의 커넥터 권한(지금 '{LEVEL_NAMES.get(sess.mcp_level, sess.mcp_level)}')으로는 할 수 없습니다. "
-                f"앱 설정에서 커넥터 권한을 '{LEVEL_NAMES[need]}' 이상으로 올려 주세요.",
+                f"{texts.CARD_WHERE}가 지금 '{LEVEL_NAMES.get(sess.mcp_level, sess.mcp_level)}'입니다. 이 일을 하려면 "
+                f"{texts.raise_level_hint(need)}",
                 app_level=sess.mcp_level, needed_level=need)
 
     async def _send(self, sess: Session, method: str, path: str, params: dict, body: dict | None) -> httpx.Response:
@@ -139,7 +141,7 @@ class AppClient:
                                          trust_env=False) as c:
                 return await c.request(method, path, params=params or None, json=body, headers=headers)
         except httpx.ConnectError:
-            raise BridgeError("app_not_running", "행사도우미 앱에 연결하지 못했습니다. 앱을 먼저 켜 주세요.") from None
+            raise BridgeError("app_not_running", MSG_NOT_RUNNING) from None
         except httpx.TimeoutException:
             raise BridgeError("app_timeout", "행사도우미 앱이 제때 답하지 않았습니다. 잠시 뒤 다시 해 주세요.") from None
         except httpx.HTTPError as e:

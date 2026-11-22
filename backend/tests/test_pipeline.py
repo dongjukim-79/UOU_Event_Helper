@@ -250,7 +250,8 @@ async def test_missing_requires_is_422(env):
     data = {k: v for k, v in SHARING.items() if k != "program"}
     eid = await env.create_event(data, "공유회")
     r = await env.client.post(f"/api/events/{eid}/docs/scenario/generate", json={})
-    assert r.status_code == 422 and "program" in r.json()["error"]
+    # 내부 칸 이름(program) 대신 화면 이름(프로그램)으로 알린다(사용자 관점 검토 2차)
+    assert r.status_code == 422 and "프로그램" in r.json()["error"] and "program" not in r.json()["error"]
 
 
 async def test_post_press_without_results_is_422(env):

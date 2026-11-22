@@ -294,6 +294,8 @@ export interface PlannedTask {
   done_on?: string | null
   offset_override?: number | null
   default_offset_days?: number | null
+  // 행사를 만든 날보다 기한이 앞선 끝나지 않은 업무 — 기한 지남으로 세지 않고 '만들기 전에 지난 업무'로 묶는다
+  before_created?: boolean
 }
 
 export interface RemovedTask {
@@ -309,6 +311,15 @@ export interface ScheduleView {
   focus: string[]
   removed: RemovedTask[]
   uncovered_years: number[]
+  // 이 행사에서 고르지 않았거나 공개 전인 모듈의 업무(일정표에서 숨김, 적어 둔 상태는 남음)
+  hidden?: RemovedTask[]
+}
+
+/** 지운 행사(행사 폴더 안 '지운 행사' 폴더로 옮긴 것). */
+export interface TrashedEvent {
+  folder: string
+  title: string | null
+  starts_at: string | null
 }
 
 export interface SchedulePatch {
@@ -361,6 +372,8 @@ export interface EventSummary {
   d_day: number
   folder: string
   next_task: string | null
+  /** 새 초안(현재본보다 새 생성본)이 있는 글 문서 이름 — 클로드 데스크톱 연결이 만든 초안 등. 행사 화면 카드에 '새 초안 있음'. */
+  new_drafts?: string[]
 }
 
 /** 읽지 못해 목록에서 뺀 행사 폴더. needs_update면 더 새 앱이 저장한 행사다. */
@@ -439,7 +452,7 @@ export type FindingKind =
   | '필수 사실 누락' | '요일' | '근거 없는 날짜' | '금액' | '표 합계' | '인원' | '남은 기호'
   | '날짜 표기' | '시각 표기' | '끝 표시'
   | '항목 기호' | '예산 계산' | '단가 한도' | '금액 한글' | '시각 순서' | '오전·오후' | '외국 문자'
-  | '주최·주관' | '어림 인원' | '상투구' | '확인 필요' | '고정 블록' | '장소 기한'
+  | '주최·주관' | '어림 인원' | '상투구' | '확인 필요' | '고정 블록' | '장소 기한' | '회신 기한'
   // 2단계 마무리 — 예전에는 위 종류를 빌려 썼다(저장된 옛 결과는 옛 이름 그대로 보인다)
   | '근거 없는 시각' | '시간 길이' | '내빈' | '기관명 겹침' | '항목 줄 길이' | '보도자료 금액'
   // 3단계(stage3-design 6장)
@@ -454,6 +467,8 @@ export type FindingKind =
   // 5단계 참석자 페이지(stage5-design 6장)
   | '웹 앱' | '판' | '국외 보관' | '접수 기간' | '시험 제출' | '서명 대조' | '서명 형식' | '서명 재사용'
   | '응답 적음' | '응답 형식' | 'QR 토큰'
+  // 행사 소개 글에 정보 칸 사실이 섞임(event-page-design 4-2)
+  | '날짜 섞임' | '시각 섞임' | '장소 섞임' | '연락처 섞임' | '요일 섞임' | '금액 섞임' | '인원 섞임' | '행사명 섞임'
   // 6단계 회계(stage6-design 6장)
   | '쪼개기' | '카드 사용' | '영수증 필수값' | '사업자번호' | '공급받는자' | '영수증 합계' | '거래일' | '승인번호'
   | '영수증 중복' | '적격증빙' | '개인카드' | '지급용 영수증' | '영수증 파일'
@@ -531,7 +546,13 @@ export type McpLevel = (typeof MCP_LEVELS)[number]
 /** 등록 문구(화면에 보여 주고 복사만 한다 — 앱은 claude_desktop_config.json 등 사용자 설정 파일을 고치지 않는다). 비밀값 없음. */
 export interface McpRegisterHint {
   command: string // 다리 실행 파일(같은 venv의 uou-event-helper-mcp)
-  desktop_json: string // claude_desktop_config.json의 mcpServers 항목
+  desktop_json: string // claude_desktop_config.json 파일 전체(파일이 없거나 비었을 때)
+  desktop_entry: string // 이미 있는 mcpServers { } 안에 더할 "uou-event-helper" 한 항목
+  desktop_config_path: string // 이 PC(OS)의 Claude 데스크톱 설정 파일 위치
+  bridge_level: 'read' | 'draft' // 등록 문구의 다리 수준
+  bridge_installed: boolean // 연결 다리(mcp 패키지·실행 파일)가 설치돼 있는가
+  install_command: string // 연결 다리 설치 한 줄(이 PC의 절대 경로)
+  platform: 'mac' | 'windows' | 'linux'
   claude_code: string // claude mcp add 한 줄
 }
 
@@ -609,7 +630,8 @@ export function jobStatusText(job: JobView): string {
   let text = (terminal ? JOB_STATE_LABELS[job.state] : job.step) || JOB_STATE_LABELS[job.state] || job.state
   if (job.state === 'queued' && job.queue_position != null) text += ` (앞에 ${job.queue_position}건)`
   if (job.server_waiting != null && job.server_waiting > 0) text += ` — 서버 대기 ${job.server_waiting}건`
-  if (job.state === 'failed' && job.error) text += `: ${job.error}`
+  // 서버가 붙인 원문(' — 자세히: …', app/llm/cli.py DETAIL_SEP)은 한 줄 표시에서 뺀다 — 문서 화면은 접힌 '자세히'로 따로 보인다
+  if (job.state === 'failed' && job.error) text += `: ${job.error.split(' — 자세히: ')[0].trim()}`
   return text
 }
 
@@ -2425,6 +2447,7 @@ export interface EventPageView {
   apply_state: ApplyState
   published_at: string | null
   exported_at: string | null
+  export_dir: string // 마지막으로 내보낸 HTML 판 폴더 이름(행사 폴더 안, 없으면 '')
   changes: Changes
   export_changed: boolean
   notice_suggestions: EventPageNotice[] // 일시·장소 바뀜 알림 초안 — [넣기]를 눌러야 들어간다
@@ -3757,9 +3780,22 @@ export const STAGE7_ERROR_CODES = [
 ] as const
 export type Stage7ErrorCode = (typeof STAGE7_ERROR_CODES)[number]
 
+/** GET /api/setup/defaults — 이 PC의 기본 경로(전체 경로). */
+export interface SetupDefaults {
+  events_root: string
+  documents_dir: string
+  sep: string
+}
+
 // ---- fetch 래퍼 ---------------------------------------------------------------
 
-export const SESSION_EXPIRED_MESSAGE = '세션이 만료됐습니다 — 실행 창의 주소로 다시 여세요'
+export const SESSION_EXPIRED_MESSAGE =
+  '접속 확인이 끊겼습니다. 앱을 켠 검은 창(터미널)에 나온 주소(http://127.0.0.1:…/auth?t=… 로 시작)를 복사해 브라우저 주소 칸에 붙여 넣어 여세요. 그 창을 닫았거나 앱을 껐다면 앱을 다시 실행하세요. 새 주소로 브라우저가 저절로 열립니다.'
+
+/** 접속 확인(세션)이 끊긴 오류인가 — [다시 시도]로는 풀리지 않아 화면이 단추를 감춘다. */
+export function isSessionExpired(e: unknown): boolean {
+  return e instanceof ApiError && e.code === 'session_expired'
+}
 
 export class ApiError extends Error {
   status: number
@@ -3783,7 +3819,13 @@ export class ApiError extends Error {
 }
 
 function errorFromBody(status: number, body: unknown): ApiError {
-  if (status === 403) return new ApiError(SESSION_EXPIRED_MESSAGE, 403, 'forbidden')
+  if (status === 403) {
+    // 서버가 접속 확인(토큰) 실패에 reason 'session'을 붙인다 — 그때만 다시 여는 안내를 보인다.
+    // 다른 403(내장 묶음 고치기, 다른 주소에서 온 요청 등)은 서버가 쓴 이유 글을 그대로 보인다.
+    const b = body && typeof body === 'object' ? (body as { reason?: unknown; error?: unknown }) : null
+    if (b?.reason === 'session' || !b || typeof b.error !== 'string') return new ApiError(SESSION_EXPIRED_MESSAGE, 403, 'session_expired')
+    return new ApiError(b.error, 403, 'forbidden', undefined, undefined, body)
+  }
   if (body && typeof body === 'object') {
     const b = body as Partial<ErrorBody> & { detail?: unknown; findings?: unknown }
     if (typeof b.error === 'string') {
@@ -3840,7 +3882,11 @@ const enc = encodeURIComponent
 export const api = {
   // 설정
   getSettings: () => request<SettingsView>('GET', '/api/settings'),
-  putSettings: (s: Settings) => request<SettingsView>('PUT', '/api/settings', s),
+  // createRoot가 참이면 없는 행사 폴더를 만든 뒤 저장한다(설정 화면의 [폴더 만들고 저장]). 거짓이면 없을 때 422 folder_missing
+  putSettings: (s: Settings, opts?: { createRoot?: boolean }) =>
+    request<SettingsView>('PUT', opts?.createRoot ? '/api/settings?create_root=true' : '/api/settings', s),
+  // 이 PC의 기본 행사 루트(문서 폴더/행사도우미)와 문서 폴더 — 처음 실행 칸을 미리 채운다
+  getSetupDefaults: () => request<SetupDefaults>('GET', '/api/setup/defaults'),
   // 처음 실행: 행사 루트를 정한다. create가 참이면 없는 폴더를 만든다(없고 거짓이면 422 folder_missing).
   setupEventsRoot: (path: string, create: boolean) =>
     request<SettingsView>('POST', '/api/setup/events-root', { path, create }),
@@ -3864,6 +3910,14 @@ export const api = {
 
   // 일정
   getSchedule: (id: string) => request<ScheduleView>('GET', `/api/events/${enc(id)}/schedule`),
+  // 여러 업무를 한 번에 완료·건너뜀으로(만들기 전에 지난 업무 묶음)
+  bulkPatchTasks: (id: string, keys: string[], status: TaskStatus) =>
+    request<ScheduleView>('POST', `/api/events/${enc(id)}/schedule/bulk`, { keys, status }),
+  // 행사 지우기 = 행사 폴더 안 '지운 행사' 폴더로 옮기기(되돌릴 수 있음)
+  trashEvent: (id: string) => request<{ folder: string }>('DELETE', `/api/events/${enc(id)}`),
+  listTrash: () => request<TrashedEvent[]>('GET', '/api/events/trash'),
+  restoreEvent: (folder: string) =>
+    request<{ folder: string; event_id: string | null }>('POST', `/api/events/trash/${enc(folder)}/restore`),
   patchTask: (id: string, key: string, patch: SchedulePatch) =>
     request<unknown>('PATCH', `/api/events/${enc(id)}/schedule/${enc(key)}`, patch),
 

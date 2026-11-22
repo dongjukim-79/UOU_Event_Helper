@@ -2,8 +2,9 @@
 // 서버는 ?inline=1일 때 PDF만 inline으로 준다(경로 탈출 차단은 그대로). 펼칠 때만 불러온다.
 // 탭 제목은 PDF 문서 제목(내보낼 때 '행사명 + 문서 종류'로 넣음)이 뜬다. 내려받기 이름도 문서 이름으로 맞춘다.
 import { useState } from 'react'
-import { ApiError, docFileInlineUrl, docFileUrl, type DocView } from '../../api'
+import { docFileInlineUrl, docFileUrl, downloadFile, type DocView } from '../../api'
 import { Badge } from '../../components'
+import { exportFileName } from './docText'
 import { EXPORT_ROLE_LABELS, latestExports, shortStamp } from './util'
 
 export interface PdfPreviewProps {
@@ -12,6 +13,9 @@ export interface PdfPreviewProps {
   doc: DocView
   // 문서 이름(행사명 + 문서 종류). iframe 제목·내려받기 파일 이름에 쓴다. 없으면 역할 이름만
   docName?: string
+  // 내려받기 이름('<행사명>_<문서 이름>[_<부분>].pdf' — 내보내기 판·서버와 같은 규칙)
+  eventTitle?: string
+  docLabel?: string
 }
 
 /** 파일 이름에 쓸 수 없는 글자를 '_'로 바꾼다(윈도우 금지 글자 포함). */
@@ -21,29 +25,7 @@ export function pdfFileName(docName: string | undefined, roleLabel: string, fall
   return safe ? `${safe}.pdf` : fallback
 }
 
-async function savePdf(url: string, name: string): Promise<void> {
-  let res: Response
-  try {
-    res = await fetch(url, { credentials: 'same-origin' })
-  } catch {
-    throw new ApiError('앱 서버에 연결하지 못했습니다. 실행 창이 켜져 있는지 확인하세요.', 0, 'network')
-  }
-  if (!res.ok) throw new ApiError(`PDF를 받지 못했습니다(${res.status}).`, res.status, 'download')
-  const href = URL.createObjectURL(await res.blob())
-  try {
-    const a = document.createElement('a')
-    a.href = href
-    a.download = name // 서버 파일 이름(plan_1.pdf) 대신 문서 이름으로 저장
-    a.rel = 'noopener'
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(href), 1000)
-  }
-}
-
-export default function PdfPreview({ eventId, module, doc, docName }: PdfPreviewProps) {
+export default function PdfPreview({ eventId, module, doc, docName, eventTitle, docLabel }: PdfPreviewProps) {
   const pdfs = latestExports(doc.exports).filter((r) => r.format === 'pdf')
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState<string | null>(null)
@@ -56,12 +38,13 @@ export default function PdfPreview({ eventId, module, doc, docName }: PdfPreview
   // 같은 파일 이름으로 다시 내보내도 새로 읽게 기록 시각을 붙인다
   const src = `${docFileInlineUrl(eventId, module, cur.file)}&v=${encodeURIComponent(cur.at)}`
   const serverName = cur.file.split('/').pop() || 'document.pdf'
-  const fileName = pdfFileName(docName, roleLabel(cur.role), serverName)
+  const fileName = docLabel ? exportFileName(eventTitle, docLabel, cur) : pdfFileName(docName, roleLabel(cur.role), serverName)
   const frameTitle = [docName?.trim(), `${roleLabel(cur.role)} PDF 미리보기`].filter(Boolean).join(' ')
   const download = async () => {
     setDlError(null)
     try {
-      await savePdf(docFileUrl(eventId, module, cur.file), fileName)
+      // 서버도 같은 이름을 Content-Disposition으로 준다(그쪽이 먼저)
+      await downloadFile(docFileUrl(eventId, module, cur.file), fileName)
     } catch (e) {
       setDlError(e instanceof Error ? e.message : 'PDF를 받지 못했습니다.')
     }

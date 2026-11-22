@@ -244,11 +244,12 @@ module.exports = (t) => {
     assert.ok(hd.includes(GENERIC) && !hd.includes(fx.FACTS.title));
   });
 
-  t('6-2 p=i 판정 3: closed·visible_until 지남은 안내만 맥락({ended, event_status, kind_label}만)', () => {
+  t('6-2 p=i 판정 3: closed·visible_until 지남은 안내만 맥락({ended, event_status, kind_label, ends_at}만)', () => {
     const F = setup({ info: { visible_until: fx.iso(Date.now() + H1), i1: undefined } });
     F.H.clock.advance(2 * H1);
     const c = F.infoCtx();
-    assert.deepStrictEqual(c.info, { ended: true, event_status: '정상', kind_label: '공유회' });
+    const stored = JSON.parse(F.H.props.get('i1:' + IE));
+    assert.deepStrictEqual(c.info, { ended: true, event_status: '정상', kind_label: '공유회', ends_at: stored.ends_at });
     assert.deepStrictEqual(Object.keys(c).sort(), ['facts', 'info', 'kind', 'label', 'p', 'test']);
     assert.strictEqual(c.test, false);
     const G = setup({ info: { status: 'test' } });
@@ -569,6 +570,28 @@ module.exports = (t) => {
     d = fakeDoc({ 'info-ended': 'DIV' });
     assert.strictEqual(applyInfoState(d, { ended: true }, NOW).view, 'ended');
     assert.strictEqual(d.nodes['info-ended'].hidden, false);
+  });
+
+  t('안내만 화면 문구: 취소·연기는 그 상태, 정상은 행사가 끝난 뒤만 종료, 끝나기 전에 닫으면 잠시 닫음', () => {
+    const { infoEndedText, applyInfoState } = infoFns();
+    const I = (o) => Object.assign({ ended: true, event_status: '정상', ends_at: '2026-12-10T17:00:00+09:00' }, o);
+    assert.strictEqual(infoEndedText(I(), NOW), '지금은 이 행사 안내를 잠시 닫았습니다. 다시 열면 같은 주소에서 볼 수 있습니다.');
+    assert.strictEqual(infoEndedText(I(), KST('2026-12-10T17:00:01')), '이 행사 안내는 종료되었습니다.');
+    assert.strictEqual(infoEndedText(I({ event_status: '연기' }), KST('2026-12-20T00:00:00')), '이 행사는 일정이 연기되었습니다. 새 일정은 추후 안내합니다.');
+    assert.strictEqual(infoEndedText(I({ event_status: '취소' }), NOW), '이 행사는 취소되었습니다.');
+    assert.strictEqual(infoEndedText({ ended: true, starts_at: '2026-12-10T14:00:00+09:00' }, KST('2026-12-10T14:00:01')), '이 행사 안내는 종료되었습니다.', '종료 없으면 시작');
+    const d = fakeDoc({ 'info-ended': 'DIV', 'info-ended-msg': 'P' });
+    applyInfoState(d, I({ event_status: '연기' }), NOW);
+    assert.strictEqual(d.nodes['info-ended-msg'].textContent, '이 행사는 일정이 연기되었습니다. 새 일정은 추후 안내합니다.');
+  });
+
+  t('문의처 뒤 조사: 받침 없음·ㄹ받침은 로, 그 밖 받침은 으로(숫자·로마자는 읽는 소리)', () => {
+    const { infoRo } = infoFns();
+    const rows = [['가상학과 052-000-0000', '으로'], ['052-000-0001', '로'], ['052-000-0003', '으로'], ['052-000-0006', '으로'],
+      ['052-000-0007', '로'], ['052-000-0008', '로'], ['052-000-0009', '로'], ['x@' + 'example.com', '으로'], ['x@' + 'example.ac.kr', '로'],
+      ['x@' + 'example.net', '으로'], ['가상팀', '으로'], ['가상학과', '로'], ['가상실', '로'], ['가상학과(052-000-0000)', '으로'], ['', '(으)로']];
+    for (const [text, want] of rows) assert.strictEqual(infoRo(text), want, text);
+    assert.ok(!/F\.contact \+ '\(으\)로/.test(PAGE), '문의처 뒤에 (으)로를 그대로 붙이지 않음');
   });
 
   t('부록 A-2 웹 앱 맥락을 그대로 넣으면 infoState가 같은 표를 냄(정원 참 → 정원 마감)', () => {

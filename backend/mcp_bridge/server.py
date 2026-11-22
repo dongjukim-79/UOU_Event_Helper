@@ -6,7 +6,7 @@
 수준(UOU_EVENT_HELPER_MCP_LEVEL):
 - read(기본): find_event·event_overview·read_doc + weekly_checkup prompt
 - draft: + get_writing_brief·check_draft·submit_draft + write_doc·write_plan prompt
-앱 쪽 수준(앱 설정의 커넥터 권한 read·brief·write)이 실제 허용을 정한다. 다리 수준은 목록을 줄이는 이중 장치다.
+앱 쪽 수준(설정 화면 'Claude 데스크톱 연결 (MCP)' 칸의 허용 범위 read·brief·write)이 실제 허용을 정한다. 다리 수준은 목록을 줄이는 이중 장치다.
 """
 from __future__ import annotations
 
@@ -142,7 +142,7 @@ class Tools:
             return hits[0]
         if not hits:
             raise BridgeError("not_found", f"'{q[:40]}'에 맞는 행사가 없습니다. find_event로 목록을 보세요.")
-        raise BridgeError("ambiguous_event", "맞는 행사가 여럿입니다. 대표에게 어느 행사인지 물어 event_id로 다시 부르세요.",
+        raise BridgeError("ambiguous_event", "맞는 행사가 여럿입니다. 사용자에게 어느 행사인지 물어 event_id로 다시 부르세요.",
                           candidates=[_event_row(e) for e in hits[:MAX_EVENTS]])
 
     @staticmethod
@@ -355,7 +355,7 @@ class Tools:
         if v.get("names_replaced"):
             notes.append("〔이름〕은 이름 사전의 이름이 있던 자리입니다. 새 원고에 옮기지 말고 지침의 표식을 쓰세요.")
         if v.get("has_newer_generation"):
-            notes.append("현재본보다 새 생성본이 있습니다. 확정은 앱의 [새 초안 비교 → 바꾸기]에서 사람이 합니다.")
+            notes.append("현재본보다 새 생성본이 있습니다. 확정은 사람이 합니다: " + texts.ADOPT_HOW + ".")
         if draft_job is not None and not draft_job["done"]:
             notes.append(f"앱이 아직 검토·재작성 중입니다({int(JOB_WAIT_S)}초 기다렸음). 같은 job_id로 한 번 더 확인하고, "
                          "그래도 끝나지 않았으면 앱 화면에서 결과를 보라고 안내하세요.")
@@ -394,7 +394,7 @@ class Tools:
         notes = list(b.get("notes") or [])
         notes.append("지침의 골격·표식 규칙대로 표식 원고를 쓰고 check_draft로 검사하세요. submit_draft에는 brief_token을 그대로 넘깁니다.")
         if b.get("on_submit") == "kept_as_new_draft":
-            notes.append("이 문서에는 현재본이 있어 저장하면 '새 초안'으로만 남습니다(앱에서 비교 후 바꾸기).")
+            notes.append("이 문서에는 현재본이 있어 저장하면 '새 초안'으로만 남습니다(확정은 사람이: " + texts.ADOPT_HOW + ").")
         else:
             notes.append("이 문서는 아직 없어 저장하면 이 초안이 바로 현재본이 됩니다.")
         return ok(data, notes)
@@ -423,7 +423,7 @@ class Tools:
         if r.get("missing_markers"):
             notes.append("빠진 필수 표식은 저장할 때 코드가 보충하지만, 알맞은 자리에 직접 두는 편이 좋습니다.")
         if r.get("ok") and not stale:
-            notes.append("검사 통과. 저장 요약을 보이고 대표의 승인을 받은 뒤 submit_draft를 부르세요.")
+            notes.append("검사 통과. 저장 요약을 보이고 사용자의 승인을 받은 뒤 submit_draft를 부르세요.")
         return ok(data, notes)
 
     # -- 6 submit_draft --
@@ -451,7 +451,7 @@ class Tools:
                  if acc.get("review_after_submit") else "초안을 앱에 넘겼습니다. 곧 생성본으로 남습니다.",
                  "결과는 read_doc(event, module, job_id)로 확인하세요."]
         if acc.get("expected_outcome") == "kept_as_new_draft":
-            notes.append("현재본은 그대로입니다. 확정은 앱의 [새 초안 비교 → 바꾸기]에서 사람이 합니다.")
+            notes.append("현재본은 그대로입니다. 확정은 사람이 합니다: " + texts.ADOPT_HOW + ".")
         else:
             notes.append("문서가 처음 생겨 이 초안이 현재본이 됩니다.")
         return ok(data, notes, acc.get("app_hint"))
@@ -522,7 +522,7 @@ def build_server(level: str = DEFAULT_LEVEL, client: AppClient | None = None) ->
     mcp.add_tool(find_event, name="find_event", title="행사 찾기", annotations=_RO, structured_output=False,
                  description=(
                      "행사도우미의 행사를 찾는다. 다가오는 행사(지난 행사는 include_past) 최대 20건과 열린 모듈 목록을 낸다. "
-                     "대표가 행사를 말하면 가장 먼저 부른다. 읽기 전용."))
+                     "사용자가 행사를 말하면 가장 먼저 부른다. 읽기 전용."))
     mcp.add_tool(event_overview, name="event_overview", title="행사 개요", annotations=_RO, structured_output=False,
                  description=(
                      "한 행사의 사실(기본정보·계산값), 이번 주 할 일·밀린 일, 산출물별 상태(직접 고침·새 초안 있음·오류/주의), "
@@ -546,7 +546,7 @@ def build_server(level: str = DEFAULT_LEVEL, client: AppClient | None = None) ->
                                                  openWorldHint=False),
                      description=(
                          "초안 쓰기 3단계(유일한 쓰기). 부르기 전에 반드시 저장 요약(행사·문서, 현재본이 되는지/새 초안으로 남는지, "
-                         "오류/주의 건수, 저장 뒤 앱 검토·재작성)을 대표에게 보이고 승인받는다. 앱이 검토·재작성을 거쳐 생성본으로 "
+                         "오류/주의 건수, 저장 뒤 앱 검토·재작성)을 사용자에게 보이고 승인받는다. 앱이 검토·재작성을 거쳐 생성본으로 "
                          "남기며, 현재본이 이미 있으면 바꾸지 않는다. job_id를 돌려주니 read_doc(job_id=…)로 결과를 확인한다."))
 
     # ---- prompts ----

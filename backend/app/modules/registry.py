@@ -114,6 +114,9 @@ MODULES: list[ModuleManifest] = [
                depends_on=["scenario"]),
             # 7단계(docs/stage7-design.md 2-7·7장): 결과보고 결재가 끝난 것을 확인한 뒤(result_report_submit)
             _T(key="privacy_purge", title="개인정보 파기 확인", offset_days=14, human_only=True,
+               # 명단을 다루는 모듈(ROSTER_MODULES)이 열린 행사에서만 일정표에 보인다(template.shown_on_event)
+               for_modules=["roster", "nameplate", "signin_paper", "seating", "parking", "notice",
+                            "recruit_page", "esign", "survey"],
                depends_on=["result_report", "result_report_submit"],
                note="개인정보 화면에서 확인한다. '정산 완료'를 표시하면 그날 + 5일, 표시가 없으면 D+19가 기한이다. "
                     "지출 증빙으로 쓴 서명 스캔본은 회계 기록으로 남긴다. "
@@ -136,6 +139,8 @@ MODULES: list[ModuleManifest] = [
                     "후보 확인 → 반영. 실제 참석 인원을 결과보고·사후 보도자료에 쓴다"),
             # 시작 D+1·마감 D+5(행사 종료일 기준, 2-9 기한 ①). 업무 날짜는 마감일이다
             _T(key="privacy_contact_purge", title="차량번호·연락처 파기", offset_days=5, human_only=True,
+               for_modules=["roster", "nameplate", "signin_paper", "seating", "parking", "notice",
+                            "recruit_page", "esign", "survey"],
                note="개인정보 화면에서 지운다. 행사 다음 날(D+1)부터 지울 수 있고 D+5까지 지워야 한다"),
             # ---- 5단계 사람 업무 (docs/stage5-design.md 8장) ----
             # 3단계 privacy_contact_purge(D+5)·privacy_purge(D+14) 사이. 삭제 기한 자체는 웹 앱이 지킨다(질문 9)

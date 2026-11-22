@@ -187,14 +187,14 @@ function abroadRows(purpose) {
     ['이전받는 자', 'Google LLC' + (CTX.google_contact ? ' (개인정보 문의: ' + CTX.google_contact + ')' : '')],
     ['목적·기간', purpose + ', 담당 부서가 내려받은 뒤 삭제(늦어도 ' + CTX.purge_by + ')', true],
     ['거부 방법·효과', CTX.kind === 'survey' ? '원하지 않으면 응답하지 않아도 되며 불이익이 없습니다.'
-      : '동의하지 않으면 이 페이지로는 제출할 수 없으며, ' + F.contact + '(으)로 전화·메일 신청 또는 현장 종이 서명부로 참가할 수 있습니다.']
+      : '동의하지 않으면 이 페이지로는 제출할 수 없으며, ' + F.contact + infoRo(F.contact) + ' 전화·메일 신청 또는 현장 종이 서명부로 참가할 수 있습니다.']
   ];
 }
 function age14Box(id) { return consentBox(id || 'c_age14', '만 14세 이상입니다', true, null); }
 function honeypot() { return el('div', { 'class': 'hp', 'aria-hidden': 'true' }, [el('input', { type: 'text', id: 'hp_url', name: 'website', tabindex: '-1', autocomplete: 'off' })]); }
 
 function header() {
-  app.appendChild(el('p', { 'class': 'banner', text: '울산대학교 ' + F.organizer + ' ' + F.title + ' ' + CTX.label + ' 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 비교하거나 ' + F.contact + '(으)로 확인하세요.' }));
+  app.appendChild(el('p', { 'class': 'banner', text: '울산대학교 ' + F.organizer + ' ' + F.title + ' ' + CTX.label + ' 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 비교하거나 ' + F.contact + infoRo(F.contact) + ' 확인하세요.' }));
   if (CTX.test) app.appendChild(el('p', { 'class': 'testbadge', text: '시험 접수 중입니다. 지금 내는 응답에는 시험 표시가 붙고 곧 지워집니다.' }));
   app.appendChild(el('h1', { text: F.title }));
   app.appendChild(el('p', { 'class': 'sub', text: [F.when, F.venue, CTX.label].filter(Boolean).join(' · ') }));
@@ -282,7 +282,7 @@ function renderApply() {
   var collectItems = ['성명', '소속'].concat(ask.position ? ['직위'] : [], ['참석 응답'], A.sub_events.length ? ['부대행사 참석'] : [], A.questions.length ? ['추가 문항 응답'] : []);
   form.appendChild(consentBox('c_collect', '개인정보 수집·이용 동의', true, [
     ['목적', '행사 참가 신청 접수·참석 확인·행사 운영·결과 보고(학내)', true], ['항목', collectItems.join(', '), true],
-    ['보유 기간', cs.collect_until || '', true], ['거부권', '동의를 거부할 수 있습니다. 다만 거부하면 이 페이지로 신청할 수 없습니다(' + F.contact + '(으)로 신청 가능).']]));
+    ['보유 기간', cs.collect_until || '', true], ['거부권', '동의를 거부할 수 있습니다. 다만 거부하면 이 페이지로 신청할 수 없습니다(' + F.contact + infoRo(F.contact) + ' 신청 가능).']]));
   if (ask.phone || ask.email) {
     form.appendChild(consentBox('c_contact', '안내 연락(문자·메일)을 위한 연락처 수집·이용 동의', false, [
       ['목적', '행사 안내 문자·메일 발송', true], ['항목', [ask.phone ? '휴대전화' : '', ask.email ? '이메일' : ''].filter(Boolean).join(', '), true],
@@ -339,7 +339,7 @@ function renderApply() {
         doneView('대기 ' + r.wl_no + '번으로 접수되었습니다', [ridView(r), testNote(), el('p', { text: '아직 참가가 확정되지 않았습니다. 자리가 나면 담당자가 연락드립니다.' }), sum]);
       } else {
         doneView(r.code === 'resent' ? '이미 접수되었습니다' : '신청되었습니다', [ridView(r), testNote(), sum,
-          el('p', { 'class': 'notice', text: '접수 기간 안에 같은 이름과 휴대전화(또는 이메일)로 다시 내면 앞의 신청을 고칩니다. 연락처를 바꾸면 담당자가 확인한 뒤 반영합니다. 취소는 이 페이지를 다시 열어 [신청 취소] 칸에서 하거나 ' + F.contact + '(으)로 연락하세요.' })]);
+          el('p', { 'class': 'notice', text: '접수 기간 안에 같은 이름과 휴대전화(또는 이메일)로 다시 내면 앞의 신청을 고칩니다. 연락처를 바꾸면 담당자가 확인한 뒤 반영합니다. 취소는 이 페이지를 다시 열어 [신청 취소] 칸에서 하거나 ' + F.contact + infoRo(F.contact) + ' 연락하세요.' })]);
       }
     });
   });
@@ -588,6 +588,31 @@ function renderSurvey() {
 // ======================================================================= 행사 소개(p=i, docs/event-page-design.md 2장·부록 A)
 // 아래 두 함수는 바깥 함수에 기대지 않는다 — 로컬 HTML 판·미리보기가 이 조각을 잘라 그대로 쓴다(부록 A-3).
 // info-js:start
+// 문의처 뒤 조사: 끝 글자에 받침이 없거나 ㄹ받침이면 '로', 다른 받침이면 '으로'. 숫자·로마자는 읽는 소리로 본다
+// (0 영·3 삼·6 육, m 엠·n 엔, net 넷은 '으로' / 1 일·7 칠·8 팔, l 엘·r 알은 ㄹ받침이라 '로'). 끝의 괄호·점은 건너뛴다.
+// 로컬 HTML 판은 event_page_export.josa_ro가 같은 규칙으로 쓴다(시험이 대조)
+function infoRo(text) {
+  var s = String(text || '').replace(/[\s)\]}>.,;:'"\u00b7\u201d\u2019]+$/, '');
+  if (!s) return '(으)로';
+  if (/net$/i.test(s)) return '으로';
+  var c = s.charAt(s.length - 1), code = c.charCodeAt(0);
+  if (code >= 0xAC00 && code <= 0xD7A3) { var j = (code - 0xAC00) % 28; return j === 0 || j === 8 ? '로' : '으로'; }
+  if (/[0-9]/.test(c)) return '036'.indexOf(c) >= 0 ? '으로' : '로';
+  if (/[A-Za-z]/.test(c)) return 'mn'.indexOf(c.toLowerCase()) >= 0 ? '으로' : '로';
+  return '(으)로';
+}
+// 안내만 화면(닫음·열림 기간 지남)의 한 줄. 취소·연기는 그 상태, 정상은 행사가 끝난 뒤(종료 시각, 없으면 시작 시각)만
+// '종료', 끝나기 전에 닫았으면 '잠시 닫음'. 로컬 HTML 판은 event_page_export.ended_text가 같은 말을 미리 그린다
+function infoEndedText(I, nowMs) {
+  I = I || {};
+  var es = I.event_status || '정상';
+  if (es === '취소') return '이 행사는 취소되었습니다.';
+  if (es === '연기') return '이 행사는 일정이 연기되었습니다. 새 일정은 추후 안내합니다.';
+  var t = typeof nowMs === 'number' && !isNaN(nowMs) ? nowMs : Date.now();
+  var end = Date.parse(I.ends_at || I.starts_at || '');
+  if (!isNaN(end) && t > end) return '이 행사 안내는 종료되었습니다.';
+  return '지금은 이 행사 안내를 잠시 닫았습니다. 다시 열면 같은 주소에서 볼 수 있습니다.';
+}
 // 2-2 상태표 판정(위 줄이 먼저). I = 소개 맥락(I1+I2, 웹 앱판은 apply_state·now 포함), nowMs = 판정 시각(ms).
 // 날짜 판정은 서울 시각(+9시간, 서머타임 없음)이다.
 function infoState(I, nowMs) {
@@ -672,6 +697,7 @@ function applyInfoState(doc, I, nowMs) {
   function put(n, text) { if (n) n.textContent = text; }
   show($('info-full'), st.view === 'full');
   show($('info-ended'), st.view === 'ended');
+  if (st.view === 'ended') put($('info-ended-msg'), infoEndedText(I, nowMs));
   if (st.view !== 'full') return st;
   var badge = $('info-badge');
   show(badge, !!st.badge);
@@ -811,7 +837,7 @@ function infoContactNode(text, attrs) {
   }));
 }
 function infoCheckBand() {
-  return el('p', { 'class': 'ip-check', text: '울산대학교 ' + F.organizer + ' ' + F.title + ' ' + CTX.label + ' 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 비교하거나 ' + F.contact + '(으)로 확인하세요.' });
+  return el('p', { 'class': 'ip-check', text: '울산대학교 ' + F.organizer + ' ' + F.title + ' ' + CTX.label + ' 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 비교하거나 ' + F.contact + infoRo(F.contact) + ' 확인하세요.' });
 }
 
 function renderInfo() {
@@ -820,7 +846,7 @@ function renderInfo() {
   if (I.ended) {                                                     // 안내만 화면: 행사명·안내 문구·문의처(6-2, 일시 없음)
     app.appendChild(el('div', { 'class': 'ip ip-ended', id: 'info-ended' }, [
       infoCheckBand(), el('h1', { text: F.title }),
-      el('p', { text: I.event_status === '취소' ? '이 행사는 취소되었습니다.' : '이 행사 안내는 종료되었습니다.' }),
+      el('p', { id: 'info-ended-msg', text: infoEndedText(I, Date.now()) }),
       F.contact ? el('p', { 'class': 'ip-sub' }, ['문의: '].concat(infoContactParts(F.contact).map(function (p) {
         return p.href ? el('a', { 'class': 'ip-tel', href: p.href, text: p.text }) : p.text; }))) : null]));
     applyInfoState(document, I, Date.now());

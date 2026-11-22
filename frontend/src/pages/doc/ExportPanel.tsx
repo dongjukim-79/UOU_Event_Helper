@@ -12,6 +12,7 @@ import {
   type ExportRecord,
 } from '../../api'
 import { Badge, ErrorBox } from '../../components'
+import { confirmSpots, exportFileName } from './docText'
 import { EXPORT_FORMAT_LABELS, EXPORT_ROLE_LABELS, latestExports, shortStamp } from './util'
 
 export interface ExportPanelProps {
@@ -23,9 +24,16 @@ export interface ExportPanelProps {
   onExport: (formats: Array<'hwpx' | 'pdf'>) => Promise<void>
   /** 원고에 저장하지 않은 수정이 있으면 참(내보내기 전에 저장하라고 알린다) */
   dirty: boolean
+  /** 문서별 입력에 저장하지 않은 고침이 있으면 참(원고에 아직 들어가지 않았다고 알린다) */
+  inputsDirty?: boolean
+  /** 내려받기 파일 이름에 쓰는 행사명·문서 이름 */
+  eventTitle?: string
+  docLabel?: string
+  /** 방금 끝난 내보내기 알림(DocPage가 작업이 끝나면 넣는다) */
+  doneMsg?: string | null
 }
 
-export default function ExportPanel({ eventId, module, doc, jobActive, onExport, dirty }: ExportPanelProps) {
+export default function ExportPanel({ eventId, module, doc, jobActive, onExport, dirty, inputsDirty = false, eventTitle, docLabel = '', doneMsg }: ExportPanelProps) {
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -72,21 +80,50 @@ export default function ExportPanel({ eventId, module, doc, jobActive, onExport,
 
   const noDoc = !doc.markdown.trim()
   const hasMarkerFinding = doc.findings.some((f) => f.kind === '남은 기호')
+  // '[확인 필요]' 자리는 막지 않지만(주의) 파일에 그대로 인쇄되므로 내보내기 전에 한 번 묻는다
+  const spots = confirmSpots(doc.findings)
+  const spotWhere = spots.lines.length > 0 ? `(${spots.lines.slice(0, 6).join('·')}${spots.lines.length > 6 ? ' 등' : ''}번째 줄)` : ''
+  const exportWith = (formats: Array<'hwpx' | 'pdf'>) => {
+    if (
+      spots.count > 0 &&
+      !window.confirm(
+        `원고에 '[확인 필요]' 자리가 ${spots.count}곳${spotWhere} 남아 있습니다.\n그대로 내보내면 파일에도 그 글자가 인쇄됩니다. 그래도 만들까요?`,
+      )
+    )
+      return
+    void run('export', () => onExport(formats))
+  }
 
   return (
     <section className="card" aria-labelledby="ex-h">
       <h2 id="ex-h">내보내기</h2>
       <div className="row-gap wrap">
-        <button type="button" disabled={noDoc || jobActive || busy !== null} onClick={() => void run('export', () => onExport(['hwpx', 'pdf']))}>
+        <button type="button" disabled={noDoc || jobActive || busy !== null} onClick={() => exportWith(['hwpx', 'pdf'])}>
           HWPX·PDF 만들기
         </button>
-        <button type="button" className="secondary" disabled={noDoc || jobActive || busy !== null} onClick={() => void run('export', () => onExport(['hwpx']))}>
+        <button type="button" className="secondary" disabled={noDoc || jobActive || busy !== null} onClick={() => exportWith(['hwpx'])}>
           HWPX만
         </button>
       </div>
       {dirty && <p className="small warn-text">저장하지 않은 원고 수정은 내보내기에 들어가지 않습니다. 먼저 저장하세요.</p>}
-      {hasMarkerFinding && <p className="small warn-text">원고에 채우지 않은 표식이 남아 있으면 내보내기가 거부됩니다.</p>}
-      <p className="hint">HWPX의 정본은 한글에서 열어 확인하세요. PDF는 확인용입니다.</p>
+      {inputsDirty && (
+        <p className="small warn-text">문서별 입력에 저장하지 않은 고침이 있습니다. 그 고침은 아직 원고에 들어가지 않았습니다 — [입력 저장] 뒤 [다시 만들기]나 [표 다시 채우기]를 하세요.</p>
+      )}
+      {hasMarkerFinding && <p className="small warn-text">원고에 채우지 않은 자리가 남아 있으면 파일을 만들지 않습니다. 검사 결과를 보고 먼저 채우세요.</p>}
+      {spots.count > 0 && (
+        <p className="notice notice-caution small" role="note">
+          원고에 '[확인 필요]' 자리가 {spots.count}곳{spotWhere} 남아 있습니다. 그대로 내보내면 파일에도 그 글자가 인쇄됩니다.
+        </p>
+      )}
+      {doneMsg && (
+        <p className="small doc-done" role="status">
+          {doneMsg}
+        </p>
+      )}
+      <p className="hint">
+        HWPX의 정본은 한글에서 열어 확인하세요. PDF는 확인용입니다. 내려받은 파일은 브라우저의 다운로드 폴더에 들어갑니다. 만든 파일은 이
+        행사의 폴더 안에도 보관되므로, 나중에 이 화면에서 다시 내려받을 수 있습니다.
+      </p>
 
       {(bodyTxt || approvalTxt) && (
         <div className="doc-copy">
@@ -128,14 +165,14 @@ export default function ExportPanel({ eventId, module, doc, jobActive, onExport,
                   type="button"
                   className="secondary small-btn"
                   disabled={busy !== null}
-                  onClick={() => void run(`dl-${r.file}`, () => downloadFile(docFileUrl(eventId, module, r.file), r.file.split('/').pop()))}
+                  onClick={() => void run(`dl-${r.file}`, () => downloadFile(docFileUrl(eventId, module, r.file), exportFileName(eventTitle, docLabel, r)))}
                 >
                   {EXPORT_ROLE_LABELS[r.role] ?? r.role} {EXPORT_FORMAT_LABELS[r.format] ?? r.format} 내려받기
                 </button>
                 {isStale(r) && <Badge tone="warn">바뀜</Badge>}
               </div>
-              <span className="small muted">
-                {shortStamp(r.at)} · kordoc {r.kordoc_version}
+              <span className="small muted" title={r.kordoc_version ? `변환기 판 ${r.kordoc_version}` : undefined}>
+                {shortStamp(r.at)}에 만듦
               </span>
               {r.warnings.length > 0 && (
                 <ul className="small warn-text doc-warn-list">

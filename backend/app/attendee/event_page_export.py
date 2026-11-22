@@ -60,11 +60,13 @@ OG_STATUS_WHEN = {"연기": "일정 추후 안내", "취소": "취소된 행사"
 INDEX_NAME = "index.html"
 
 CHECK_TEXT = ("울산대학교 {dept} {title} 안내 페이지입니다. 이 주소가 맞는지는 부서 공지(공문·홈페이지)에 실린 주소와 "
-              "비교하거나 {contact}(으)로 확인하세요.")
+              "비교하거나 {contact}{ro} 확인하세요.")
 PREVIEW_NOTE = "실제 웹 앱 화면 위쪽에는 구글 안내 띠가 붙습니다. 모집 상태는 지금 앱이 아는 값으로 그렸습니다"
 CAPACITY_NOTE = "정원이 차면 일찍 마감될 수 있습니다"   # 7-4: HTML 판은 정원 도달을 알 수 없다
 ENDED_TEXT = "이 행사 안내는 종료되었습니다"
 CANCELED_TEXT = "이 행사는 취소되었습니다"
+POSTPONED_TEXT = "이 행사는 일정이 연기되었습니다. 새 일정은 추후 안내합니다"
+PAUSED_TEXT = "지금은 이 행사 안내를 잠시 닫았습니다. 다시 열면 같은 주소에서 볼 수 있습니다"
 MADE_BY = "이 페이지는 행사도우미로 만들었습니다."
 OG_IMAGE_HINT = "올린 주소를 넣으면 카톡 미리보기에 배너가 뜹니다"
 
@@ -293,10 +295,55 @@ def _sec(title: str, rows: list[str], *, attrs: str = "") -> str:
     return f'<section class="ip-sec"{attrs}><h2>{esc(title)}</h2>{"".join(real)}</section>'
 
 
+_RO_TAIL = re.compile(r"[\s)\]}>.,;:'\"·”’]+$")
+
+
+def josa_ro(text: str) -> str:
+    """문의처 뒤 조사 '로'/'으로' — Page.html infoRo와 같은 규칙(시험이 대조). 끝 글자에 받침이 없거나 ㄹ받침이면 '로',
+    다른 받침이면 '으로'. 숫자·로마자는 읽는 소리(0 영·3 삼·6 육, m 엠·n 엔, net 넷은 '으로'). 못 고르면 '(으)로'."""
+    s = _RO_TAIL.sub("", str(text or ""))
+    if not s:
+        return "(으)로"
+    if s.lower().endswith("net"):
+        return "으로"
+    c = s[-1]
+    if "가" <= c <= "힣":
+        return "로" if (ord(c) - 0xAC00) % 28 in (0, 8) else "으로"
+    if "0" <= c <= "9":
+        return "으로" if c in "036" else "로"
+    if c.isascii() and c.isalpha():
+        return "으로" if c.lower() in "mn" else "로"
+    return "(으)로"
+
+
+def ended_text(i: dict, now: datetime | None = None) -> str:
+    """안내만 화면 한 줄 — Page.html infoEndedText와 같은 말(마침표 없이). 취소·연기는 그 상태, 정상은 행사가 끝난 뒤만
+    '종료'(종료 시각, 없으면 시작 시각), 끝나기 전에 닫았으면 '잠시 닫음'. HTML 판은 방문자 기기 시각으로 JS가 다시 고른다."""
+    es = i.get("event_status") or "정상"
+    if es == "취소":
+        return CANCELED_TEXT
+    if es == "연기":
+        return POSTPONED_TEXT
+    raw = i.get("ends_at") or i.get("starts_at")
+    try:
+        end = datetime.fromisoformat(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        end = None
+    if isinstance(end, datetime):
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=KST)
+        t = now or datetime.now(timezone.utc)
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=KST)
+        if t > end:
+            return ENDED_TEXT
+    return PAUSED_TEXT
+
+
 def _check_band(facts: dict) -> str:
     dept = facts.get("dept") or facts.get("organizer") or ""
-    text = CHECK_TEXT.format(dept=dept, title=facts.get("title") or "",
-                             contact=(facts.get("contact") or dept).strip())
+    contact = (facts.get("contact") or dept).strip()
+    text = CHECK_TEXT.format(dept=dept, title=facts.get("title") or "", contact=contact, ro=josa_ro(contact))
     text = re.sub(r"\s+", " ", text)
     return f'<p class="ip-check">{esc(text)}</p>'
 
@@ -464,29 +511,29 @@ def _bar(i: dict) -> str:
             f'{_cta_a(ap, always=True)}</div>')
 
 
-def _ended(facts: dict, i: dict, *, shown: bool = False) -> str:
-    msg = CANCELED_TEXT if i.get("event_status") == "취소" else ENDED_TEXT
+def _ended(facts: dict, i: dict, *, shown: bool = False, now: datetime | None = None) -> str:
+    msg = ended_text(i, now)
     c = (facts.get("contact") or "").strip()
     hid = "" if shown else " hidden"
     return (f'<div class="ip ip-ended" id="info-ended"{hid}>{_check_band(facts)}<h1>{esc(facts.get("title"))}</h1>'
-            f"<p>{esc(msg)}.</p>" + (f'<p class="ip-sub">문의: {_contact_html(c)}</p>' if c else "") + "</div>")
+            f'<p id="info-ended-msg">{esc(msg)}.</p>' + (f'<p class="ip-sub">문의: {_contact_html(c)}</p>' if c else "") + "</div>")
 
 
 def body_html(built: dict, *, banner_name: str | None = None, ics_name: str | None = ICS_NAME,
-              ended: bool = False) -> str:
+              ended: bool = False, now: datetime | None = None) -> str:
     """미리 그린 본문(2-1 순서 0~10 + 신청 막대 + 안내만 화면). Page.html renderInfo()와 같은 id·class·구간 순서다.
     모든 글은 이스케이프한다. JS가 없으면 이 모양 그대로 보인다(본문·신청 링크).
     ended면 전체 화면(info-full)을 빼고 안내만 화면(info-ended)을 보인다 — JS가 꺼져 있어도 안내만(6-2)."""
     facts = built.get("facts") or {}
     i = info_of(built)
     if ended:
-        return f'<main class="ip-main">{_ended(facts, i, shown=True)}</main>'
+        return f'<main class="ip-main">{_ended(facts, i, shown=True, now=now)}</main>'
     full = "".join([
         _check_band(facts), '<p class="ip-banner" id="info-banner" hidden></p>',
         _hero(facts, i, banner_name=banner_name), _notices(i), _info(facts, i, ics_name=ics_name), _intro(i),
         _program(i), _talks(i), _directions(facts, i), _mid(i), _contact(facts), _foot(i), _bar(i),
     ])
-    return f'<main class="ip-main"><div class="ip" id="info-full">{full}</div>{_ended(facts, i)}</main>'
+    return f'<main class="ip-main"><div class="ip" id="info-full">{full}</div>{_ended(facts, i, now=now)}</main>'
 
 
 # 상태 고르기는 공유 조각(applyInfoState) 한 곳. 여기서는 '새' 표시(최근 7일 알림)만 방문자 기기 시각으로 켠다
@@ -544,7 +591,7 @@ def render_html(info_ctx: dict, *, page_css: str, page_js: str, banner_name: str
     script_js = page_js.replace("</script", "<\\/script")
     return ("<!doctype html>\n<html lang=\"ko\"><head>" + "".join(head) + "</head>"
             f'<body class="ip" data-view="{view}">' + note
-            + body_html(info_ctx, banner_name=banner_name, ics_name=ics_name, ended=ended)
+            + body_html(info_ctx, banner_name=banner_name, ics_name=ics_name, ended=ended, now=now)
             + f"<script>{script_js}\n{boot}</script></body></html>\n")
 
 

@@ -227,3 +227,25 @@
     min-height: 320px;
   }
 }
+
+/* 방금 끝난 작업 알림(내보내기 완료 등) — 글자로 알리고 테두리만 둔다 */
+.doc-done {
+  margin: var(--space-xs) 0;
+  padding: var(--space-xxs) var(--space-xs);
+  border-left: 3px solid var(--color-ink);
+  font-weight: 600;
+}
+
+/* 실패 안내의 원문(자세히) */
+.doc-fail-detail {
+  margin-top: var(--space-xxs);
+}
+.doc-fail-detail pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: var(--font-caption-size);
+  margin: var(--space-xxs) 0 0;
+}
+.doc-fail {
+  flex-wrap: wrap;
+}

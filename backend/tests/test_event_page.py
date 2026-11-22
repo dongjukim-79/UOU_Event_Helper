@@ -486,7 +486,7 @@ def test_ctx_full_and_ended(folder):
     html = ep.build_ctx(ev, folder, inp, SETTINGS, now=None)["info"]
     assert html["now"] is None and html["apply_state"] is None
     closed = ep.build_ctx(ev, folder, inp.model_copy(update={"status": "closed"}), SETTINGS, now=NOW)["info"]
-    assert closed == {"ended": True, "event_status": "정상", "kind_label": "공유회"}
+    assert closed == {"ended": True, "event_status": "정상", "kind_label": "공유회", "ends_at": "2027-01-20T17:00:00+09:00"}
     _recruit(folder)
     assert ep.build_ctx(ev, folder, inp, SETTINGS, now=NOW)["info"]["apply_state"] == "open"
 
@@ -612,6 +612,32 @@ def test_free_text_findings_on_import_and_first_view(folder):
     ep.import_directions(ev, folder)
     view = ep.build_view(ev, folder, SETTINGS, now=NOW)
     assert any(f.level == "오류" and "찾아오는 길 주차 · " in f.message for f in view.findings)
+
+
+def test_publish_gate_shown_before_first_publish(folder):
+    """검사 판에 오류가 있으면 준비(draft)·닫힘에서도 [페이지 올리기(시험)] 전에 막는 이유가 보인다(publish가 보는 관문과 같음)."""
+    ev = make_event()
+    ep.write_inputs(folder, EventPageInputs(headline="12월 10일 사례 공유"))
+    view = ep.build_view(ev, folder, SETTINGS, now=NOW)
+    assert view.status == "draft" and view.publish_gate and "한 줄 요약" in view.publish_gate
+    ep.write_inputs(folder, EventPageInputs(headline="12월 10일 사례 공유", status="closed"))
+    assert ep.build_view(ev, folder, SETTINGS, now=NOW).publish_gate
+    ep.write_inputs(folder, EventPageInputs(headline="사례를 나누는 자리"))
+    assert ep.build_view(ev, folder, SETTINGS, now=NOW).publish_gate is None
+    # draft의 관문은 시험(test)으로 올릴 때 것 — 공개 전 휴대폰 확인은 막지 않는다
+    assert ep.publish_target(EventPageInputs()) == "test" and ep.publish_target(EventPageInputs(status="open")) == "open"
+
+
+def test_view_export_dir_name_only_when_folder_exists(folder):
+    """HTML 내보내기 폴더 이름(경로 아님)을 화면에 준다. 폴더가 지워졌으면 비운다."""
+    ev = make_event()
+    ep.write_inputs(folder, EventPageInputs())
+    meta = ep.read_meta(folder)
+    meta.export_dir = "행사소개_2026-12-01_0900"
+    ep.write_meta(folder, meta)
+    assert ep.build_view(ev, folder, SETTINGS, now=NOW).export_dir == ""
+    (ep.export_root(folder) / "행사소개_2026-12-01_0900").mkdir(parents=True)
+    assert ep.build_view(ev, folder, SETTINGS, now=NOW).export_dir == "행사소개_2026-12-01_0900"
 
 
 def test_unpublished_qr_warning_on_poster_and_banner(folder):

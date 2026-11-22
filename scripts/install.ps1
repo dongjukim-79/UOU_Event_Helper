@@ -4,9 +4,11 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 #   또는: Set-ExecutionPolicy -Scope Process Bypass  후  .\scripts\install.ps1
 #
-# 옵션: -Dev  시험 도구(pytest 등)까지 설치
+# 옵션: -Dev    시험 도구(pytest 등)까지 설치
+#       -NoMcp  Claude 데스크톱 연결 다리([mcp])를 설치하지 않음(기본은 설치를 시도하고, 실패해도 앱 설치는 계속)
 param(
-    [switch]$Dev
+    [switch]$Dev,
+    [switch]$NoMcp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -99,6 +101,28 @@ if ($Dev) {
     Invoke-Checked $VPy @('-m', 'pip', 'install', '-e', "${Backend}[dev]") '백엔드 설치'
 } else {
     Invoke-Checked $VPy @('-m', 'pip', 'install', '-e', $Backend) '백엔드 설치'
+}
+
+# ---- 3-0. Claude 데스크톱 연결 다리(선택, [mcp]) — 실패해도 앱 설치는 계속한다 --------
+if (-not $NoMcp) {
+    Say 'Claude 데스크톱 연결 다리 설치 (선택)'
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $VPy -m pip install -e "${Backend}[mcp]"
+        $mcpOk = ($LASTEXITCODE -eq 0)
+    } catch {
+        $mcpOk = $false
+    } finally {
+        $ErrorActionPreference = $old
+    }
+    if ($mcpOk) {
+        Write-Host '    연결 다리를 설치했습니다.'
+    } else {
+        Write-Host '    [알림] 연결 다리를 설치하지 못했습니다. 앱은 그대로 쓸 수 있습니다.'
+        Write-Host '    Claude 데스크톱 연결이 필요하면 나중에 이 한 줄을 실행하세요:'
+        Write-Host ('      & "' + $VPy + '" -m pip install -e "' + $Backend + '[mcp]"')
+    }
 }
 
 # ---- 3-1. 내보내기 도구(kordoc 고정 설치 + PDF용 Chromium) --------------------

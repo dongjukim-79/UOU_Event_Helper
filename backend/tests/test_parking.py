@@ -38,6 +38,7 @@ EVENT = {
     "starts_at": "2026-12-04T14:00:00+09:00", "ends_at": "2026-12-04T17:00:00+09:00",
     "venue": {"name": "가상관 101호", "kind": "강의실"},
     "audience": {"description": "교직원", "capacity": 40},
+    "modules": ["schedule", "roster", "parking"],   # 일정표는 이 행사에서 고른 모듈의 업무만 보인다
 }
 needs_node = pytest.mark.skipif(NODE is None, reason="node가 없어 주차 실행 시험을 건너뜀")
 

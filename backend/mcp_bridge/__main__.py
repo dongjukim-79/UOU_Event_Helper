@@ -48,7 +48,8 @@ def main() -> None:
     try:
         import mcp  # noqa: F401
     except ImportError:
-        print("mcp 패키지가 없습니다. 백엔드 폴더에서 `pip install -e '.[mcp]'`로 설치하세요.", file=sys.stderr)
+        from mcp_bridge.texts import install_bridge_message
+        print(install_bridge_message(), file=sys.stderr)
         raise SystemExit(2) from None
     import anyio
 

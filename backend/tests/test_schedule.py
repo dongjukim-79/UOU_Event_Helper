@@ -16,7 +16,8 @@ H = holidays()
 
 
 def make_event(start: date = date(2026, 12, 4), **kw) -> Event:
-    now = datetime(2026, 11, 1, 9, tzinfo=KST)
+    # 만든 날을 일정보다 앞에 둔다 — 만든 날 이전 업무는 '기한 지남'이 아니라 before_created로 따로 센다
+    now = datetime(2026, 1, 5, 9, tzinfo=KST)
     return Event(id="e_test", title="가상 행사", kind="공유회",
                  starts_at=datetime(start.year, start.month, start.day, 14, tzinfo=KST),
                  created_at=now, updated_at=now, **kw)

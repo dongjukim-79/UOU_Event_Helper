@@ -50,8 +50,10 @@ NOTE_MAX = 200
 LOG_FILE = "mcp.jsonl"                  # 행사 폴더 log/ 아래(본문 없이 한 줄씩, 5-8)
 NAME_MARK = "〔이름〕"                   # 블록 밖 본문에서 이름 사전의 이름을 바꿔 넣는 자리
 JOB_KIND = "external_draft"             # JobManager 안 종류(JobView.kind는 'doc')
-APP_HINT = ("행사도우미 앱에서 이 문서를 열고 [새 초안 비교 → 바꾸기]로 확정하세요. "
-            "내보내기·결재·발송은 사람이 합니다.")
+# 화면 단추 이름은 DocPage.tsx의 '새 생성본이 있습니다' 알림과 같다(tests/test_external_drafts.py가 확인)
+ADOPT_PATH = ("행사도우미 앱 [행사 목록]에서 이 행사를 열고, 이 문서 카드의 [열기]를 누른 뒤, "
+              "문서 화면 위 '새 생성본이 있습니다' 알림에서 [새 생성본 보기]로 확인하고 [현재본으로 바꾸기]를 누르면 확정됩니다")
+APP_HINT = ADOPT_PATH + ". 내보내기·결재·발송은 사람이 합니다."
 APP_HINT_CURRENT = "문서가 처음 생겨 이 초안이 현재본이 되었습니다. 앱에서 확인한 뒤 내보내기·결재는 사람이 합니다."
 
 
@@ -121,15 +123,22 @@ class RateLimiter:
 
 # ---- 준비 -----------------------------------------------------------------------------
 
+def missing_message(fields: Iterable[str]) -> str:
+    """빈 필수 칸을 앱 화면의 칸 이름(장소·일시 등)으로 알린다. fields[]의 기계값은 그대로 따로 싣는다."""
+    from app.events.artifacts import FIELD_LABELS
+    labels = list(dict.fromkeys(FIELD_LABELS.get(f, FIELD_LABELS.get(f.split(".")[0], "기타 기본정보")) for f in fields))
+    return ("필수 기본정보가 비어 있습니다: " + ", ".join(labels)
+            + " — 행사도우미 앱에서 이 행사를 열고 오른쪽 위 [기본정보 수정]을 눌러 "
+            + ("그 칸을" if len(labels) == 1 else "그 칸들을") + " 채워 주세요.")
+
+
 def prepare(ctx: DocContext) -> gen.Prepared:
     """앱 [만들기]와 같은 준비. 필수 기본정보가 비면 422 missing_inputs(fields[])."""
     try:
         prep = gen.prepare(ctx, GenerateRequest())
     except gen.PipelineError as e:
         if isinstance(e.detail, list) and e.detail:
-            raise ExternalError(422, "missing_inputs",
-                                e.message + " — 행사도우미 앱의 기본정보에서 채워 주세요.",
-                                fields=list(e.detail)) from e
+            raise ExternalError(422, "missing_inputs", missing_message(e.detail), fields=list(e.detail)) from e
         raise ExternalError(e.status, e.code, e.message) from e
     if not prep.uses_ai or not prep.parts:
         raise ExternalError(404, "module_not_open", "이 문서는 바깥 초안을 받지 않습니다(코드가 전부 만듭니다).")
@@ -544,7 +553,7 @@ def draft_result(event: Event, folder: Path, module_id: str, outcome: gen.Outcom
         if outcome.first_created:
             effects.append("일정 업무를 '진행 중'으로 올림")
     else:
-        effects.append("현재본은 그대로(앱에서 [새 초안 비교 → 바꾸기])")
+        effects.append("현재본은 그대로(앱 문서 화면의 [새 생성본 보기] → [현재본으로 바꾸기]로 확정)")
     if outcome.reviewed:
         effects.append(f"앱 검토 거침(재작성 {outcome.rewrite_rounds}회)" + (" — 검토 응답을 읽지 못함" if outcome.review_failed else ""))
     if outcome.rejected_generation_id:

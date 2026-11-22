@@ -20,7 +20,7 @@
  */
 
 var SCRIPT_VERSION = 2;
-var CODE_SHA = '7e7015f1d01f85830ac8b953b74432a0acdce16ce48c18f8e800077f4ee50b4a';
+var CODE_SHA = 'e60162ef0c8a5e1310b878180750c99083ef8ff62662b3d72200d2654d3fc6cb';
 var SCHEMA_VERSION = 1;
 var CONFIG_FMT = 1;                               // op=config settings.fmt(로컬 attendee/config.CONFIG_FORMAT)
 var APP = 'uou-event-helper';
@@ -80,12 +80,13 @@ var COLS = {
   survey: ['rid', 'seq', 'sid', 'at', 'test', 'group', 'answers', 'consent_version']
 };
 // 소개 화면 맥락(부록 A-2): {kind:'info', p:'i', test, facts, label:'안내', info: I}. 판정(배지·버튼·띠)은 Page.html
-// infoState 한 곳에서 하고 여기서는 원시 값만 넣는다(5-1). 안내만 화면은 행사명·문의처(facts)와 상태만 넣는다
+// infoState 한 곳에서 하고 여기서는 원시 값만 넣는다(5-1). 안내만 화면은 행사명·문의처(facts)와 상태·종료 시각만 넣는다
 function infoCtx_(v, now) {
   var ctx = { kind: 'info', p: 'i', test: v.test, facts: v.ev.facts, label: KIND_LABEL.info };
   var i1 = getJson_('i1:' + v.e) || {};
   if (v.ended) {
-    ctx.info = { ended: true, event_status: i1.event_status || '정상', kind_label: i1.kind_label || '' };
+    // ends_at: 안내 문구를 고르는 데만 쓴다(행사가 끝난 뒤면 '종료', 끝나기 전에 닫았으면 '잠시 닫음')
+    ctx.info = { ended: true, event_status: i1.event_status || '정상', kind_label: i1.kind_label || '', ends_at: i1.ends_at || i1.starts_at || '' };
     return ctx;
   }
   var i2 = getJson_('i2:' + v.e) || { v: 1, intro: [], program: [], talks: [] };

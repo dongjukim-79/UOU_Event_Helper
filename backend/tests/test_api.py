@@ -242,6 +242,66 @@ def test_setup_events_root(cfg, tmp_path):
     assert settings_mod.load(cfg).events_root == str(target)
 
 
+def test_setup_defaults_document_folder(cfg, tmp_path, monkeypatch):
+    """처음 실행 칸을 미리 채울 기본 행사 루트 = 이 PC의 문서 폴더/행사도우미(README와 같은 값). 만들지는 않는다."""
+    from app.api import system as system_api
+    docs = tmp_path / "문서"
+    monkeypatch.setattr(system_api.platformdirs, "user_documents_dir", lambda: str(docs))
+    r = make_client(cfg).get("/api/setup/defaults")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["documents_dir"] == str(docs)
+    assert body["events_root"] == str(docs / "행사도우미")
+    assert body["sep"] in ("/", "\\")
+    assert not (docs / "행사도우미").exists()
+
+
+def test_relative_root_error_shows_full_path_example(cfg, tmp_path, monkeypatch):
+    from app.api import system as system_api
+    docs = tmp_path / "문서"
+    monkeypatch.setattr(system_api.platformdirs, "user_documents_dir", lambda: str(docs))
+    r = make_client(cfg).post("/api/setup/events-root", json={"path": "문서/행사도우미", "create": True})
+    assert r.status_code == 422
+    msg = r.json()["error"]
+    assert "전체 경로" in msg and str(docs / "행사도우미") in msg
+
+
+def test_settings_create_root_on_save(cfg, tmp_path):
+    """설정 화면의 [폴더 만들고 저장]: create_root=true면 없는 행사 폴더를 만들고 저장한다."""
+    c = make_client(cfg)
+    target = tmp_path / "옮길 행사 폴더"
+    r = c.put("/api/settings", json={"events_root": str(target)})
+    assert r.json()["code"] == "folder_missing" and not target.exists()
+    r = c.put("/api/settings", params={"create_root": "true"}, json={"events_root": str(target)})
+    assert r.status_code == 200, r.text
+    assert target.is_dir()
+    assert settings_mod.load(cfg).events_root == str(target)
+
+
+def test_settings_create_root_not_made_when_other_field_invalid(cfg, tmp_path):
+    """다른 칸 때문에 저장이 거절되면 폴더도 만들지 않는다."""
+    c = make_client(cfg)
+    target = tmp_path / "만들면 안 됨"
+    r = c.put("/api/settings", params={"create_root": "true"},
+              json={"events_root": str(target), "default_provider": "ghost"})
+    assert r.status_code == 422
+    assert not target.exists()
+
+
+def test_auth_cookie_survives_browser_restart(cfg):
+    """브라우저를 닫았다 열어도 앱이 켜져 있는 동안은 접속이 이어지게 쿠키에 수명을 준다."""
+    from app.main import COOKIE_MAX_AGE_S
+    c = make_client(cfg, auth=False)
+    sc = c.get("/auth", params={"t": TOKEN}, follow_redirects=False).headers["set-cookie"].lower()
+    assert f"max-age={COOKIE_MAX_AGE_S}" in sc
+    assert "httponly" in sc and "samesite=strict" in sc
+
+
+def test_session_403_marked(cfg):
+    r = make_client(cfg, auth=False).get("/api/settings")
+    assert r.status_code == 403 and r.json().get("reason") == "session"
+
+
 def test_config_dir_env(monkeypatch, tmp_path):
     monkeypatch.setenv(settings_mod.ENV_CONFIG_DIR, str(tmp_path / "x"))
     assert settings_mod.config_dir() == tmp_path / "x"

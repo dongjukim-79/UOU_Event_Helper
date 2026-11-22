@@ -64,6 +64,7 @@ EVENT = {
         {"name": "다과", "unit_price": 5000, "quantity": 40, "category": "운영비"},
         {"name": "현수막", "unit_price": 100000, "quantity": 1, "category": "홍보비"},
     ]},
+    "modules": ["schedule", "retro", "report"],   # 일정표는 이 행사에서 고른 모듈의 업무만 보인다
 }
 
 

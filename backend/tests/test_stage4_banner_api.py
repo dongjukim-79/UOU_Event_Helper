@@ -29,6 +29,7 @@ EVENT = {
     "venue": {"name": "가상관 101호", "kind": "강의실"},
     "audience": {"description": "교직원", "capacity": 40},
     "organizer": {"department": "가상지원팀"},
+    "modules": ["schedule", "poster", "banner"],   # 일정표는 이 행사에서 고른 모듈의 업무만 보인다
 }
 ITEMS = {"items": [
     {"id": "s", "kind": "가로 현수막", "w_mm": 5000, "h_mm": 900, "place": "가상관 정문", "finishing": ["열재단", "아일렛"]},

@@ -66,6 +66,7 @@ from app.contracts import ErrorBody
 from app.events.errors import NeedsUpdate, NotFound, RevisionConflict
 
 COOKIE = "ueh_session"
+COOKIE_MAX_AGE_S = 30 * 24 * 3600   # 30일 — 앱이 켜져 있는 동안 브라우저를 다시 열어도 접속이 이어진다
 HEADER = "X-Session-Token"
 DEFAULT_PORT = 8765
 PORT_TRIES = 10
@@ -241,12 +242,13 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
                 # MCP 커넥터 토큰: 허용 목록(메서드 + 경로 꼴 + 수준)만. 쿠키로는 받지 않는다
                 if not mcp_access.allowed(mcp.level, request.method, request.url.path,
                                           dict(request.query_params)):
-                    return _error(403, "forbidden", "행사도우미 커넥터 권한으로는 할 수 없는 요청입니다. "
-                                                    "앱 화면에서 하거나, 설정의 커넥터 권한을 확인하세요.")
+                    return _error(403, "forbidden", "지금 허용 범위로는 할 수 없는 요청입니다. 앱 화면에서 하거나, "
+                                                    "[설정] 화면 아래쪽 'Claude 데스크톱 연결 (MCP)' 칸의 허용 범위를 확인하세요.")
                 return await call_next(request)
             given = header or request.cookies.get(COOKIE) or ""
             if not hmac.compare_digest(given.encode(), app.state.token.encode()):
-                return _error(403, "forbidden", "접속 확인이 필요합니다. 앱을 시작할 때 보여 준 주소로 다시 여세요.")
+                return _error(403, "forbidden", "접속 확인이 필요합니다. 앱을 시작할 때 보여 준 주소로 다시 여세요.",
+                              {"reason": "session"})
             if header is None and request.method not in _SAFE_METHODS and not _same_origin(request, dev):
                 return _error(403, "forbidden", "다른 주소의 페이지에서 보낸 요청이라 막았습니다. 행사도우미 화면에서 다시 하세요.")
         return await call_next(request)
@@ -263,7 +265,11 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
         if not hmac.compare_digest(t.encode(), app.state.token.encode()):
             return _error(403, "forbidden", "접속 주소가 맞지 않습니다. 앱을 다시 시작해 새 주소로 여세요.")
         resp = RedirectResponse("/", status_code=303)
-        resp.set_cookie(COOKIE, app.state.token, httponly=True, samesite="strict", path="/")
+        # 브라우저를 닫았다 다시 열어도 앱이 켜져 있는 동안은 그대로 쓰게 수명을 준다(세션 쿠키면 창을 닫는 순간
+        # 사라져 터미널의 긴 주소를 다시 찾아야 했다). 토큰은 앱을 켤 때마다 새로 만들므로 앱을 끄면 옛 쿠키는
+        # 저절로 무효가 된다. 같은 사용자 계정의 다른 프로그램이 읽을 수 있는 곳(session.json 0600)과 보호 수준이 같다.
+        resp.set_cookie(COOKIE, app.state.token, httponly=True, samesite="strict", path="/",
+                        max_age=COOKIE_MAX_AGE_S)
         return resp
 
     app.include_router(events_api.router)

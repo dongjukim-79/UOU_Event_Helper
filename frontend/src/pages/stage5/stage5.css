@@ -62,6 +62,17 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+/* 긴 공개 주소(Apps Script 주소 등)가 칸을 밀어 내지 않게 — 글자 주소는 아무 데서나 줄을 바꾼다 */
+.s5-qr,
+.s5-qr figcaption {
+  max-width: 100%;
+}
+.s5-qr figcaption {
+  overflow-wrap: anywhere;
 }
 
 /* 설정: 걸음 목록·연결 시험 표·열쇠 한 번 보기 */
@@ -124,4 +135,38 @@
   margin: 0;
   padding: 0;
   min-width: 0;
+}
+
+/* 행사 소개 페이지 검사 판: 줄 전체가 단추(누르면 그 칸으로) — 밑줄은 '…에서 고치기'에만 */
+.s5e-findings .s5e-findlink {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  /* 앱 단추는 한 줄(nowrap)이 기본이라 긴 검사 문구가 판 밖으로 밀려 나간다 — 여기서는 줄을 바꾼다 */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-decoration: none;
+}
+.s5e-findings .s5e-findlink:hover .s5e-findgo,
+.s5e-findings .s5e-findlink:focus-visible .s5e-findgo {
+  text-decoration-thickness: 2px;
+}
+.s5e-findings .s5e-findgo {
+  text-decoration: underline;
+  color: var(--color-link-on-light);
+}
+/* 앱 단추의 마우스 올림 색(진한 초록 바탕·흰 글자)이 글자 단추에 오면 배지·문구가 안 보인다 — 바탕 없이 둔다 */
+.s5e-errlink:hover:not(:disabled),
+.s5e-errlink:active:not(:disabled),
+.s5e-findings button.s5e-findlink:hover:not(:disabled),
+.s5e-findings button.s5e-findlink:active:not(:disabled) {
+  background: none;
+  border-color: transparent;
+  color: inherit;
 }

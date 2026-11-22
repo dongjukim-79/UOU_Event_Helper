@@ -268,7 +268,12 @@ async def test_check_not_installed_gives_guide(monkeypatch):
     monkeypatch.setattr(cli_mod.shutil, "which", lambda name: None)
     st = await CLIProvider(ProviderConfig(id="cc", kind="cli_claude")).check()
     assert not st.ok and st.installed is False and st.version is None and st.logged_in is None
+    # 공식 설치 스크립트를 먼저, npm 설치는 다른 방법으로 함께 보인다
+    assert any("claude.ai/install" in g for g in st.guide)
     assert any("npm install -g @anthropic-ai/claude-code" in g for g in st.guide)
+    first = next(i for i, g in enumerate(st.guide) if "claude.ai/install" in g)
+    npm = next(i for i, g in enumerate(st.guide) if "npm install -g" in g)
+    assert first < npm
     assert any("코덱스" in a and "제미나이" in a for a in st.alternatives)
     assert any("API" in a for a in st.alternatives)
 
@@ -302,7 +307,33 @@ async def test_check_other_failure_keeps_logged_in_unknown(fake_exec):
     _, state = fake_exec
     state["procs"] = [FakeProc(stdout=b"0.29.7\n"), FakeProc(stdout=b"not json")]
     st = await CLIProvider(ProviderConfig(id="gm", kind="cli_gemini")).check()
-    assert not st.ok and st.logged_in is None and "시험 호출 실패" in st.detail and st.guide
+    assert not st.ok and st.logged_in is None and "시험 질문이 실패했습니다" in st.detail and st.guide
+    # 원문은 쉬운 안내 뒤 DETAIL_SEP에(화면은 접힌 '자세히'), 안내 쪽에는 영어 원문·'CLI'가 없다
+    head, _, raw = st.detail.partition(cli_mod.DETAIL_SEP)
+    assert "CLI" not in head and "출력을 해석할 수 없습니다" in raw
+
+
+async def test_check_login_failure_keeps_cli_json_in_detail_only(fake_exec):
+    """종료 코드 1 + JSON 결과 줄(실제 claude 판의 로그인 오류 꼴)이 결과 줄 앞에 그대로 나오지 않는다."""
+    _, state = fake_exec
+    body = json.dumps({"type": "result", "is_error": True, "result": "Not logged in · Please run /login"})
+    state["procs"] = [FakeProc(stdout=b"2.1.173 (Claude Code)\n"), FakeProc(stdout=body.encode(), code=1)]
+    st = await CLIProvider(ProviderConfig(id="cc", kind="cli_claude")).check()
+    assert not st.ok and st.logged_in is False
+    head, _, raw = st.detail.partition(cli_mod.DETAIL_SEP)
+    assert "로그인이 필요합니다" in head and "[연결 시험]" in head
+    assert "종료 코드" not in head and '{"type"' not in head and "CLI" not in head
+    assert "종료 코드 1" in raw and '"type": "result"' in raw
+
+
+async def test_check_limit_and_timeout_hints(fake_exec):
+    _, state = fake_exec
+    state["procs"] = [FakeProc(stdout=b"2.1.173\n"), FakeProc(stderr=b"Claude AI usage limit reached", code=1)]
+    st = await CLIProvider(ProviderConfig(id="cc", kind="cli_claude")).check()
+    head = st.detail.partition(cli_mod.DETAIL_SEP)[0]
+    assert "사용 한도" in head and st.logged_in is None
+    hint = cli_mod.check_hint("cli_claude", "x 응답 시간(20초)이 초과돼 중단했습니다", cause="timeout", timeout_s=20)
+    assert hint.startswith("시험 질문에 정해진 시간(20초)") and cli_mod.DETAIL_SEP in hint
 
 
 async def test_check_live_false_skips_call(fake_exec):

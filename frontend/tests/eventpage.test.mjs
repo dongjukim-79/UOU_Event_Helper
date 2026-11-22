@@ -111,3 +111,46 @@ test('https 검사: 비었거나 https만', () => {
   assert.equal(L.isHttpsOrEmpty('http://a.example'), false)
   assert.equal(L.isHttpsOrEmpty('javascript:alert(1)'), false)
 })
+
+test('닫기 확인 창: 참석자에게 보일 문구 — 취소·연기는 그 상태, 정상은 행사 전 잠시 닫음·끝난 뒤 종료', () => {
+  assert.deepEqual(L.closedNoticeLines('취소').map((l) => l.text), ['이 행사는 취소되었습니다.'])
+  assert.match(L.closedNoticeLines('연기')[0].text, /연기되었습니다.*추후 안내/)
+  const n = L.closedNoticeLines('정상')
+  assert.equal(n.length, 2)
+  assert.match(n[0].when, /끝나기 전/)
+  assert.ok(!n[0].text.includes('종료'))
+  assert.match(n[1].text, /종료되었습니다/)
+})
+
+test('gateField: 올리기 관문 오류에서 이 화면의 고칠 칸 찾기', () => {
+  assert.deepEqual(L.gateField('한 줄 요약 · 한 줄 요약에 날짜가 들어 있습니다.', 'ep'), { place: 'basics', field: 'ep-headline' })
+  assert.deepEqual(L.gateField('소개글 · 장소가 다릅니다.', 'ep'), { place: 'intro', field: 'ep-intro-draft' })
+  assert.equal(L.gateField('문의처(주관 부서)가 없습니다.', 'ep'), null)
+  assert.equal(L.gateField(null, 'ep'), null)
+})
+
+test('findingSpot: 검사 판 줄 → 탭·칸, 기본정보에서 고칠 것은 기본정보 화면', () => {
+  const S = (kind, message) => L.findingSpot({ kind, message }, 'ep')
+  assert.deepEqual(S('날짜 섞임', '한 줄 요약 · 한 줄 요약에 날짜가 들어 있습니다.'), { place: 'basics', field: 'ep-headline' })
+  assert.deepEqual(S('장소 섞임', '소개글 · 소개글에 장소가 들어 있습니다.'), { place: 'intro', field: 'ep-intro-draft' })
+  assert.deepEqual(S('확인 필요', '소개글의 바탕 사실(행사명·목적·개요·식순 주제)이 확인 뒤 바뀌었습니다.'), { place: 'intro', field: 'ep-intro-draft' })
+  assert.deepEqual(S('문의처', '찾아오는 길 주차 · 문의처가 휴대전화 형태입니다.'), { place: 'directions', field: 'ep-d-parking' })
+  assert.deepEqual(S('이름', '알림 2 · 이름 사전의 이름이 들어 있습니다.'), { place: 'notices', field: 'ep-notice-1-text' })
+  assert.deepEqual(S('문의처', '비용 · 문의처가 개인 메일 주소 형태입니다.'), { place: 'basics', field: 'ep-fee' })
+  assert.deepEqual(S('확인 필요', '상태 한 줄 · …'), { place: 'scope', field: 'ep-note' })
+  assert.deepEqual(S('확인 필요', "행사 상태가 '취소'입니다. 맨 위 띠에 붙일 한 줄"), { place: 'scope', field: 'ep-note' })
+  assert.deepEqual(S('확인 필요', '행사 장소의 지도 주소가 https가 아니거나'), { place: 'directions', field: 'ep-d-map' })
+  assert.deepEqual(S('접수 기간', "'전체 내용을 보여 줄 마지막 시각'이 이미 지났습니다."), { place: 'basics', field: 'ep-until' })
+  assert.deepEqual(S('동의', '발표자 이름 공개를 켰는데 공개 동의 확인 기록이 없습니다.'), { place: 'scope', field: null })
+  assert.deepEqual(S('시험 제출', '올린 주소를 휴대폰으로 열어 본 뒤'), { place: 'publish', field: null })
+  // 식순·대상·문의처(주관 부서)는 행사 기본정보 화면에서 고친다
+  assert.deepEqual(S('날짜 섞임', '식순 순서명 · 식순 이름에 날짜가 들어 있습니다.'), { basicsPage: true })
+  assert.deepEqual(S('이름', '식순 1번째 줄 주제 · 이름 사전의 이름이 들어 있습니다.'), { basicsPage: true })
+  assert.deepEqual(S('이름', '대상 · 이름 사전의 이름이 들어 있습니다.'), { basicsPage: true })
+  assert.deepEqual(S('문의처', '문의처(주관 부서)가 없습니다.'), { basicsPage: true })
+  assert.equal(S('표식', '알 수 없는 줄'), null)
+  // 같은 '접수 기간' 종류라도 모집 페이지 [접수 닫기] 권유는 이 화면 칸이 아니다
+  assert.equal(S('접수 기간', "행사가 '취소' 상태입니다. 모집 페이지 [접수 닫기]를 권합니다."), null)
+  assert.deepEqual(S('확인 필요', '신청 주소가 없습니다. 모집 페이지를 올리거나 외부 신청 주소·포스터 신청 방법을 넣으세요.'), { place: 'basics', field: 'ep-apply' })
+  assert.deepEqual(S('QR 토큰', '서명 토큰이 든 주소입니다.'), { place: 'publish', field: null })
+})

@@ -22,6 +22,7 @@ part는 'main'(document.md, 기본) 또는 'approval_body'(계획서의 내부�
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from fastapi import APIRouter, Body, Query, Request
@@ -85,6 +86,15 @@ def build_view(request: Request | None, event: Event, folder: Path, module_id: s
     if lookup is not None:
         job = lookup(event.id, module_id)
     inputs = ds.inputs_dict(folder, module_id)
+    if part == ds.MAIN and disk.sha256 is not None:
+        # 회신 기한이 지났는지는 오늘에 따라 바뀌므로 저장·캐시된 검사에 넣지 않고 여기서 덧붙인다
+        from app.checks.fact_dates import due_findings
+        when = today(request) if request is not None else None
+        if when is not None:
+            try:
+                findings = due_findings(module_id, event, inputs, disk.text, when) + list(findings)
+            except Exception:   # noqa: BLE001 — 덧붙이는 주의가 화면을 막지 않게
+                log.exception("회신 기한 검사 실패")
     return DocView(
         module_id=module_id,
         markdown=disk.text,
@@ -213,18 +223,68 @@ def dismiss(request: Request, event_id: str, module_id: str, gen_id: str) -> Doc
     return _guard(build_view, request, event, folder, module_id)
 
 
+# 내려받기 파일 이름: '<행사명>_<문서 이름>[_<부분>].<확장자>' (서버 파일 이름 plan_1.hwpx는 구분이 안 된다)
+_ROLE_NAMES = {"attachment": "붙임1", "approval_body": "내부결재 기안 본문", "summary": "1장 요약"}
+_BAD_NAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def _safe_name(text: str) -> str:
+    """파일 이름에 못 쓰는 글자(윈도우 금지 글자·제어 문자)를 '_'로, 빈칸은 하나로, 끝의 점·빈칸은 뺀다."""
+    t = _BAD_NAME_CHARS.sub("_", text or "")
+    t = re.sub(r"\s+", " ", t).strip().rstrip(". ")
+    return t[:120].rstrip(". ")
+
+
+def _guess_role(stem: str, suffix: str) -> str:
+    if stem.endswith("_내부결재_본문"):
+        return "approval_body"
+    if stem.endswith("_붙임1"):
+        return "attachment"
+    if stem.endswith("_summary"):
+        return "summary"
+    return "main"
+
+
+def download_name(event: Event, folder: Path, module_id: str, path: Path) -> str:
+    """내보낸 파일의 내려받기 이름. 역할은 내보낸 기록에서 찾고, 없으면 서버 파일 이름에서 짐작한다."""
+    suffix = path.suffix.lower()
+    role = None
+    try:
+        meta = ds.read_meta(folder, module_id)
+        base = ds.exports_dir(folder, module_id).resolve()
+        rel = path.resolve().relative_to(base).as_posix()
+        for rec in (meta.exports if meta else []):
+            if rec.file == rel:
+                role = rec.role
+                break
+    except (OSError, ValueError):
+        role = None
+    role = role or _guess_role(path.stem, suffix)
+    try:
+        doc_name = ds.doc_module(module_id).name
+    except ds.DocNotFound:
+        doc_name = module_id
+    part = _ROLE_NAMES.get(role, "")
+    if role == "main" and suffix == ".txt":
+        part = "전자결재 본문"
+    name = "_".join(_safe_name(x) for x in (event.title, doc_name, part) if _safe_name(x))
+    return f"{name}{suffix}" if name else path.name
+
+
 @router.get("/{event_id}/docs/{module_id}/files/{name:path}")
 def get_file(request: Request, event_id: str, module_id: str, name: str,
              inline: bool = Query(False)) -> FileResponse:
     """내보낸 파일. inline=1이면 PDF만 화면 안 미리보기용으로 Content-Disposition: inline으로 준다
     (HWPX·평문 등은 inline을 줘도 늘 내려받기). 경로 탈출 차단은 resolve_export_file이 그대로 한다."""
-    _, _, folder = _open(request, event_id, module_id)
+    _, event, folder = _open(request, event_id, module_id)
     path = _guard(ds.resolve_export_file, folder, module_id, name)
+    # 한글 이름은 Starlette가 filename*=utf-8''…(RFC 5987)로 싣는다
+    fname = download_name(event, folder, module_id, path)
     if inline and path.suffix.lower() == ".pdf":
-        return FileResponse(path, filename=path.name, media_type="application/pdf",
+        return FileResponse(path, filename=fname, media_type="application/pdf",
                             content_disposition_type="inline",
                             headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"})
-    return FileResponse(path, filename=path.name)
+    return FileResponse(path, filename=fname)
 
 
 @router.get("/{event_id}/private/names", response_model=ds.PrivateNames)

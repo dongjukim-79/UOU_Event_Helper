@@ -20,6 +20,7 @@ import atexit
 import base64
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -284,6 +285,76 @@ def stream_result(out: str) -> dict | None:
     return found
 
 
+# ---- 실패 안내(쉬운 말) ------------------------------------------------------------------
+# 생성 작업이 실패하면 화면(진행 표시)은 ProviderError 글을 그대로 보여 준다. 원인별 쉬운 안내를 앞에 두고,
+# CLI 원문은 DETAIL_SEP 뒤에 붙인다(화면은 그 뒤를 접힌 '자세히'로 보여 준다). 원문은 e.raw에도 남긴다.
+DETAIL_SEP = " — 자세히: "
+_LIMIT_WORDS = ("usage limit", "rate limit", "rate_limit", "ratelimit", "quota", "429", "too many requests",
+                "overloaded", "limit reached", "resource_exhausted", "credit balance", "한도")
+
+
+def _strip_label(line: str | None, label: str) -> str:
+    """guide 문구에서 머리말('로그인:')을 떼고, 명령을 감싼 역따옴표는 작은따옴표로 바꾼다
+    (진행 표시는 글자 그대로 보여 주므로 역따옴표가 낯설게 보인다)."""
+    return re.sub(r"`([^`]+)`", r"'\1'", (line or "").removeprefix(label).strip())
+
+
+def friendly_error(kind: str, raw: str, *, cause: str | None = None, timeout_s: float | None = None) -> ProviderError:
+    """CLI 실패 원문을 원인별 쉬운 안내로 바꾼 ProviderError. cause: 'missing'·'timeout'·None(원문으로 판별).
+
+    로그인 판별 낱말·로그인/설치 안내 문구는 설정의 [연결 시험]과 같은 것(app.llm.guide)을 쓴다."""
+    name = guide.CLI_NAMES.get(kind, "AI 프로그램")
+    low = (raw or "").lower()
+    if cause == "missing":
+        how = _strip_label(guide.INSTALL.get(kind), "설치:")
+        head = (f"{name} 프로그램을 이 컴퓨터에서 찾지 못했습니다. {how} "
+                "설치한 뒤 설정 화면의 [연결 시험]으로 확인하세요.").replace("  ", " ")
+    elif cause == "timeout":
+        secs = f"({int(timeout_s)}초)" if timeout_s else ""
+        head = (f"AI가 정해진 시간{secs} 안에 답하지 않아 멈췄습니다. 잠시 뒤 다시 만들어 보세요. "
+                "자주 그러면 설정 화면에서 이 공급자의 응답 시간을 늘리세요.")
+    elif any(w in low for w in _LIMIT_WORDS):
+        head = (f"{name} 사용 한도에 걸렸거나 AI 서버가 붐빕니다. 한도가 풀릴 때까지 기다렸다가 다시 만들거나, "
+                "설정 화면에서 다른 공급자를 고르세요.")
+    elif guide.looks_like_login_error(raw):
+        how = _strip_label(guide.LOGIN.get(kind), "로그인:") or guide.API_GUIDE
+        head = f"{name} 로그인이 필요합니다. {how} ([연결 시험]은 설정 화면에 있습니다.) 그다음 다시 만들어 보세요."
+    else:
+        head = (f"{name} 실행이 실패했습니다. 잠시 뒤 다시 만들어 보고, 계속되면 설정 화면의 [연결 시험]으로 "
+                "확인하세요.")
+    err = ProviderError(f"{head}{DETAIL_SEP}{raw}" if raw else head)
+    err.raw = raw   # type: ignore[attr-defined]
+    err.cause = cause   # type: ignore[attr-defined]
+    err.timeout_s = timeout_s   # type: ignore[attr-defined]
+    return err
+
+
+def check_hint(kind: str, raw: str, *, cause: str | None = None, timeout_s: float | None = None) -> str:
+    """[연결 시험] 결과 줄의 쉬운 안내 + DETAIL_SEP + 원문. 화면은 원문을 접힌 '자세히'로 보여 준다.
+
+    원인 판별은 friendly_error와 같다(한도·로그인·시간 초과·설치 안 됨). 설치·로그인 방법은 결과 아래
+    guide 줄에 따로 나오므로 여기서는 '아래 방법'만 가리킨다."""
+    name = guide.CLI_NAMES.get(kind, "AI 프로그램")
+    low = (raw or "").lower()
+    if cause == "missing":
+        head = f"{name} 프로그램을 이 컴퓨터에서 찾지 못했습니다. 아래 방법으로 설치한 뒤 [연결 시험]을 다시 누르세요."
+    elif cause == "timeout":
+        secs = f"({int(timeout_s)}초)" if timeout_s else ""
+        head = f"시험 질문에 정해진 시간{secs} 안에 답이 오지 않았습니다. 잠시 뒤 [연결 시험]을 다시 누르세요."
+    elif any(w in low for w in _LIMIT_WORDS):
+        head = f"{name} 사용 한도에 걸렸거나 AI 서버가 붐빕니다. 한도가 풀린 뒤 다시 시험하거나 다른 공급자를 고르세요."
+    elif guide.looks_like_login_error(raw):
+        head = f"{name} 로그인이 필요합니다. 아래 방법으로 로그인한 뒤 [연결 시험]을 다시 누르세요."
+    else:
+        head = f"{name} 시험 질문이 실패했습니다. 잠시 뒤 다시 시험하고, 계속되면 아래 방법을 확인하세요."
+    return f"{head}{DETAIL_SEP}{raw}" if raw else head
+
+
+def raw_error(e: BaseException) -> str:
+    """ProviderError의 CLI 원문(쉬운 안내를 붙이기 전). 없으면 글 전체."""
+    return str(getattr(e, "raw", None) or e)
+
+
 class CLIProvider:
     def __init__(self, config: ProviderConfig, secret: str | None = None):
         if config.kind not in _BIN:
@@ -295,7 +366,7 @@ class CLIProvider:
         # 윈도우의 claude.cmd 같은 확장자도 which가 찾아 준다.
         path = shutil.which(self._bin)
         if not path:
-            raise ProviderError(f"{self._bin} CLI가 설치돼 있지 않습니다")
+            raise friendly_error(self.config.kind, f"{self._bin} CLI가 설치돼 있지 않습니다", cause="missing")
         return path
 
     def build_args(self, exe: str, req: GenRequest, workdir: Path,
@@ -367,7 +438,7 @@ class CLIProvider:
                 stderr=asyncio.subprocess.PIPE, **_SPAWN_KW,
             )
         except FileNotFoundError:
-            raise ProviderError(f"{self._bin} CLI가 설치돼 있지 않습니다") from None
+            raise friendly_error(self.config.kind, f"{self._bin} CLI가 설치돼 있지 않습니다", cause="missing") from None
         pid = getattr(proc, "pid", None)
         if pid:
             _LIVE.add(pid)
@@ -375,7 +446,8 @@ class CLIProvider:
             out, err = await asyncio.wait_for(proc.communicate(stdin.encode("utf-8")), timeout)
         except asyncio.TimeoutError:
             await _kill(proc)
-            raise ProviderError(f"{self._bin} CLI 응답 시간({int(timeout)}초)이 초과돼 중단했습니다") from None
+            raise friendly_error(self.config.kind, f"{self._bin} CLI 응답 시간({int(timeout)}초)이 초과돼 중단했습니다",
+                                 cause="timeout", timeout_s=timeout) from None
         except BaseException:
             # 작업 취소(CancelledError) 등 — 자식 프로세스를 남기면 구독 한도를 계속 쓰고,
             # 살아 있는 프로세스의 임시 폴더를 지우게 된다(stage2-design 7-4).
@@ -407,9 +479,9 @@ class CLIProvider:
                 # stream-json은 실패도 result 줄로 알려 줄 수 있다(로그인 안내 등)
                 data = stream_result(out)
                 if data is not None and data.get("is_error"):
-                    raise ProviderError(f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
+                    raise friendly_error(self.config.kind, f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
             tail = (err or out).strip().splitlines()[-1:] or [""]
-            raise ProviderError(f"{self._bin} CLI 실행 실패 (종료 코드 {code}): {tail[0][:200]}")
+            raise friendly_error(self.config.kind, f"{self._bin} CLI 실행 실패 (종료 코드 {code}): {tail[0][:200]}")
         text, parsed, usage, model = self.parse_output(out, last, stream=stream)
         if not text.strip():
             raise ProviderError("응답 본문이 비었습니다")
@@ -437,17 +509,17 @@ class CLIProvider:
         if stream:
             data = stream_result(out)
             if data is None:
-                raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다")
+                raise friendly_error(kind, f"{self._bin} CLI 출력을 해석할 수 없습니다")
         else:
             try:
                 data = json.loads(out)
             except ValueError:
-                raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다") from None
+                raise friendly_error(kind, f"{self._bin} CLI 출력을 해석할 수 없습니다") from None
         if not isinstance(data, dict):
-            raise ProviderError(f"{self._bin} CLI 출력을 해석할 수 없습니다")
+            raise friendly_error(kind, f"{self._bin} CLI 출력을 해석할 수 없습니다")
         if kind == "cli_claude":
             if data.get("is_error"):
-                raise ProviderError(f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
+                raise friendly_error(kind, f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
             u = data.get("usage") or {}
             usage = Usage(input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"))
             parsed = data.get("structured_output")
@@ -463,7 +535,7 @@ class CLIProvider:
         if data.get("error"):
             err = data["error"]
             msg = err.get("message") if isinstance(err, dict) else str(err)
-            raise ProviderError(f"gemini CLI 오류: {str(msg)[:200]}")
+            raise friendly_error(kind, f"gemini CLI 오류: {str(msg)[:200]}")
         return str(data.get("response") or ""), None, Usage(), None
 
     async def check(self, *, live: bool = True) -> ProviderStatus:
@@ -479,17 +551,24 @@ class CLIProvider:
                                   alternatives=guide.alternatives(kind), model=self.config.model,
                                   elapsed_s=round(time.monotonic() - started, 3), **kw)
 
+        def hint(e: ProviderError) -> str:
+            return check_hint(kind, raw_error(e), cause=getattr(e, "cause", None), timeout_s=getattr(e, "timeout_s", None))
+
         try:
             exe = self._exe()
         except ProviderError as e:
-            return fail(str(e), guide.install_guide(kind), installed=False)
+            return fail(hint(e), guide.install_guide(kind), installed=False)
         with tempfile.TemporaryDirectory(prefix="uou_llm_") as tmp:
             try:
                 code, out, err = await self._run([exe, "--version"], "", Path(tmp), 30.0)
             except ProviderError as e:
-                return fail(str(e), guide.install_guide(kind), installed=True)
+                return fail(hint(e), guide.install_guide(kind), installed=True)
         if code != 0:
-            return fail(f"{self._bin} --version 실패", guide.install_guide(kind), installed=True)
+            name = guide.CLI_NAMES.get(kind, "AI 프로그램")
+            tail = ((err or out).strip().splitlines() or [""])[-1][:200]
+            raw = f"{self._bin} --version 실패 (종료 코드 {code})" + (f": {tail}" if tail else "")
+            return fail(f"{name} 프로그램이 있지만 실행되지 않았습니다. 아래 방법으로 다시 설치한 뒤 [연결 시험]을 다시 누르세요."
+                        f"{DETAIL_SEP}{raw}", guide.install_guide(kind), installed=True)
         ver = (out.strip().splitlines() or [""])[0][:80]
         # 사용자 MCP 끄기(S17) 판별 — --help만 보므로 로그인·모델 호출이 없다.
         supported = await asyncio.to_thread(mcp_off_supported, kind, exe)
@@ -506,12 +585,12 @@ class CLIProvider:
         try:
             res = await self.generate(req)
         except ProviderError as e:
-            msg = str(e)
-            if guide.looks_like_login_error(msg):
-                return fail(f"설치됨 ({ver}) · 로그인이 필요합니다 — {msg}", guide.login_guide(kind),
-                            installed=True, version=ver, logged_in=False)
-            return fail(f"설치됨 ({ver}) · 시험 호출 실패 — {msg}", guide.login_guide(kind),
-                        installed=True, version=ver)
+            # 원문(CLI 출력)은 쉬운 안내 뒤 DETAIL_SEP에 붙인다 — 화면은 접힌 '자세히'로 보인다
+            msg = raw_error(e)
+            text = f"설치됨 ({ver}) · {hint(e)}"
+            if getattr(e, "cause", None) != "timeout" and guide.looks_like_login_error(msg):
+                return fail(text, guide.login_guide(kind), installed=True, version=ver, logged_in=False)
+            return fail(text, guide.login_guide(kind), installed=True, version=ver)
         return ProviderStatus(ok=True, detail=f"설치됨 ({ver}) · 로그인됨 · {mcp_note}",
                               kind=kind, installed=True, version=ver, logged_in=True,
                               model=res.model or self.config.model,

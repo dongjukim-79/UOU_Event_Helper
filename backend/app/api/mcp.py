@@ -25,7 +25,13 @@ router = APIRouter(prefix="/api/mcp", tags=["mcp"])
 class RegisterHint(BaseModel):
     """등록 문구(화면에 보여 주고 복사만 한다 — 앱은 사용자 설정 파일을 고치지 않는다)."""
     command: str                     # 다리 실행 파일(같은 venv의 uou-event-helper-mcp)
-    desktop_json: str                # claude_desktop_config.json의 mcpServers 항목
+    desktop_json: str                # claude_desktop_config.json 파일 전체(파일이 없거나 비었을 때)
+    desktop_entry: str               # 이미 있는 mcpServers { } 안에 더할 "uou-event-helper": {...} 한 항목
+    desktop_config_path: str         # 이 PC(OS)의 Claude 데스크톱 설정 파일 위치(사람에게 보여 줄 꼴)
+    bridge_level: str                # 등록 문구의 다리 수준(read | draft)
+    bridge_installed: bool           # 이 가상환경에 연결 다리(mcp 패키지·실행 파일)가 설치돼 있는가
+    install_command: str             # 연결 다리 설치 한 줄(이 PC의 절대 경로·이 앱의 파이썬)
+    platform: str                    # mac | windows | linux — 화면 안내(재시작 방법 등)에 쓴다
     claude_code: str                 # claude mcp add 한 줄
 
 
@@ -33,9 +39,48 @@ class AccessScreen(mcp_access.AccessView):
     registration: RegisterHint
 
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]     # app/api/mcp.py → backend/
+
+
 def bridge_command() -> str:
     exe = Path(sys.executable).with_name("uou-event-helper-mcp" + (".exe" if os.name == "nt" else ""))
     return str(exe)
+
+
+def platform_name() -> str:
+    if os.name == "nt":
+        return "windows"
+    return "mac" if sys.platform == "darwin" else "linux"
+
+
+def desktop_config_path(plat: str | None = None) -> str:
+    """Claude 데스크톱 설정 파일 위치(OS별). 사람에게 보여 주는 꼴이라 ~·%APPDATA%를 그대로 둔다."""
+    plat = plat or platform_name()
+    if plat == "windows":
+        return r"%APPDATA%\Claude\claude_desktop_config.json"
+    if plat == "mac":
+        return "~/Library/Application Support/Claude/claude_desktop_config.json"
+    return "~/.config/Claude/claude_desktop_config.json"
+
+
+def install_command(plat: str | None = None) -> str:
+    """연결 다리 설치 한 줄 — 앱이 돌고 있는 그 파이썬(backend/.venv)과 이 PC의 backend 절대 경로로."""
+    plat = plat or platform_name()
+    target = f"{BACKEND_DIR}[mcp]"
+    if plat == "windows":
+        return f'& "{sys.executable}" -m pip install -e "{target}"'
+    return f'"{sys.executable}" -m pip install -e "{target}"'
+
+
+def bridge_installed() -> bool:
+    import importlib
+    import importlib.util
+    importlib.invalidate_caches()          # 앱을 켠 뒤 설치했어도 화면을 새로 고치면 '설치됨'으로 보이게
+    try:
+        has_sdk = importlib.util.find_spec("mcp") is not None
+    except (ImportError, ValueError):
+        has_sdk = False
+    return has_sdk and Path(bridge_command()).exists()
 
 
 def register_hint(level: str) -> RegisterHint:
@@ -49,12 +94,19 @@ def register_hint(level: str) -> RegisterHint:
     env = {"UOU_EVENT_HELPER_MCP_LEVEL": bridge_level}
     if os.environ.get(ENV_CONFIG_DIR):
         env[ENV_CONFIG_DIR] = str(Path(os.environ[ENV_CONFIG_DIR]).expanduser())
-    desktop = json.dumps({"mcpServers": {"uou-event-helper": {"command": cmd, "args": [], "env": env}}},
-                         ensure_ascii=False, indent=2)
+    item = {"command": cmd, "args": [], "env": env}
+    desktop = json.dumps({"mcpServers": {"uou-event-helper": item}}, ensure_ascii=False, indent=2)
+    # 이미 있는 mcpServers { } 안에 넣을 한 항목. 파일 안 들여쓰기(4칸)에 맞춘다
+    body = json.dumps(item, ensure_ascii=False, indent=2).replace("\n", "\n    ")
+    entry = f'    "uou-event-helper": {body}'
     q = (lambda v: f'"{v}"' if " " in v else v) if os.name == "nt" else shlex.quote
     flags = " ".join(f"-e {q(f'{k}={v}')}" for k, v in env.items())
     code = f"claude mcp add uou-event-helper -s user {flags} -- {q(cmd)}"
-    return RegisterHint(command=cmd, desktop_json=desktop, claude_code=code)
+    plat = platform_name()
+    return RegisterHint(command=cmd, desktop_json=desktop, desktop_entry=entry,
+                        desktop_config_path=desktop_config_path(plat), bridge_level=bridge_level,
+                        bridge_installed=bridge_installed(), install_command=install_command(plat),
+                        platform=plat, claude_code=code)
 
 
 def _state(request: Request) -> mcp_access.McpAccess:
