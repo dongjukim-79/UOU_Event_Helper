@@ -21,6 +21,11 @@ dependencies = [
     # 6단계: 영수증 텍스트 레이어 PDF 글 뽑기(순수 파이썬, 의존 없음, BSD-3-Clause). docs/stage6-design.md 질문 27 —
     # 앱 kordoc(npm ci --omit=optional)은 pdfjs-dist 없이 PDF를 못 읽어 pypdf를 쓴다(재실측 R7)
     "pypdf==7.1.0",
+    # 새 행사 가져오기: 스캔 PDF 앞 4쪽을 그림으로 바꿔 고른 AI 공급자에 보낸다(docs/event-import-design.md 2-2).
+    # PDFium 휠 하나, 파이썬 의존 없음. Apache-2.0 또는 BSD-3-Clause(PDFium 빌드 구성요소 고지 포함).
+    # 맥 arm64 휠 설치 크기 약 7.3MB(pypdfium2_raw 6.8MB). 5.x API: page.render(scale=, grayscale=True)
+    # — Pillow 없이 회색 버퍼를 zlib PNG로 묶는다(importer/pdfpage.py). 없으면 스캔 PDF만 '건너뜀'
+    "pypdfium2==5.8.0",
 ]
 
 [project.optional-dependencies]

@@ -15,6 +15,7 @@ from app.llm.cli import CLIProvider
 from app.llm.openai_compat import OpenAICompatProvider, extract_json
 from app.llm.providers import make_provider
 from app.llm.queue import ProviderQueue
+from tests.cli_fake_support import FakeCliProc
 
 SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
 
@@ -204,23 +205,9 @@ def test_make_provider_kinds():
 
 # ---- cli ---------------------------------------------------------------------
 
-class FakeProc:
+class FakeProc(FakeCliProc):
     def __init__(self, stdout=b"", stderr=b"", code=0, hang=False, on_start=None):
-        self._out, self._err, self.returncode, self._hang = stdout, stderr, code, hang
-        self.stdin_data = None
-        self.killed = False
-
-    async def communicate(self, data=None):
-        self.stdin_data = data
-        if self._hang:
-            await asyncio.sleep(10)
-        return self._out, self._err
-
-    def kill(self):
-        self.killed = True
-
-    async def wait(self):
-        return self.returncode
+        super().__init__(stdout, stderr, code, hang)
 
 
 @pytest.fixture

@@ -14,6 +14,7 @@ import {
   type SettingsView,
 } from './api'
 import { ErrorBox } from './components'
+import { AiStatusChip } from './components/AiStatusChip'
 import SetupPage from './pages/SetupPage'
 import EventListPage from './pages/EventListPage'
 import EventFormPage from './pages/EventFormPage'
@@ -147,6 +148,8 @@ export default function App() {
             <NavLink to="/settings">설정</NavLink>
           </nav>
         )}
+        {/* AI 상태 칩 하나(준비됨·확인 필요·진행 중 N건) — 누르면 설정의 AI 칸 */}
+        {view && !view.needs_setup && <AiStatusChip refreshKey={view} />}
       </header>
       <main className="content">
         {error && (

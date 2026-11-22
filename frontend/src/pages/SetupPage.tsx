@@ -15,6 +15,9 @@ import {
   type SetupDefaults,
 } from '../api'
 import { ErrorBox, InfoBox, newId } from '../components'
+import { FolderField } from '../components/FolderField'
+import { josa } from '../josa'
+import { kindRadioLabel } from '../aiSettingsLogic'
 import { blankProvider, kindNeedsKey, normalizeProvider, ProviderCheckButton, ProviderFields } from '../ProviderEditor'
 import { apiProviderProblem, isRootError, looksAbsolute, suggestUnderDocuments } from '../setupLogic'
 
@@ -58,7 +61,7 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const topErrorRef = useRef<HTMLDivElement>(null)
-  const rootRef = useRef<HTMLInputElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const errorOnRoot = useRef(false)
   const [showError, setShowError] = useState(0) // 오류가 날 때마다 늘려 그 자리로 스크롤·초점을 옮긴다
 
@@ -93,6 +96,7 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
     errorOnRoot.current = onRoot
     setShowError((n) => n + 1)
   }
+  const cliName = provider.name || CLI_IDS[provider.kind]?.name || 'AI'
   const suggestion = defaults ? suggestUnderDocuments(root, defaults.documents_dir, defaults.sep) : null
   const rootExample = defaults?.events_root ?? ''
 
@@ -108,12 +112,12 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
     setError(null)
     setRootError(null)
     if (!root.trim()) {
-      fail('행사 폴더를 둘 경로를 입력하세요.', true)
+      fail('행사 폴더를 고르세요. [폴더 선택]을 누르면 됩니다.', true)
       return
     }
     if (!looksAbsolute(root)) {
       fail(
-        `행사 폴더는 전체 경로로 적어야 합니다${rootExample ? ` (예: ${rootExample})` : ''}. 아래 [문서 폴더 아래로 하기]를 누르면 바꿔 드립니다.`,
+        `행사 폴더 위치가 올바르지 않습니다${rootExample ? ` (예: ${rootExample})` : ''}. [폴더 선택]으로 고르거나 아래 [문서 폴더 아래로 하기]를 누르세요.`,
         true,
       )
       return
@@ -159,7 +163,7 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
   return (
     <form className="page narrow" onSubmit={(e) => void submit(e)}>
       <h1>처음 실행</h1>
-      <p className="muted">행사 폴더를 둘 곳, 문서에 쓸 내 정보, AI 공급자를 정합니다. 모두 설정 화면에서 나중에 바꿀 수 있습니다.</p>
+      <p className="muted">행사 폴더를 둘 곳, 문서에 쓸 내 정보, 쓸 AI를 정합니다. 모두 설정 화면에서 나중에 바꿀 수 있습니다.</p>
       {error && (
         <div ref={topErrorRef} tabIndex={-1} className="focus-target">
           <ErrorBox message={error} />
@@ -167,29 +171,21 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
       )}
 
       <section className="card">
-        <h2>1. 행사 루트</h2>
-        <label htmlFor="setup-root">
-          행사 폴더를 모아 둘 경로
-          <input
-            id="setup-root"
-            ref={rootRef}
+        <h2>1. 행사 폴더</h2>
+        <div ref={rootRef} tabIndex={-1} className="focus-target">
+          <FolderField
+            purpose="events_root"
+            allowManual={false}
+            label="행사 폴더를 모아 둘 곳"
             value={root}
-            onChange={(e) => {
-              setRoot(e.target.value)
+            onChange={(path) => {
+              setRoot(path)
               setRootError(null)
             }}
-            placeholder={rootExample ? `예: ${rootExample}` : '예: /Users/내이름/Documents/행사도우미'}
-            required
-            spellCheck={false}
-            aria-invalid={rootError ? true : undefined}
-            aria-describedby="setup-root-help"
+            error={rootError}
+            disabled={busy}
           />
-        </label>
-        {rootError && (
-          <p className="small error-text" role="alert">
-            {rootError}
-          </p>
-        )}
+        </div>
         {suggestion && (
           <p className="small row-gap wrap">
             <span>
@@ -207,14 +203,13 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
             </button>
           </p>
         )}
-        <p id="setup-root-help" className="small muted">
-          처음에는 이 PC의 문서 폴더 아래 &lsquo;행사도우미&rsquo; 폴더가 채워져 있습니다. 그대로 두면 됩니다. 바꾸려면 맥은 /Users/…, 윈도우는
-          C:\Users\… 처럼 맨 앞부터 적은 전체 경로를 넣으세요(맥은 ~/Documents/… 처럼 써도 됩니다).
+        <p className="small muted">
+          처음에는 이 PC의 문서 폴더 안 &lsquo;행사도우미&rsquo;가 골라져 있습니다. 그대로 두면 됩니다.
           {defaults && rootExample !== root.trim() && (
             <>
               {' '}
               <button type="button" className="linklike" onClick={() => setRoot(defaults.events_root)}>
-                기본 경로로 되돌리기
+                처음 위치로 되돌리기
               </button>
             </>
           )}
@@ -223,7 +218,7 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
           <input type="checkbox" checked={createRoot} onChange={(e) => setCreateRoot(e.target.checked)} />
           폴더가 없으면 만들기
         </label>
-        <p className="small muted">동료와 함께 쓰려면 OneDrive나 NAS 폴더 경로를 넣으세요.</p>
+        <p className="small muted">동료와 함께 쓰려면 OneDrive나 NAS 안의 폴더를 고르세요.</p>
       </section>
 
       <section className="card">
@@ -250,22 +245,21 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
       </section>
 
       <section className="card">
-        <h2>3. AI 공급자</h2>
+        <h2>3. AI</h2>
         <p className="small muted">
-          기본은 이 PC에 설치한 구독 CLI <strong>클로드</strong>입니다. 코덱스·제미나이도 같은 자리의 선택지입니다. 아래 [연결 시험]이 설치·판 번호·로그인을 짧은 실제
-          호출로 확인합니다.
+          기본은 이 PC에 설치한 <strong>클로드</strong>입니다. 코덱스·제미나이도 고를 수 있습니다. 아래 [연결 시험]이 설치와 로그인을 확인합니다.
         </p>
         <fieldset className="radio-row">
           <legend className="sr-only">공급자 종류</legend>
           {CLI_PROVIDER_KINDS.map((k) => (
             <label key={k} className="check">
               <input type="radio" name="setup-kind" checked={choice === k} onChange={() => choose(k)} />
-              {PROVIDER_KIND_LABELS[k]}
+              {kindRadioLabel(k, PROVIDER_KIND_LABELS[k])}
             </label>
           ))}
           <label className="check">
             <input type="radio" name="setup-kind" checked={choice === 'advanced'} onChange={() => choose('advanced')} />
-            고급·옵션 (API 키 · OpenAI 호환 API 주소)
+            고급·옵션 (API 키로 쓰기)
           </label>
         </fieldset>
 
@@ -293,7 +287,8 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
           </>
         ) : (
           <p className="small muted">
-            {provider.name || CLI_IDS[provider.kind]?.name} CLI는 키를 넣지 않습니다. 설치하고 구독 계정으로 로그인만 해 두면 됩니다.
+            {cliName}
+            {josa(cliName, '은', '는')} 키를 넣지 않습니다. 설치하고 구독 계정으로 로그인만 해 두면 됩니다.
           </p>
         )}
 
@@ -306,8 +301,8 @@ export default function SetupPage({ view, onDone }: { view: SettingsView; onDone
           />
         )}
         <InfoBox>
-          연결 시험이 실패해도 시작할 수 있습니다. 일정표 등 AI 없이 되는 기능은 그대로 쓰고, 설치·로그인을 마친 뒤 설정 &gt; 모델 공급자에서 [연결 시험]을 다시
-          누르세요. 다른 CLI나 고급·옵션 API도 그곳에서 추가할 수 있습니다.
+          연결 시험이 실패해도 시작할 수 있습니다. 일정표 등 AI 없이 되는 기능은 그대로 쓰고, 설치·로그인을 마친 뒤 설정 &gt; AI에서 [연결 시험]을 다시
+          누르세요.
         </InfoBox>
       </section>
 

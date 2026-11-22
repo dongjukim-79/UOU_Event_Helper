@@ -17,6 +17,7 @@ from app.llm.api import AnthropicProvider, GeminiProvider, OpenAIProvider
 from app.llm.base import GenRequest, ImagePart, Message, ProviderConfig, ProviderError, TextPart
 from app.llm.cli import CLIProvider
 from app.llm.openai_compat import OpenAICompatProvider
+from tests.cli_fake_support import FakeCliProc
 
 PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\n fake-png").decode()
 JPG_B64 = base64.b64encode(b"\xff\xd8\xff fake-jpg").decode()
@@ -176,20 +177,8 @@ def test_bad_base64_is_provider_error(tmp_path):
         CLIProvider(ProviderConfig(id="cx", kind="cli_codex")).build_args("/bin/codex", bad, tmp_path)
 
 
-class FakeProc:
-    def __init__(self, stdout=b"", stderr=b"", code=0):
-        self._out, self._err, self.returncode = stdout, stderr, code
-        self.stdin_data = None
-
-    async def communicate(self, data=None):
-        self.stdin_data = data
-        return self._out, self._err
-
-    def kill(self):
-        pass
-
-    async def wait(self):
-        return self.returncode
+class FakeProc(FakeCliProc):
+    pass
 
 
 @pytest.fixture

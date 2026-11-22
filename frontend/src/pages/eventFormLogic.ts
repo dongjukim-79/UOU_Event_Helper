@@ -36,3 +36,54 @@ type TaskLike = Pick<PlannedTask, 'key' | 'status' | 'before_created'>
 export function lateStartTasks<T extends TaskLike>(tasks: T[]): T[] {
   return tasks.filter((t) => t.before_created && t.status !== '완료' && t.status !== '건너뜀')
 }
+
+/** 새 행사·기본정보 수정 화면에서 접어 두는 묶음. */
+export type FoldKey = 'more' | 'program' | 'budget' | 'advanced'
+
+/** 접는 칸 판정에 쓰는 입력(화면 Draft의 일부). */
+export interface FoldDraft {
+  kind: string
+  purpose: string
+  summary: string
+  endDate: string
+  endTime: string
+  venueKind: string
+  mapUrl: string
+  audienceDesc: string
+  capacity: string
+  external: boolean
+  department: string
+  coHosts: string
+  notes: string
+  program: unknown[]
+  budgetSource: string
+  budget: unknown[]
+  templateBundle: string
+}
+
+/** 기본값(빈 새 행사)과 같으면 접는다 — 종류 '세미나', 장소 종류 '강의실'은 기본값이라 값으로 치지 않는다. */
+export const FOLD_DEFAULTS = { kind: '세미나', venueKind: '강의실' } as const
+
+/**
+ * 어느 접이식을 펼쳐 둘지: 값이 든 묶음은 펼친다(기본정보 수정·복제에서 적어 둔 칸이 숨지 않게).
+ * 문서 서식(고급)은 설정의 기본 묶음과 다른 묶음을 골랐을 때만 펼친다.
+ */
+export function foldOpen(d: FoldDraft, defaultBundle: string): Record<FoldKey, boolean> {
+  const t = (s: string) => s.trim() !== ''
+  return {
+    more:
+      d.kind !== FOLD_DEFAULTS.kind ||
+      d.venueKind !== FOLD_DEFAULTS.venueKind ||
+      d.external ||
+      [d.purpose, d.summary, d.endDate, d.endTime, d.mapUrl, d.audienceDesc, d.capacity, d.department, d.coHosts, d.notes].some(t),
+    program: d.program.length > 0,
+    budget: d.budget.length > 0 || t(d.budgetSource),
+    advanced: t(d.templateBundle) && t(defaultBundle) && d.templateBundle !== defaultBundle,
+  }
+}
+
+/** 문서 서식 한 줄 글자: 비었거나 설정 기본과 같으면 '기본', 아니면 묶음 이름. */
+export function bundleLine(templateBundle: string, defaultBundle: string, nameOf: (id: string) => string | undefined): string {
+  if (!templateBundle || templateBundle === defaultBundle) return '기본'
+  return nameOf(templateBundle) ?? '목록에 없는 서식'
+}

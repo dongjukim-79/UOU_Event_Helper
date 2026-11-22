@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   api,
   ApiError,
+  CLI_PROVIDER_KINDS,
   errorMessage,
   isAttendeePageModule,
   isPromoModule,
@@ -21,14 +22,17 @@ import {
   type PromoSettings,
   type PromoVendorFont,
   type ProviderConfig,
+  type ProviderKind,
   type Settings,
   type SettingsView,
   type SetupDefaults,
   type ToolStatus,
 } from '../api'
+import { exportSummary, kindRadioLabel, overrideCount } from '../aiSettingsLogic'
 import { Badge, ErrorBox, InfoBox, newId } from '../components'
+import { FolderField } from '../components/FolderField'
 import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
-import { isRootError, looksAbsolute, providerOptionLabel, removeProviderConfirm } from '../setupLogic'
+import { isRootError, looksAbsolute, removeProviderConfirm } from '../setupLogic'
 import { formatDateKo } from '../format'
 import {
   blankProvider,
@@ -41,6 +45,13 @@ import McpConnectorCard from './McpConnectorCard'
 import WebappSettingsCard from './stage5/WebappSettingsCard'
 import ReceiptSettingsCard from './stage6/ReceiptSettingsCard'
 import { InboxAdminSettingsCard, RequestConnectionCard } from './stage7/FeatureRequestSettingsCard'
+
+// 'AI' 칸의 종류 라디오로 고를 때 새로 만드는 구독 CLI 공급자(처음 실행 화면과 같은 id·이름)
+const CLI_IDS: Record<string, { id: string; name: string }> = {
+  cli_claude: { id: 'claude', name: '클로드' },
+  cli_codex: { id: 'codex', name: '코덱스' },
+  cli_gemini: { id: 'gemini', name: '제미나이' },
+}
 
 // 옛 서버(4단계 전) 설정에는 promo가 없다 — 화면에서 고칠 때만 이 기본값(contracts.PromoSettings)으로 채운다
 const DEFAULT_PROMO_SETTINGS: PromoSettings = {
@@ -76,8 +87,14 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   const [saveFailed, setSaveFailed] = useState(false)
   const [defaults, setDefaults] = useState<SetupDefaults | null>(null)
   const topErrorRef = useRef<HTMLDivElement>(null)
-  const rootRef = useRef<HTMLInputElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const aiRef = useRef<HTMLElement>(null)
   const errorOnRoot = useRef(false)
+  // 접힌 칸 속 칸이 틀렸을 때 — 그 칸을 펼쳐 이리로 옮긴다(맨 위 오류 상자 대신)
+  const errorTarget = useRef<HTMLElement | null>(null)
+  const location = useLocation()
+  // 위쪽 막대의 AI 상태 칩을 누르면 이 화면의 'AI' 칸으로 옮긴다(App.tsx가 state.focus = 'ai'로 연다)
+  const focusAi = (location.state as { focus?: string } | null)?.focus === 'ai'
 
   // 내보내기 점검은 저장된 설정(node 경로)으로 서버가 돌린다
   const runCheck = useCallback(async () => {
@@ -132,11 +149,18 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
 
   useEffect(() => {
     if (!showError) return
-    const target = errorOnRoot.current ? rootRef.current : topErrorRef.current
+    const target = errorTarget.current ?? (errorOnRoot.current ? rootRef.current : topErrorRef.current)
     target?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     target?.focus({ preventScroll: true })
     // 오류가 새로 났을 때만 옮긴다 — 칸을 고치는 동안(rootError가 지워질 때) 초점을 빼앗지 않게
   }, [showError])
+
+  const loaded = !!view
+  useEffect(() => {
+    if (!loaded || !focusAi) return
+    aiRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    aiRef.current?.focus({ preventScroll: true })
+  }, [loaded, focusAi, location.key])
 
   // 저장하지 않은 고침이 있으면 창 닫기·다른 메뉴 이동을 붙잡는다(공용 훅)
   const dirty = !!view && !!draft && JSON.stringify(draft) !== JSON.stringify(view.settings)
@@ -209,6 +233,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   }
 
   const fail = (message: string, onRoot: boolean, missing = false) => {
+    errorTarget.current = null
     setError(message)
     setRootError(onRoot ? message : null)
     errorOnRoot.current = onRoot
@@ -226,10 +251,17 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     setSaved(false)
     const providers = draft.providers.map(normalizeProvider)
     const bad = providers.find((p) => p.kind === 'openai_compat' && !p.base_url)
-    if (bad) return fail(`'${bad.name || bad.id}' 공급자의 주소를 입력하세요.`, false)
-    if (!draft.events_root?.trim()) return fail('행사 폴더를 둘 경로를 입력하세요.', true)
+    if (bad) {
+      fail(bad.name ? `'${bad.name}'의 주소를 입력하세요.` : '새로 넣은 AI(이름 없음)의 주소를 입력하세요.', false)
+      // 주소 칸이 접힌 '고급' 안에 있으면 보이지 않는다 — 감싼 접이식을 모두 펼치고 그 칸으로 옮긴다
+      const card = document.getElementById(bad.id === draft.default_provider ? 's-prov-main' : `s-prov-${bad.id}`)
+      for (let el = card?.parentElement; el; el = el.parentElement) if (el instanceof HTMLDetailsElement) el.open = true
+      errorTarget.current = card?.querySelector<HTMLElement>('input[inputmode="url"]') ?? card ?? null
+      return
+    }
+    if (!draft.events_root?.trim()) return fail('행사 폴더를 고르세요. [폴더 선택]을 누르면 됩니다.', true)
     if (!looksAbsolute(draft.events_root))
-      return fail(`행사 폴더는 전체 경로로 적어야 합니다${rootExample ? ` (예: ${rootExample})` : ''}.`, true)
+      return fail(`행사 폴더 위치가 올바르지 않습니다. [폴더 선택]으로 다시 고르세요${rootExample ? ` (예: ${rootExample})` : ''}.`, true)
     setBusy(true)
     try {
       const next: Settings = {
@@ -276,31 +308,46 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     }
   }
 
+
   const effectiveProvider = (moduleId: string): ProviderConfig | undefined => {
     const pid = draft.module_providers[moduleId] ?? draft.default_provider
     return pid ? providerById.get(pid) : undefined
   }
+  // 저장된 것과 같은 공급자는 저장된 설정으로 시험한다(연결 시험 기록이 위쪽 막대 칩에 쓰인다)
+  const unchangedSaved = (p: ProviderConfig) =>
+    savedIds.has(p.id) && JSON.stringify(p) === JSON.stringify(view.settings.providers.find((q) => q.id === p.id))
+
+  // ---- 'AI' 칸 기본 화면: 종류 라디오 · 모델 · [연결 시험] (피드백 1.4) ----
+  const defaultIndex = draft.providers.findIndex((p) => p.id === draft.default_provider)
+  const defaultP = defaultIndex >= 0 ? draft.providers[defaultIndex] : undefined
+  const chooseKind = (kind: ProviderKind) => {
+    // 같은 종류가 이미 있으면 그것을 기본으로, 없으면 처음 실행과 같은 id·이름으로 새로 만든다
+    const cli = CLI_IDS[kind]
+    const existing = draft.providers.find((p) => p.id === cli?.id && p.kind === kind) ?? draft.providers.find((p) => p.kind === kind)
+    if (existing) return set({ default_provider: existing.id })
+    const id = cli && !draft.providers.some((p) => p.id === cli.id) ? cli.id : newId('p')
+    set({ providers: [...draft.providers, { ...blankProvider(id, kind), name: cli?.name ?? '' }], default_provider: id })
+  }
 
   const providerCard = (p: ProviderConfig, i: number) => {
     const isSaved = savedIds.has(p.id)
-    const unchanged = isSaved && JSON.stringify(p) === JSON.stringify(view.settings.providers.find((q) => q.id === p.id))
     return (
-      <div key={p.id} className="provider-card">
+      <div key={p.id} id={`s-prov-${p.id}`} className="provider-card">
         <div className="module-head">
           <strong>{p.name || '(이름 없음)'}</strong>
           <span className="row-gap">
             <Badge tone="plain">{PROVIDER_KIND_LABELS[p.kind]}</Badge>
-            {draft.default_provider === p.id && <Badge tone="info">전역 기본</Badge>}
+            {draft.default_provider === p.id && <Badge tone="info">기본</Badge>}
             {!isSaved && <Badge tone="warn">저장 전</Badge>}
           </span>
         </div>
-        <ProviderFields value={p} onChange={(np) => setProvider(i, np)} />
+        <ProviderFields value={p} onChange={(np) => setProvider(i, np)} keyPresent={Boolean(view.secrets_present[p.id])} />
         <ProviderKeyField providerId={p.id} kind={p.kind} present={Boolean(view.secrets_present[p.id])} onChanged={() => void refreshSecrets()} />
         <div className="row-gap wrap">
-          <ProviderCheckButton provider={p} useSaved={unchanged} />
+          <ProviderCheckButton provider={p} useSaved={unchangedSaved(p)} />
           {draft.default_provider !== p.id && (
             <button type="button" className="secondary" onClick={() => set({ default_provider: p.id })}>
-              전역 기본으로
+              기본으로 쓰기
             </button>
           )}
           <button
@@ -311,7 +358,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
               if (window.confirm(msg)) removeProvider(p.id)
             }}
           >
-            공급자 삭제
+            빼기
           </button>
         </div>
       </div>
@@ -321,15 +368,19 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   // 모듈 표 — 열린 모듈은 바로 보이고, 공개 전 모듈은 접어 둔다(설정 화면이 지나치게 길어지지 않게)
   const openModules = modules.filter((m) => m.implemented)
   const closedModules = modules.filter((m) => !m.implemented)
+  const llmModuleIds = modules.filter((m) => m.uses_llm).map((m) => m.id)
+  const overridesNow = overrideCount(draft.module_providers, llmModuleIds)
+  // 숨은 지정 때문에 놀라지 않게, 저장된 지정이 있으면 펼친 채로 연다(고치는 중에는 저절로 닫지 않게 저장된 값 기준)
+  const overridesSaved = overrideCount(view.settings.module_providers, llmModuleIds)
   const moduleTable = (list: ModuleView[], caption: string) => (
     <div className="table-wrap">
       <table className="list stack">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col">모듈</th>
+            <th scope="col">문서</th>
             <th scope="col">단계</th>
-            <th scope="col">공급자</th>
+            <th scope="col">쓸 AI</th>
           </tr>
         </thead>
         <tbody>
@@ -337,7 +388,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             const eff = effectiveProvider(m.id)
             return (
               <tr key={m.id}>
-                <td className="stack-title" data-label="모듈">
+                <td className="stack-title" data-label="문서">
                   <strong>{m.name}</strong>
                 </td>
                 <td className="nowrap" data-label="단계">
@@ -351,13 +402,13 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                     `${m.stage}단계 예정`
                   )}
                 </td>
-                <td data-label="공급자">
+                <td data-label="쓸 AI">
                   {!m.uses_llm ? (
                     <span className="small muted">AI를 쓰지 않음</span>
                   ) : (
                     <>
                       <label className="sr-only" htmlFor={`s-mod-${m.id}`}>
-                        {m.name} 공급자
+                        {m.name}에 쓸 AI
                       </label>
                       <select
                         id={`s-mod-${m.id}`}
@@ -369,7 +420,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                           set({ module_providers: mp })
                         }}
                       >
-                        <option value="">(전역 기본 따름)</option>
+                        <option value="">(기본 AI 따름)</option>
                         {draft.providers.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name || p.id}
@@ -388,6 +439,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     </div>
   )
   const previewOnCount = previewCandidates.filter((m) => previewIds.includes(m.id) || m.env_flag).length
+  const apiCount = draft.providers.filter((p) => !isCliKind(p.kind)).length
 
   return (
     <div className="page">
@@ -412,43 +464,37 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         what={dirty && mcpPending ? '바꾼 설정과 적용하지 않은 연결 범위 선택' : dirty ? '바꾼 설정' : '아직 적용하지 않은 연결 범위 선택'}
       />
 
-      <section className="card">
-        <h2>행사 루트</h2>
-        <label htmlFor="s-root">
-          행사 폴더를 모아 둘 경로
-          <input
-            id="s-root"
-            ref={rootRef}
+      <section className="card" aria-labelledby="s-root-h">
+        <h2 id="s-root-h">행사 폴더</h2>
+        <div ref={rootRef} tabIndex={-1} className="focus-target">
+          <FolderField
+            purpose="events_root"
+            allowManual={false}
+            label="행사 폴더를 모아 둘 곳"
             value={draft.events_root ?? ''}
-            onChange={(e) => {
-              set({ events_root: e.target.value })
+            onChange={(path) => {
+              set({ events_root: path })
               setRootError(null)
               setRootMissing(false)
             }}
-            placeholder={rootExample ? `예: ${rootExample}` : undefined}
-            spellCheck={false}
-            aria-invalid={rootError ? true : undefined}
+            error={rootError}
+            disabled={busy}
+            hint="바꾸면 새 폴더 안의 행사만 목록에 보입니다. 이미 만든 행사 폴더는 옮기지 않습니다."
           />
-        </label>
-        {rootError && (
+        </div>
+        {rootMissing && (
           <div className="row-gap wrap">
-            <p className="small error-text" role="alert">
-              {rootError}
-            </p>
-            {rootMissing && (
-              <button type="button" disabled={busy} onClick={() => void save({ createRoot: true })}>
-                폴더 만들고 저장
-              </button>
-            )}
+            <span className="small">아직 없는 폴더입니다.</span>
+            <button type="button" disabled={busy} onClick={() => void save({ createRoot: true })}>
+              폴더 만들고 저장
+            </button>
           </div>
         )}
-        <p className="small muted">
-          바꾸면 새 경로 아래의 행사만 목록에 보입니다. 기존 폴더는 옮기지 않습니다. 없는 폴더를 적으면 [폴더 만들고 저장]으로 만들 수 있습니다.
-        </p>
       </section>
 
       <section className="card">
         <h2>내 정보 (프로필)</h2>
+        <p className="small muted">문서의 담당자 칸에 씁니다.</p>
         <div className="grid-2">
           {(
             [
@@ -471,24 +517,12 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         </div>
       </section>
 
-      <section className="card">
-        <div className="page-head">
-          <h2>모델 공급자</h2>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => set({ providers: [...draft.providers, blankProvider(newId('p'))] })}
-          >
-            구독 CLI 추가
-          </button>
-        </div>
-        <p className="small muted">
-          기본은 구독 CLI 클로드입니다. 코덱스·제미나이도 같은 자리의 선택지이고, 한 공급자가 실패해도 다른 공급자로 저절로 넘기지 않습니다.
-          모듈마다 다른 공급자를 지정할 수 있습니다.
-        </p>
+      <section className="card focus-target" id="s-ai" ref={aiRef} tabIndex={-1} aria-labelledby="s-ai-h">
+        <h2 id="s-ai-h">AI</h2>
+        <p className="small muted">문서 초안을 쓰는 AI입니다. 기본은 이 PC에 설치한 클로드입니다. 하나가 안 돼도 다른 AI로 저절로 넘기지 않습니다.</p>
         {draft.providers.length === 0 && (
           <InfoBox>
-            <p>등록된 AI 공급자가 없어 계획서·공문 초안 등 AI 기능을 쓸 수 없습니다.</p>
+            <p>등록된 AI가 없어 계획서·공문 초안 등 AI 기능을 쓸 수 없습니다.</p>
             <button
               type="button"
               onClick={() =>
@@ -500,320 +534,357 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             </button>
           </InfoBox>
         )}
-        {draft.providers.map((p, i) => (isCliKind(p.kind) ? providerCard(p, i) : null))}
-        <details className="advanced-providers" open={draft.providers.some((p) => !isCliKind(p.kind))}>
-          <summary>고급·옵션 — API 공급자 ({draft.providers.filter((p) => !isCliKind(p.kind)).length})</summary>
-          <p className="small muted">
-            개인 API 키(Anthropic·OpenAI·Gemini) 또는 OpenAI 호환 API 주소로 부릅니다. 사용량만큼 요금이 들 수 있고, 키는 이 PC의 보안 저장소에만 둡니다.
-          </p>
-          {draft.providers.map((p, i) => (isCliKind(p.kind) ? null : providerCard(p, i)))}
+        <fieldset className="radio-row">
+          <legend className="sr-only">쓸 AI 종류</legend>
+          {CLI_PROVIDER_KINDS.map((k) => (
+            <label key={k} className="check">
+              <input type="radio" name="s-ai-kind" checked={defaultP?.kind === k} onChange={() => chooseKind(k)} />
+              {kindRadioLabel(k, PROVIDER_KIND_LABELS[k])}
+            </label>
+          ))}
+          {defaultP && !isCliKind(defaultP.kind) && (
+            <label className="check">
+              <input type="radio" name="s-ai-kind" checked readOnly />
+              {defaultP.name || PROVIDER_KIND_LABELS[defaultP.kind]} (고급·옵션)
+            </label>
+          )}
+        </fieldset>
+        {defaultP ? (
+          <div className="provider-card" id="s-prov-main">
+            <ProviderFields
+              value={defaultP}
+              onChange={(np) => setProvider(defaultIndex, np)}
+              compact
+              keyPresent={Boolean(view.secrets_present[defaultP.id])}
+            />
+            <ProviderKeyField
+              providerId={defaultP.id}
+              kind={defaultP.kind}
+              present={Boolean(view.secrets_present[defaultP.id])}
+              onChanged={() => void refreshSecrets()}
+            />
+            <ProviderCheckButton key={defaultP.id} provider={defaultP} useSaved={unchangedSaved(defaultP)} />
+          </div>
+        ) : (
+          draft.providers.length > 0 && <p className="small warn-text">위에서 쓸 AI를 고르세요.</p>
+        )}
+
+        <details className="fold" open={overridesSaved > 0}>
+          <summary>
+            고급 — 문서마다 다른 AI 쓰기{overridesNow > 0 && <span className="muted"> · 따로 지정 {overridesNow}개</span>}
+          </summary>
+          <p className="small muted">비워 두면 모든 문서가 위의 기본 AI를 씁니다.</p>
+          {openModules.length > 0 && moduleTable(openModules, '문서별로 쓸 AI')}
+          {closedModules.length > 0 && (
+            <details className="fold">
+              <summary>공개 전 모듈 {closedModules.length}개 — 아직 쓸 수 없음</summary>
+              <p className="small muted">다음 단계에서 열릴 모듈입니다. 쓸 AI를 미리 정해 둘 수도 있습니다.</p>
+              {moduleTable(closedModules, '공개 전 모듈별로 쓸 AI')}
+            </details>
+          )}
+        </details>
+
+        <details className="fold">
+          <summary>
+            고급 — AI 여러 개 관리 <span className="muted">({draft.providers.length}개)</span>
+          </summary>
+          <p className="small muted">코덱스·제미나이를 함께 두거나 이름을 바꿀 때 씁니다. 평소에는 위에서 종류만 고르면 됩니다.</p>
+          {draft.providers.map((p, i) => (isCliKind(p.kind) ? providerCard(p, i) : null))}
           <button
             type="button"
             className="secondary"
-            onClick={() => set({ providers: [...draft.providers, blankProvider(newId('p'), 'api_anthropic')] })}
+            onClick={() => set({ providers: [...draft.providers, blankProvider(newId('p'))] })}
           >
-            API 공급자 추가
+            구독 AI 추가
           </button>
+          <details className="advanced-providers" open={draft.providers.some((p) => !isCliKind(p.kind))}>
+            <summary>고급·옵션 — API 키로 쓰기 ({apiCount})</summary>
+            <p className="small muted">개인 API 키나 OpenAI 호환 주소로 부릅니다. 쓴 만큼 요금이 들 수 있고, 키는 이 PC의 보안 저장소에만 둡니다.</p>
+            {draft.providers.map((p, i) => (isCliKind(p.kind) ? null : providerCard(p, i)))}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => set({ providers: [...draft.providers, blankProvider(newId('p'), 'api_anthropic')] })}
+            >
+              API 공급자 추가
+            </button>
+          </details>
         </details>
       </section>
 
-      <section className="card">
-        <h2>모델 지정</h2>
-        <label htmlFor="s-default">
-          전역 기본
-          <select id="s-default" value={draft.default_provider ?? ''} onChange={(e) => set({ default_provider: e.target.value || null })}>
-            <option value="">(없음)</option>
-            {draft.providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {providerOptionLabel(p.name, p.id, PROVIDER_KIND_LABELS[p.kind])}
-              </option>
-            ))}
-          </select>
-        </label>
-        {openModules.length > 0 && moduleTable(openModules, '모듈별 공급자 지정')}
-        {closedModules.length > 0 && (
-          <details className="fold">
-            <summary>공개 전 모듈 {closedModules.length}개 — 아직 쓸 수 없음</summary>
-            <p className="small muted">
-              다음 단계에서 열릴 모듈입니다. 미리 쓰려면 아래 &lsquo;미리 써 보기 모듈&rsquo;에서 고르세요. 공급자를 미리 정해 둘 수도 있습니다.
-            </p>
-            {moduleTable(closedModules, '공개 전 모듈별 공급자 지정')}
-          </details>
-        )}
-      </section>
-
-      {previewCandidates.length > 0 && (
-        <section className="card" aria-labelledby="s-preview-head">
-          <h2 id="s-preview-head">미리 써 보기 모듈</h2>
-          <p className="small muted">
-            아직 공개 전인 3단계 이후 모듈입니다. 이 PC에서만 열립니다. 써 본 뒤 기능 요청 탭으로 알려 주세요. 글 문서(계획서·예산표·협조 공문·장소
-            확보·시나리오·보도자료)는 모두에게 공개되어 여기서 고르지 않아도 열립니다.
-          </p>
-          <p className="small warn-text">
-            완성 전이라 화면·저장 형식이 바뀔 수 있습니다. 실제 행사에 쓸 때는 결과를 꼭 직접 확인하세요. 켠 모듈은 화면에 &lsquo;미리 써 보기&rsquo;로 표시됩니다.
-          </p>
-          <details className="fold" open={previewOnCount > 0}>
-            <summary>
-              모듈 고르기 ({previewOnCount > 0 ? `${previewOnCount}개 켜짐` : '모두 꺼짐'} · 후보 {previewCandidates.length}개)
-            </summary>
-          <div className="check-list">
-            {previewCandidates.map((m) => (
-              <label key={m.id} className="check">
-                <input
-                  type="checkbox"
-                  checked={previewIds.includes(m.id) || !!m.env_flag}
-                  disabled={!!m.env_flag}
-                  onChange={(e) =>
-                    set({
-                      preview_modules: e.target.checked
-                        ? [...previewIds, m.id]
-                        : previewIds.filter((x) => x !== m.id),
-                    })
-                  }
-                />{' '}
-                {m.name} <span className="small muted">({m.stage}단계)</span>
-                {m.env_flag && <span className="small muted"> — 앱을 켤 때 따로 열어 두어 여기서는 닫을 수 없습니다</span>}
-              </label>
-            ))}
-          </div>
-          </details>
-        </section>
-      )}
-
-      <section className="card">
+      <section className="card" aria-labelledby="s-export-h">
         <div className="page-head">
-          <h2>글 문서</h2>
-          <Link to="/bundles" className="button secondary">
-            양식 묶음 관리
-          </Link>
-        </div>
-        <label htmlFor="s-bundle">
-          새 행사의 기본 양식 묶음
-          <select id="s-bundle" value={defaultBundle} onChange={(e) => set({ default_bundle: e.target.value })}>
-            {bundles && !bundles.some((b) => b.id === defaultBundle) && <option value={defaultBundle}>{defaultBundle} (이 PC에 없음)</option>}
-            {(bundles ?? []).map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-                {b.builtin ? ' (내장)' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="small muted">
-          새 행사를 만들 때 이 묶음의 견본 서식·골격·추가 지침을 씁니다. 이미 만든 행사는 바뀌지 않습니다. 묶음이 이 PC에 없으면 내장 묶음으로 만듭니다.
-        </p>
-        {bundles && !bundles.some((b) => b.id === defaultBundle) && (
-          <p className="small warn-text">지정한 기본 묶음 '{defaultBundle}'이 이 PC에 없습니다. 목록에서 다시 고르세요.</p>
-        )}
-
-      </section>
-
-      <section className="card">
-        <div className="page-head">
-          <h2>내보내기 (HWPX·PDF)</h2>
+          <h2 id="s-export-h">문서 만들기 상태</h2>
           <button type="button" className="secondary" disabled={checking} onClick={() => void runCheck()}>
             {checking ? '점검하는 중…' : '다시 점검'}
           </button>
         </div>
-        <label htmlFor="s-node">
-          Node.js 실행 파일 경로 (선택)
-          <input
-            id="s-node"
-            value={exporter.node_path ?? ''}
-            placeholder="비워 두면 PATH의 node"
-            spellCheck={false}
-            onChange={(e) => setExporter({ node_path: e.target.value || null })}
-          />
-        </label>
-        <p className="small muted">Node.js 20 이상이 필요합니다. 여러 버전이 깔려 있으면 쓸 node의 전체 경로를 넣으세요.</p>
-
-        <div className="row-gap wrap">
-          <label htmlFor="s-fontdir">
-            글꼴 폴더 추가
-            <input id="s-fontdir" value={newFontDir} spellCheck={false} placeholder="이 PC의 글꼴 폴더 전체 경로" onChange={(e) => setNewFontDir(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!newFontDir.trim() || exporter.font_dirs.includes(newFontDir.trim())}
-            onClick={() => {
-              setExporter({ font_dirs: [...exporter.font_dirs, newFontDir.trim()] })
-              setNewFontDir('')
-            }}
-          >
-            폴더 추가
-          </button>
-        </div>
-        <p className="small muted">
-          PDF를 그릴 때 찾아볼 글꼴 폴더입니다. 한컴 글꼴(신명조 등)은 앱에 들어 있지 않으니, 한글이 깔린 PC의 글꼴 폴더를 넣으면 PDF 모양이 HWPX와 더
-          비슷해집니다.
-        </p>
-        {exporter.font_dirs.length > 0 && (
-          <ul className="plain-list">
-            {exporter.font_dirs.map((d) => (
-              <li key={d} className="row-gap" style={{ minWidth: 0 }}>
-                <span className="small" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
-                  {d}
-                </span>
-                <button
-                  type="button"
-                  className="secondary small-btn"
-                  aria-label={`글꼴 폴더 ${d} 빼기`}
-                  onClick={() => setExporter({ font_dirs: exporter.font_dirs.filter((x) => x !== d) })}
-                >
-                  빼기
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <h3>내보내기 점검</h3>
-        {exporterDirty && <p className="small warn-text">점검은 저장된 설정으로 합니다. 바꾼 경로는 설정을 저장한 뒤 다시 점검됩니다.</p>}
         {checkError && <ErrorBox message={checkError} />}
         {!check && !checkError && <p className="muted">점검하는 중…</p>}
-        {check && <ExporterCheckView check={check} />}
-      </section>
-
-      <section className="card">
-        <h2>화면 서체</h2>
-        <label htmlFor="s-font">
-          학교 서체 폴더 (선택)
-          <input
-            id="s-font"
-            value={draft.brand_font_dir ?? ''}
-            placeholder="비워 두면 앱 폴더의 Claude_Design_MD_UOU/UOU_CI_font"
-            onChange={(e) => set({ brand_font_dir: e.target.value || null })}
-            spellCheck={false}
+        {check && (
+          <ExporterCheckView
+            check={check}
+            nodePath={exporter.node_path ?? ''}
+            onNodePath={(v) => setExporter({ node_path: v || null })}
+            pending={exporterDirty}
           />
-        </label>
-        <p className="small muted">
-          윤고딕(YDYGO135·155·165.ttf)이 든 폴더의 전체 경로입니다. 윤고딕은 상용 서체라 앱에 들어 있지 않으므로, 학교에서 받은 서체 파일이 있는 PC에서만
-          적용됩니다. 폴더나 파일이 없으면 Pretendard·맑은 고딕 같은 대체 서체로 보입니다. 저장한 뒤 화면을 새로 고치면 반영됩니다.
-        </p>
+        )}
       </section>
 
-      {promoOpen && (
-        <section className="card" aria-labelledby="s-promo-h">
-          <h2 id="s-promo-h">홍보물</h2>
-          <label htmlFor="s-vendor-font">
-            업체·배포 파일 글꼴
-            <select
-              id="s-vendor-font"
-              value={promo.vendor_font}
-              onChange={(e) => setPromo({ vendor_font: e.target.value as PromoVendorFont })}
-            >
-              {PROMO_VENDOR_FONTS.map((f) => (
-                <option key={f} value={f}>
-                  {PROMO_VENDOR_FONT_LABELS[f]}
+      <details className="fold card advanced-fold settings-advanced">
+        <summary>
+          고급 설정 — 필요할 때만 <span className="small muted adv-sub">문서 서식·글꼴·공휴일·클로드 데스크톱 연결 등</span>
+        </summary>
+
+        <section className="card">
+          <div className="page-head">
+            <h2>문서 서식</h2>
+            <Link to="/bundles" className="button secondary">
+              양식 묶음 관리
+            </Link>
+          </div>
+          <label htmlFor="s-bundle">
+            새 행사에 쓰는 문서 서식
+            <select id="s-bundle" value={defaultBundle} onChange={(e) => set({ default_bundle: e.target.value })}>
+              {bundles && !bundles.some((b) => b.id === defaultBundle) && <option value={defaultBundle}>{defaultBundle} (이 PC에 없음)</option>}
+              {(bundles ?? []).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {b.builtin ? ' (내장)' : ''}
                 </option>
               ))}
             </select>
           </label>
-          <p className="small muted">
-            현수막·배너 시안, 발주 지시서, 진행 슬라이드, 배포용 PNG처럼 앱 밖으로 나가는 파일의 글꼴입니다. 기본은 학교 서체(윤고딕)이고, 윤고딕 파일은
-            위 <strong>화면 서체 → 학교 서체 폴더</strong>에 넣은 경로에서만 찾습니다(상용 서체라 앱에 들어 있지 않습니다). 그 폴더에 윤고딕이 없으면 앱에
-            들어 있는 Pretendard로 대신 만들고, 검사 판에 &lsquo;글꼴 대체&rsquo;로 알립니다. 업체에 윤고딕 파일을 보내지 않으려면 Pretendard를 고르세요.
-          </p>
-          <label htmlFor="s-post-approval">
-            교내 게시 승인처 (선택)
+          <p className="small muted">새 행사를 만들 때 쓰는 서식입니다. 이미 만든 행사는 바뀌지 않습니다.</p>
+          {bundles && !bundles.some((b) => b.id === defaultBundle) && (
+            <p className="small warn-text">지정한 문서 서식 '{defaultBundle}'이 이 PC에 없습니다. 목록에서 다시 고르세요.</p>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="s-fonts-h">
+          <h2 id="s-fonts-h">글꼴</h2>
+          <div className="row-gap wrap">
+            <label htmlFor="s-fontdir">
+              인쇄용 글꼴 폴더 추가
+              <input id="s-fontdir" value={newFontDir} spellCheck={false} placeholder="글꼴이 든 폴더 위치" onChange={(e) => setNewFontDir(e.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!newFontDir.trim() || exporter.font_dirs.includes(newFontDir.trim())}
+              onClick={() => {
+                setExporter({ font_dirs: [...exporter.font_dirs, newFontDir.trim()] })
+                setNewFontDir('')
+              }}
+            >
+              폴더 추가
+            </button>
+          </div>
+          <p className="small muted">명찰·좌석표 인쇄에 쓰는 글꼴을 찾아볼 폴더입니다. HWPX에서 만든 PDF 모양은 바뀌지 않습니다.</p>
+          {exporter.font_dirs.length > 0 && (
+            <ul className="plain-list">
+              {exporter.font_dirs.map((d) => (
+                <li key={d} className="row-gap" style={{ minWidth: 0 }}>
+                  <span className="small" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+                    {d}
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary small-btn"
+                    aria-label={`글꼴 폴더 ${d} 빼기`}
+                    onClick={() => setExporter({ font_dirs: exporter.font_dirs.filter((x) => x !== d) })}
+                  >
+                    빼기
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label htmlFor="s-font">
+            학교 서체(윤고딕) 폴더 (선택)
             <input
-              id="s-post-approval"
-              value={promo.post_approval}
-              placeholder="예: 학생지원팀 — 비워 두면 지시서에 [확인 필요]"
-              onChange={(e) => setPromo({ post_approval: e.target.value })}
+              id="s-font"
+              value={draft.brand_font_dir ?? ''}
+              placeholder="비워 두면 앱에 들어 있는 대체 서체로 보입니다"
+              onChange={(e) => set({ brand_font_dir: e.target.value || null })}
+              spellCheck={false}
             />
           </label>
-          <p className="small muted">교내 현수막 게시를 승인하는 부서입니다. 발주 지시서의 안내 줄에 들어갑니다.</p>
+          <p className="small muted">학교에서 받은 윤고딕 서체 파일이 든 폴더입니다. 저장한 뒤 화면을 새로 고치면 반영됩니다.</p>
+          <details className="small muted">
+            <summary>자세히</summary>
+            <p>
+              윤고딕(YDYGO135·155·165)은 상용 서체라 앱에 들어 있지 않습니다. 서체 파일이 있는 PC에서만 화면과 홍보물에 쓰이고, 없으면 Pretendard·맑은 고딕
+              같은 대체 서체로 보입니다.
+            </p>
+          </details>
         </section>
-      )}
 
-      {attendeeOpen && <WebappSettingsCard value={view.settings.attendee_pages} onSaved={onAttendeeSaved} />}
+        {previewCandidates.length > 0 && (
+          <section className="card" aria-labelledby="s-preview-head">
+            <h2 id="s-preview-head">미리 써 보기 모듈</h2>
+            <p className="small muted">아직 공개 전인 모듈을 이 PC에서만 열어 봅니다. 써 본 뒤 기능 요청 탭으로 알려 주세요.</p>
+            <p className="small warn-text">완성 전이라 화면·저장 형식이 바뀔 수 있습니다. 실제 행사에 쓸 때는 결과를 꼭 직접 확인하세요.</p>
+            <details className="fold" open={previewOnCount > 0}>
+              <summary>
+                모듈 고르기 ({previewOnCount > 0 ? `${previewOnCount}개 켜짐` : '모두 꺼짐'} · 후보 {previewCandidates.length}개)
+              </summary>
+              <div className="check-list">
+                {previewCandidates.map((m) => (
+                  <label key={m.id} className="check">
+                    <input
+                      type="checkbox"
+                      checked={previewIds.includes(m.id) || !!m.env_flag}
+                      disabled={!!m.env_flag}
+                      onChange={(e) =>
+                        set({
+                          preview_modules: e.target.checked
+                            ? [...previewIds, m.id]
+                            : previewIds.filter((x) => x !== m.id),
+                        })
+                      }
+                    />{' '}
+                    {m.name} <span className="small muted">({m.stage}단계)</span>
+                    {m.env_flag && <span className="small muted"> — 앱을 켤 때 따로 열어 두어 여기서는 닫을 수 없습니다</span>}
+                  </label>
+                ))}
+              </div>
+            </details>
+          </section>
+        )}
 
-      {receiptsOpen && <ReceiptSettingsCard value={draft.accounting} onChange={(a) => set({ accounting: a })} />}
-
-      {requestsOpen && <RequestConnectionCard value={view.settings.feature_requests} onSaved={onConnectionSaved} />}
-      {inboxOpen && (
-        <details className="fold card advanced-fold">
-          <summary>고급 — 요청함 관리자 설정 (관리자만)</summary>
-          <p className="small muted">기능 요청을 모아 보는 관리자만 씁니다. 다른 분은 열지 않아도 됩니다.</p>
-          <InboxAdminSettingsCard
-            key={view.settings.feature_requests?.inbox_admin_url ?? ''}
-            value={view.settings.feature_requests}
-            onSaved={onFeatureRequestsSaved}
-          />
-        </details>
-      )}
-
-      {retroOpen && (
-        <section className="card" aria-labelledby="s-retro-lib-h">
-          <h2 id="s-retro-lib-h">지난 회고 공유 폴더</h2>
-          <p className="small muted">
-            다른 PC에서 내보낸 확정 회고(.uouretro.json)를 둔 폴더입니다. 행사 화면 '지난 회고' 후보에 함께 뜹니다. [설정 저장]으로 저장합니다.
-          </p>
-          {retroPaths.map((path, i) => (
-            <div key={i} className="row-gap wrap">
-              <input
-                type="text"
-                value={path}
-                aria-label={`공유 폴더 ${i + 1}`}
-                onChange={(e) => set({ retro_library_paths: retroPaths.map((x, j) => (j === i ? e.target.value : x)) })}
-              />
-              <button
-                type="button"
-                className="secondary small-btn"
-                onClick={() => set({ retro_library_paths: retroPaths.filter((_, j) => j !== i) })}
+        {promoOpen && (
+          <section className="card" aria-labelledby="s-promo-h">
+            <h2 id="s-promo-h">홍보물</h2>
+            <label htmlFor="s-vendor-font">
+              업체·배포 파일 글꼴
+              <select
+                id="s-vendor-font"
+                value={promo.vendor_font}
+                onChange={(e) => setPromo({ vendor_font: e.target.value as PromoVendorFont })}
               >
-                빼기
-              </button>
-            </div>
-          ))}
-          <button type="button" className="secondary small-btn" onClick={() => set({ retro_library_paths: [...retroPaths, ''] })}>
-            폴더 더하기
-          </button>
-        </section>
-      )}
+                {PROMO_VENDOR_FONTS.map((f) => (
+                  <option key={f} value={f}>
+                    {PROMO_VENDOR_FONT_LABELS[f]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="small muted">현수막·배너 시안, 발주 지시서처럼 앱 밖으로 나가는 파일의 글꼴입니다.</p>
+            <details className="small muted">
+              <summary>자세히</summary>
+              <p>
+                기본은 학교 서체(윤고딕)이고, 윤고딕 파일은 위 <strong>글꼴 → 학교 서체 폴더</strong>에서만 찾습니다(상용 서체라 앱에 들어 있지 않습니다). 그
+                폴더에 윤고딕이 없으면 앱에 들어 있는 Pretendard로 대신 만들고, 검사 판에 &lsquo;글꼴 대체&rsquo;로 알립니다. 업체에 윤고딕 파일을 보내지
+                않으려면 Pretendard를 고르세요.
+              </p>
+            </details>
+            <label htmlFor="s-post-approval">
+              교내 게시 승인처 (선택)
+              <input
+                id="s-post-approval"
+                value={promo.post_approval}
+                placeholder="예: 학생지원팀 — 비워 두면 지시서에 [확인 필요]"
+                onChange={(e) => setPromo({ post_approval: e.target.value })}
+              />
+            </label>
+            <p className="small muted">교내 현수막 게시를 승인하는 부서입니다. 발주 지시서의 안내 줄에 들어갑니다.</p>
+          </section>
+        )}
 
-      <McpConnectorCard onPendingChange={setMcpPending} />
+        {attendeeOpen && <WebappSettingsCard value={view.settings.attendee_pages} onSaved={onAttendeeSaved} />}
 
-      <section className="card">
-        <h2>공휴일 추가</h2>
-        <p className="small muted">법정 공휴일은 앱에 들어 있습니다. 개교기념일·대체휴일 등 더 쉬는 날을 넣으면 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 내장 목록에 없는 연도의 공휴일도 여기에 넣으세요.</p>
-        <div className="row-gap wrap">
-          <label htmlFor="s-hol">
-            날짜
-            <input id="s-hol" type="date" value={newHoliday} onChange={(e) => setNewHoliday(e.target.value)} />
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!newHoliday || draft.holidays_extra.includes(newHoliday)}
-            onClick={() => {
-              set({ holidays_extra: [...draft.holidays_extra, newHoliday].sort() })
-              setNewHoliday('')
-            }}
-          >
-            휴일 추가
-          </button>
-        </div>
-        {draft.holidays_extra.length > 0 && (
-          <ul className="plain-list">
-            {draft.holidays_extra.map((d) => (
-              <li key={d} className="row-gap">
-                {formatDateKo(d)}
+        {receiptsOpen && <ReceiptSettingsCard value={draft.accounting} onChange={(a) => set({ accounting: a })} />}
+
+        {requestsOpen && <RequestConnectionCard value={view.settings.feature_requests} onSaved={onConnectionSaved} />}
+        {inboxOpen && (
+          <details className="fold card advanced-fold">
+            <summary>고급 — 요청함 관리자 설정 (관리자만)</summary>
+            <p className="small muted">기능 요청을 모아 보는 관리자만 씁니다. 다른 분은 열지 않아도 됩니다.</p>
+            <InboxAdminSettingsCard
+              key={view.settings.feature_requests?.inbox_admin_url ?? ''}
+              value={view.settings.feature_requests}
+              onSaved={onFeatureRequestsSaved}
+            />
+          </details>
+        )}
+
+        {retroOpen && (
+          <section className="card" aria-labelledby="s-retro-lib-h">
+            <h2 id="s-retro-lib-h">지난 회고 공유 폴더</h2>
+            <p className="small muted">다른 PC에서 내보낸 확정 회고를 둔 폴더입니다. 행사 화면 &lsquo;지난 회고&rsquo; 후보에 함께 뜹니다.</p>
+            {retroPaths.map((path, i) => (
+              <div key={i} className="retro-path-row">
+                <FolderField
+                  purpose="retro_share"
+                  label={`공유 폴더 ${i + 1}`}
+                  value={path}
+                  onChange={(v) => set({ retro_library_paths: retroPaths.map((x, j) => (j === i ? v : x)) })}
+                />
                 <button
                   type="button"
                   className="secondary small-btn"
-                  aria-label={`${formatDateKo(d)} 휴일 빼기`}
-                  onClick={() => set({ holidays_extra: draft.holidays_extra.filter((x) => x !== d) })}
+                  aria-label={`공유 폴더 ${i + 1} 빼기`}
+                  onClick={() => set({ retro_library_paths: retroPaths.filter((_, j) => j !== i) })}
                 >
                   빼기
                 </button>
-              </li>
+              </div>
             ))}
-          </ul>
+            <button type="button" className="secondary small-btn" onClick={() => set({ retro_library_paths: [...retroPaths, ''] })}>
+              폴더 더하기
+            </button>
+          </section>
         )}
-      </section>
+
+        <McpConnectorCard onPendingChange={setMcpPending} />
+
+        <section className="card">
+          <h2>공휴일 추가</h2>
+          <p className="small muted">개교기념일처럼 법정 공휴일 말고 더 쉬는 날을 넣으면 그날을 피해 일정을 잡습니다.</p>
+          <details className="small muted">
+            <summary>자세히</summary>
+            <p>
+              법정 공휴일은 앱에 들어 있습니다. 넣은 날이 겹치면 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 내장 목록에 없는 연도의
+              공휴일도 여기에 넣으세요.
+            </p>
+          </details>
+          <div className="row-gap wrap">
+            <label htmlFor="s-hol">
+              날짜
+              <input id="s-hol" type="date" value={newHoliday} onChange={(e) => setNewHoliday(e.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!newHoliday || draft.holidays_extra.includes(newHoliday)}
+              onClick={() => {
+                set({ holidays_extra: [...draft.holidays_extra, newHoliday].sort() })
+                setNewHoliday('')
+              }}
+            >
+              휴일 추가
+            </button>
+          </div>
+          {draft.holidays_extra.length > 0 && (
+            <ul className="plain-list">
+              {draft.holidays_extra.map((d) => (
+                <li key={d} className="row-gap">
+                  {formatDateKo(d)}
+                  <button
+                    type="button"
+                    className="secondary small-btn"
+                    aria-label={`${formatDateKo(d)} 휴일 빼기`}
+                    onClick={() => set({ holidays_extra: draft.holidays_extra.filter((x) => x !== d) })}
+                  >
+                    빼기
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </details>
 
       <div className="actions sticky-actions">
         {saveFailed && error ? (
@@ -854,73 +925,103 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   )
 }
 
-// ---- 내보내기 점검 결과 (GET /api/exporter/check, docs/stage2-design.md 5-3) ----
+// ---- 내보내기 점검 결과 (GET /api/exporter/check, docs/stage2-design.md 5-3) — 피드백 1.5·1.7 ----
+// 기본 화면에는 'HWPX·PDF 만들 수 있음' 두 줄과, 안 될 때만 할 일 한 줄. 도구 표는 '자세히'에 접는다.
+// Node.js 위치 칸은 Node가 없거나 낮을 때만 '문제 해결'에 보인다(설정에 저절로 적지 않는다).
 
 function ToolBadge({ s }: { s: ToolStatus }) {
   return s.ok ? <Badge tone="ok">정상</Badge> : <Badge tone="danger">문제</Badge>
 }
 
-function ExporterCheckView({ check }: { check: ExporterCheck }) {
+function ExporterCheckView({
+  check,
+  nodePath,
+  onNodePath,
+  pending,
+}: {
+  check: ExporterCheck
+  nodePath: string
+  onNodePath: (v: string) => void
+  pending: boolean
+}) {
+  const sum = exportSummary(check)
   const rows: Array<[string, string, ToolStatus, string?]> = [
     ['node', 'Node.js', check.node, '20 이상'],
     ['kordoc', 'kordoc (HWPX 만들기)', check.kordoc, check.kordoc_expected ? `${check.kordoc_expected} 고정` : undefined],
     ['playwright', 'Playwright', check.playwright],
     ['chromium', '헤드리스 Chromium (PDF 인쇄)', check.chromium],
   ]
+  const nodeField = (
+    <label htmlFor="s-node">
+      Node.js 위치 직접 입력 (고급)
+      <input
+        id="s-node"
+        value={nodePath}
+        placeholder="비워 두면 이 PC에 설치된 것을 찾아 씁니다"
+        spellCheck={false}
+        onChange={(e) => onNodePath(e.target.value)}
+      />
+    </label>
+  )
   return (
     <div className="check-result" role="status" aria-live="polite">
-      <div className="row-gap wrap">
-        <span>
-          HWPX {check.hwpx_ok ? <Badge tone="ok">만들 수 있음</Badge> : <Badge tone="danger">만들 수 없음</Badge>}
-        </span>
-        <span>
-          PDF {check.pdf_ok ? <Badge tone="ok">만들 수 있음</Badge> : <Badge tone="danger">만들 수 없음</Badge>}
-        </span>
-      </div>
-      <div className="table-wrap">
-        <table className="list stack">
-          <caption className="sr-only">내보내기 도구 점검</caption>
-          <thead>
-            <tr>
-              <th scope="col">도구</th>
-              <th scope="col">상태</th>
-              <th scope="col">버전</th>
-              <th scope="col">설명</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([key, label, s, need]) => (
-              <tr key={key}>
-                <td className="stack-title" data-label="도구">
-                  <strong>{label}</strong>
-                  {need && <div className="small muted">필요: {need}</div>}
-                </td>
-                <td className="nowrap" data-label="상태">
-                  <ToolBadge s={s} />
-                </td>
-                <td className="nowrap" data-label="버전">
-                  {s.version ?? '—'}
-                </td>
-                <td data-label="설명">
-                  <span className="small">{s.detail || '—'}</span>
-                </td>
+      <ul className="plain-list export-lines">
+        <li>{check.hwpx_ok ? <Badge tone="ok">{sum.hwpx}</Badge> : <Badge tone="danger">{sum.hwpx}</Badge>}</li>
+        <li>{check.pdf_ok ? <Badge tone="ok">{sum.pdf}</Badge> : <Badge tone="danger">{sum.pdf}</Badge>}</li>
+      </ul>
+      {sum.todo && <p className="small">할 일: {sum.todo}</p>}
+      {!check.ok && <p className="small muted">문서 만들기가 안 돼도 원고 쓰기·본문 복사는 됩니다.</p>}
+      {pending && <p className="small warn-text">바꾼 값은 설정을 저장한 뒤 다시 점검됩니다.</p>}
+      {sum.nodeProblem && (
+        <details className="fold">
+          <summary>문제 해결 — Node.js</summary>
+          <p className="small">Node.js 20 이상(LTS)을 설치한 뒤 앱 설치를 다시 하면 대부분 해결됩니다. 이미 설치했는데도 이 줄이 보이면 아래에 위치를 넣으세요.</p>
+          {nodeField}
+        </details>
+      )}
+      <details className="small muted">
+        <summary>자세히(문제를 물어볼 때 보여 주세요)</summary>
+        <div className="table-wrap">
+          <table className="list stack">
+            <caption className="sr-only">내보내기 도구 점검</caption>
+            <thead>
+              <tr>
+                <th scope="col">도구</th>
+                <th scope="col">상태</th>
+                <th scope="col">버전</th>
+                <th scope="col">설명</th>
               </tr>
+            </thead>
+            <tbody>
+              {rows.map(([key, label, s, need]) => (
+                <tr key={key}>
+                  <td className="stack-title" data-label="도구">
+                    <strong>{label}</strong>
+                    {need && <div className="small muted">필요: {need}</div>}
+                  </td>
+                  <td className="nowrap" data-label="상태">
+                    <ToolBadge s={s} />
+                  </td>
+                  <td className="nowrap" data-label="버전">
+                    {s.version ?? '—'}
+                  </td>
+                  <td data-label="설명">
+                    <span className="small">{s.detail || '—'}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {check.messages.length > 0 && (
+          <ul className="small">
+            {check.messages.map((m, i) => (
+              <li key={i}>{m}</li>
             ))}
-          </tbody>
-        </table>
-      </div>
-      {check.messages.length > 0 && (
-        <ul className="small">
-          {check.messages.map((m, i) => (
-            <li key={i}>{m}</li>
-          ))}
-        </ul>
-      )}
-      {!check.ok && (
-        <p className="small muted">
-          설치 방법은 앱 폴더의 설치 스크립트(scripts/install.sh, install.ps1)를 보세요. 내보내기가 안 돼도 원고 쓰기·본문 복사는 됩니다.
-        </p>
-      )}
+          </ul>
+        )}
+        {!sum.nodeProblem && nodePath && nodeField}
+      </details>
     </div>
   )
 }

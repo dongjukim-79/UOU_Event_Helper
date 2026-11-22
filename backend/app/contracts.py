@@ -740,8 +740,9 @@ JobState = Literal["blocked", "queued", "drafting", "checking", "reviewing", "re
 # 6단계: 'accounting' — 영수증 인식(docs/stage6-design.md 7-4)
 # 7단계: 'retro' — 회고 AI 제안 1회(행사 단위), 'feedback' — 기능 요청 분석(@global, 요청 1건당 호출 + 선택 묶기)
 # (docs/stage7-design.md 6-4)
+# 'event_import' — 새 행사 가져오기(event_id '@import', module_id = import id, docs/event-import-design.md 5-1)
 JobKind = Literal["doc", "print", "parking", "parking_session", "promo", "attendee_page", "accounting",
-                  "retro", "feedback"]
+                  "retro", "feedback", "event_import"]
 
 
 class GenerateRequest(BaseModel):
@@ -752,6 +753,13 @@ class GenerateRequest(BaseModel):
     # AI가 쓰는 part가 둘인 모듈(결과보고)에서 그 part만 다시 만든다. None = 켜진 AI part를 한 작업 안에서 차례로.
     # 다른 모듈에서 None이 아니면 422(pipeline/api)
     part: Literal["main", "summary"] | None = None
+
+
+class JobConsole(BaseModel):
+    """AI 작업 화면 — CLI가 내는 진행을 사람이 읽을 글로 모은 것(app.llm.progress). 로컬 화면에만 가고
+    파일에 저장하지 않는다. lines는 최근 200줄·합계 약 3만 자까지(앞에서 버림), seq는 바뀔 때마다 오른다."""
+    lines: list[str] = Field(default_factory=list)
+    seq: int = 0
 
 
 class JobView(BaseModel):
@@ -772,6 +780,8 @@ class JobView(BaseModel):
     # doc·print·parking·parking_session·promo(4단계). 행사와 무관한 주차 세션 작업은 event_id='@global'(app.privacy.GLOBAL_EVENT_ID),
     # module_id='parking'으로 내고, 화면은 GET /api/jobs/{id}로 폴링한다(7-4)
     kind: JobKind = "doc"
+    # AI 작업 화면 — 공급자가 있는 작업(AI를 부르는 작업)만. 그 밖은 None
+    console: JobConsole | None = None
 
 
 # ---- 문서·검토 ----------------------------------------------------------------
@@ -2806,3 +2816,238 @@ class FeatureRequestSettings(BaseModel):
 
 
 Settings.model_rebuild()   # attendee_pages·accounting·feature_requests가 뒤에 정의된 설정 모델을 가리킨다
+
+
+# ---- 새 행사 가져오기 (docs/event-import-design.md) ----
+# 5-2 모델(두 갈래 계약 — 이름·칸을 바꾸지 않는다). 화면 TS 타입은 frontend/src/api.ts 끝 덩어리.
+
+ImportField = Literal[
+    "title", "kind", "purpose", "summary", "date", "start_time", "end_date", "end_time",
+    "venue.name", "venue.kind", "venue.map_url",
+    "audience.description", "audience.capacity", "audience.external",
+    "organizer.department", "organizer.co_hosts", "notes", "modules", "template_bundle",
+]
+ImportConfidence = Literal["high", "medium", "low"]
+ImportMethod = Literal["ai", "rule", "prior"]          # AI가 읽음 / 코드 규칙 / 이전 행사 event.json
+ImportSourceKind = Literal["hwp", "hwpx", "docx", "xlsx", "xls", "pptx", "pdf_text", "pdf_scan", "image",
+                           "text", "prior_event"]
+ImportSourceStatus = Literal["read", "partial", "skipped", "failed"]
+ImportDocGuess = Literal["plan", "budget", "coop_letter", "venue", "scenario", "press", "notice", "report", "other"]
+
+
+class ImportSource(BaseModel):
+    id: str                                   # 's1'부터. 건너뛴 파일도 번호를 받는다
+    path: str                                 # 상대 경로(표시용). zip 안이면 '자료.zip/안/파일.hwpx'
+    name: str                                 # 파일 이름
+    kind: ImportSourceKind | None = None      # 건너뛴 읽을 수 없는 형식이면 None
+    status: ImportSourceStatus
+    reason: str = ""                          # 쉬운 말: '파일이 너무 큽니다', '명단·영수증 폴더라 가져오지 않았습니다'
+    chars: int = 0                            # 읽은 글 길이(자른 뒤)
+    truncated: bool = False
+    sent_to_ai: bool = False
+    images_sent: int = 0                      # 그림·스캔 쪽 몇 장을 AI에 보냈나
+    doc_guess: ImportDocGuess | None = None
+    reusable: bool = False                    # 참고 자료로 남길 수 있음(읽은 글이 있음)
+
+
+class ImportValue(BaseModel):
+    field: ImportField
+    value: str | int | bool | list[str]       # date 'YYYY-MM-DD', 시각 'HH:MM', capacity int, external bool,
+                                              # co_hosts·modules list[str], 나머지 str
+    source_id: str | None = None
+    evidence: str = ""                        # ≤160자
+    confidence: ImportConfidence = "medium"
+    method: ImportMethod = "ai"
+
+
+class ImportProgramRow(BaseModel):
+    start: str = ""                           # 'HH:MM' 또는 ''(못 읽음)
+    end: str = ""
+    title: str
+    owner: str = ""
+    section: str = ""
+    note: str = ""
+    affiliation: str = ""
+    topic: str = ""
+    source_id: str | None = None
+    evidence: str = ""
+    confidence: ImportConfidence = "medium"
+    method: ImportMethod = "ai"
+
+
+class ImportBudgetRow(BaseModel):
+    category: str = ""
+    name: str
+    unit_price: int = Field(ge=0)
+    quantity: int = Field(ge=0)
+    unit: str = ""
+    basis: str = ""
+    note: str = ""
+    source_id: str | None = None
+    evidence: str = ""
+    confidence: ImportConfidence = "medium"
+    method: ImportMethod = "rule"
+    source_amount: int | None = None          # 자료의 금액 칸 값(비교용)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ImportBudgetSource(BaseModel):
+    """재원 한 줄. ImportField에 재원 칸이 없어 ImportValue와 따로 둔다."""
+    value: str
+    source_id: str | None = None
+    evidence: str = ""
+    confidence: ImportConfidence = "medium"
+    method: ImportMethod = "rule"
+
+
+class ImportBudgetCheck(BaseModel):
+    source_total: int | None = None
+    computed_total: int
+    ok: bool
+    message: str = ""
+
+
+ImportDecisionReason = Literal["missing", "old_date", "prior_date", "conflict", "low_confidence"]
+
+
+class ImportDecision(BaseModel):
+    key: ImportField | Literal["program", "budget", "other"]
+    label: str                                # 화면 칸 이름: '날짜', '대상 인원'
+    reason: ImportDecisionReason
+    message: str                              # 쉬운 한 줄
+    hint: str = ""                            # '자료에는 2026. 3. 19.(목)로 적혀 있었습니다'
+
+
+class PriorScheduleMemo(BaseModel):
+    task_key: str
+    task_label: str
+    memo: str
+    offset_days: int | None = None            # 옛 직접 정한 날짜 − 옛 행사일. 없으면 None
+
+
+class PriorEventExtras(BaseModel):
+    title: str
+    old_date_text: str                        # '2026. 3. 19.(목)'
+    schedule_memos: list[PriorScheduleMemo] = Field(default_factory=list)
+    inputs_modules: list[str] = Field(default_factory=list)   # 허용 키를 거른 inputs가 있는 모듈
+    dropped_count: int = 0                    # 허용 목록 밖이라 버린 파일 수
+    bundle_note: str = ""
+
+
+class ImportResult(BaseModel):
+    import_id: str
+    mode: Literal["prior_event", "documents"]
+    values: list[ImportValue] = Field(default_factory=list)
+    program: list[ImportProgramRow] = Field(default_factory=list)
+    budget_source: ImportBudgetSource | None = None   # 재원 — 화면은 budgetSource(f-source)에 넣는다
+    budget: list[ImportBudgetRow] = Field(default_factory=list)
+    budget_check: ImportBudgetCheck | None = None
+    decisions: list[ImportDecision] = Field(default_factory=list)
+    sources: list[ImportSource] = Field(default_factory=list)
+    prior: PriorEventExtras | None = None
+    ai_used: bool = False
+    ai_error: str | None = None
+    provider_id: str | None = None
+    model: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ImportStart(BaseModel):
+    import_id: str
+    job: JobView
+
+
+class ImportSourceText(BaseModel):
+    source_id: str
+    name: str
+    markdown: str
+    truncated: bool = False
+
+
+class ImportApply(BaseModel):
+    import_id: str
+    source_ids: list[str] = Field(default_factory=list)      # 참고 자료로 남길 것(reusable만)
+    schedule_memos: bool = True                              # 지난 행사 업무 메모(빈 메모 칸에만)
+    schedule_offsets: bool = False                           # 업무 날짜 간격도(새 행사일 + offset_days)
+    inputs_modules: list[str] = Field(default_factory=list)  # 허용 키 inputs를 넣을 모듈(이미 inputs가 있으면 건너뜀)
+
+
+class ReferenceDoc(BaseModel):
+    id: str                                   # 'r_' + 임의 12자
+    name: str
+    doc_guess: ImportDocGuess | None = None
+    chars: int = 0
+    added_at: datetime
+    use_in_drafts: bool = True
+    origin: Literal["import", "prior_event"] = "import"
+
+
+class ReferenceIndex(BaseModel):
+    items: list[ReferenceDoc] = Field(default_factory=list)
+
+
+class ImportApplyResult(BaseModel):
+    references: list[ReferenceDoc] = Field(default_factory=list)
+    schedule_memos: int = 0
+    schedule_dates: int = 0
+    inputs_saved: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+# AI 구조화 출력(3-2, strict). 모든 키 required, 모르면 null. 값은 전부 문자열로 받고 코드(importer.merge)가 바꾼다
+_IMPORT_FIELD: dict = {   # 한 칸
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "value": {"type": ["string", "null"]},
+        "source": {"type": ["string", "null"], "description": "자료 번호(s1 등)"},
+        "evidence": {"type": "string", "description": "자료에서 그대로 옮긴 근거, 120자 이내. 없으면 빈 글"},
+        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+    },
+    "required": ["value", "source", "evidence", "confidence"],
+}
+AI_IMPORT_FIELDS = ("title", "kind", "purpose", "summary", "date", "start_time", "end_date", "end_time",
+                    "venue.name", "venue.kind", "venue.map_url", "audience.description", "audience.capacity",
+                    "audience.external", "organizer.department", "organizer.co_hosts", "notes")
+_IMPORT_PROGRAM_KEYS = ("start", "end", "title", "owner", "section", "note", "affiliation", "topic",
+                        "source", "evidence")
+EVENT_IMPORT_SCHEMA: dict = {
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "fields": {"type": "object", "additionalProperties": False,
+                   "properties": {k: _IMPORT_FIELD for k in AI_IMPORT_FIELDS},
+                   "required": list(AI_IMPORT_FIELDS)},
+        "program": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "properties": {k: {"type": "string"} for k in _IMPORT_PROGRAM_KEYS}
+            | {"confidence": {"type": "string", "enum": ["high", "medium", "low"]}},
+            "required": [*_IMPORT_PROGRAM_KEYS, "confidence"]}},
+        "budget_source": _IMPORT_FIELD,
+        # 코드가 뽑은 예산 행(번호 1부터)의 비목 이름만 정리한다. 금액은 건드리지 않는다
+        "budget_categories": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"row": {"type": "integer"}, "category": {"type": "string"}},
+            "required": ["row", "category"]}},
+        # 코드가 표에서 못 뽑은 예산(글·그림 속)만. 금액은 원 단위 정수
+        "budget_extra": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"category": {"type": "string"}, "name": {"type": "string"},
+                           "unit_price": {"type": ["integer", "null"]}, "quantity": {"type": ["integer", "null"]},
+                           "unit": {"type": "string"}, "basis": {"type": "string"}, "note": {"type": "string"},
+                           "source": {"type": "string"}, "evidence": {"type": "string"},
+                           "confidence": {"type": "string", "enum": ["high", "medium", "low"]}},
+            "required": ["category", "name", "unit_price", "quantity", "unit", "basis", "note",
+                         "source", "evidence", "confidence"]}},
+        "doc_types": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"source": {"type": "string"},
+                           "doc_type": {"type": "string", "enum": ["plan", "budget", "coop_letter", "venue", "scenario",
+                                                                    "press", "notice", "report", "other"]}},
+            "required": ["source", "doc_type"]}},
+        "needs_decision": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"field": {"type": "string"}, "message": {"type": "string"}},
+            "required": ["field", "message"]}},
+    },
+    "required": ["fields", "program", "budget_source", "budget_categories", "budget_extra", "doc_types",
+                 "needs_decision"],
+}

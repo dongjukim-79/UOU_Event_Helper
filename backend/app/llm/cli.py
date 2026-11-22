@@ -8,6 +8,8 @@
   한 줄(JSON)을 보내고 그 content에 image 블록(base64)을 넣는다. stream-json 입력은 stream-json 출력을,
   -p의 stream-json 출력은 --verbose를 요구한다. 출력의 마지막 {"type": "result"} 줄을 읽는다.
   글만 있는 요청은 1~5단계처럼 `--output-format json`에 글 표준 입력이다.
+  작업 안(AI 작업 화면이 있는 때)에서 그 판이 알면 글·그림 요청 모두 `stream-json --verbose
+  --include-partial-messages`로 부르고 같은 result 줄을 읽는다(LIVE_ARGS, 2026-11-22).
 - codex: `exec -i <파일>` — 그림을 작업 폴더(임시)의 images/에 쓰고 파일마다 `-i 경로`를 붙인다.
 - gemini: 그림을 작업 폴더의 images/에 쓰고 -p 문구에 `@images/<파일>` 참조를 넣고
   `--include-directories <images 폴더>`를 붙인다.
@@ -28,9 +30,12 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
-from app.llm import guide
+from app.llm import guide, progress
+from app.llm.json_digest import DigestWriter
+from app.llm.cli_progress import ClaudeNarrator, CodexNarrator, Narrator, codex_events_error, codex_events_text
 from app.llm.base import (
     GenRequest, GenResult, ImagePart, Message, ProviderConfig, ProviderError, ProviderStatus, Usage, has_image,
 )
@@ -90,9 +95,9 @@ def _probe_help(args: list[str]) -> str | None:
     return (r.stdout or b"").decode("utf-8", "replace") + "\n" + (r.stderr or b"").decode("utf-8", "replace")
 
 
-def mcp_off_supported(kind: str, exe: str) -> bool | None:
-    """이 CLI 판이 사용자 MCP 서버를 끄는 인자를 아는가. True/False, 판별 못 하면 None(캐시하지 않음)."""
-    probe = _MCP_PROBE.get(kind)
+def _help_supports(kind: str, exe: str, probe: tuple[list[str], tuple[str, ...]] | None,
+                   cache: dict[tuple[str, str, int, int], bool]) -> bool | None:
+    """--help 출력에 needles가 모두 있는가. True/False, 판별 못 하면 None(캐시하지 않음)."""
     if probe is None:
         return False
     try:
@@ -100,16 +105,43 @@ def mcp_off_supported(kind: str, exe: str) -> bool | None:
         key: tuple[str, str, int, int] | None = (kind, exe, st.st_size, st.st_mtime_ns)
     except OSError:
         key = None
-    if key is not None and key in _MCP_SUPPORT_CACHE:
-        return _MCP_SUPPORT_CACHE[key]
+    if key is not None and key in cache:
+        return cache[key]
     sub, needles = probe
     text = _probe_help([exe, *sub])
     if text is None:
         return None
     ok = all(n in text for n in needles)
     if key is not None:
-        _MCP_SUPPORT_CACHE[key] = ok
+        cache[key] = ok
     return ok
+
+
+def mcp_off_supported(kind: str, exe: str) -> bool | None:
+    """이 CLI 판이 사용자 MCP 서버를 끄는 인자를 아는가. True/False, 판별 못 하면 None(캐시하지 않음)."""
+    return _help_supports(kind, exe, _MCP_PROBE.get(kind), _MCP_SUPPORT_CACHE)
+
+
+# ---- 실시간 출력(AI 작업 화면, app.llm.progress) ----------------------------------------------
+# 기다리는 동안 무엇을 하는지 보이게, 줄 단위 사건을 내는 출력 형식으로 부른다(--help로 판별·캐시).
+#   claude: --output-format stream-json --verbose --include-partial-messages (결과는 마지막 result 줄)
+#   codex : exec --json (JSONL 사건. 결과는 지금처럼 --output-last-message 파일)
+#   gemini: 이번엔 바꾸지 않는다(--output-format json) — 화면은 '기다리는 중 n초'만.
+# 모르는 판이면 지금처럼 부른다.
+LIVE_ARGS: dict[str, list[str]] = {
+    "cli_claude": ["--output-format", "stream-json", "--verbose", "--include-partial-messages"],
+    "cli_codex": ["--json"],
+}
+_LIVE_PROBE: dict[str, tuple[list[str], tuple[str, ...]]] = {
+    "cli_claude": (["--help"], ("--include-partial-messages", "stream-json", "--verbose")),
+    "cli_codex": (["exec", "--help"], ("--json",)),
+}
+_LIVE_SUPPORT_CACHE: dict[tuple[str, str, int, int], bool] = {}
+
+
+def live_output_supported(kind: str, exe: str) -> bool | None:
+    """이 CLI 판이 실시간 사건 출력(LIVE_ARGS)을 아는가."""
+    return _help_supports(kind, exe, _LIVE_PROBE.get(kind), _LIVE_SUPPORT_CACHE)
 
 
 def check_cmd_args(args: list[str], platform: str = sys.platform) -> None:
@@ -355,6 +387,69 @@ def raw_error(e: BaseException) -> str:
     return str(getattr(e, "raw", None) or e)
 
 
+LineCallback = Callable[[str, str], None]
+_READ_CHUNK = 65536
+
+
+async def _communicate(proc: Any, data: bytes, on_line: LineCallback | None) -> tuple[bytes, bytes]:
+    """proc.communicate와 같되 표준 출력·표준 오류를 줄 단위로 on_line에 넘긴다.
+
+    표준 입력 쓰기·두 출력 읽기를 동시에 돌린다(입력이 커도·출력이 커도 교착 없음). 아주 긴 한 줄(수 MB의
+    result 줄)도 StreamReader 줄 길이 제한에 걸리지 않게 덩어리로 읽어 직접 나눈다.
+    """
+    async def feed() -> None:
+        w = proc.stdin
+        if w is None:
+            return
+        try:
+            if data:
+                w.write(data)
+                await w.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass                          # CLI가 입력을 다 읽기 전에 끝남 — 종료 코드로 판단한다
+        finally:
+            try:
+                w.close()
+            except (BrokenPipeError, ConnectionResetError, RuntimeError):
+                pass
+
+    async def pump(reader: Any, name: str) -> bytes:
+        if reader is None:
+            return b""
+        chunks: list[bytes] = []
+        pending = bytearray()
+        while True:
+            chunk = await reader.read(_READ_CHUNK)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            if on_line is None:
+                continue
+            start = len(pending)
+            pending += chunk
+            idx = pending.find(b"\n", start)
+            cut = 0
+            while idx != -1:
+                _emit(name, bytes(pending[cut:idx]))
+                cut = idx + 1
+                idx = pending.find(b"\n", cut)
+            if cut:
+                del pending[:cut]
+        if on_line is not None and pending:
+            _emit(name, bytes(pending))
+        return b"".join(chunks)
+
+    def _emit(name: str, raw: bytes) -> None:
+        try:
+            on_line(name, raw.decode("utf-8", "replace").rstrip("\r"))   # type: ignore[misc]
+        except Exception:   # noqa: BLE001 — 작업 화면 오류가 AI 호출을 멈추지 않게
+            pass
+
+    _, out, err = await asyncio.gather(feed(), pump(proc.stdout, "stdout"), pump(proc.stderr, "stderr"))
+    await proc.wait()
+    return out, err
+
+
 class CLIProvider:
     def __init__(self, config: ProviderConfig, secret: str | None = None):
         if config.kind not in _BIN:
@@ -370,18 +465,23 @@ class CLIProvider:
         return path
 
     def build_args(self, exe: str, req: GenRequest, workdir: Path,
-                   *, mcp_off: bool = True) -> tuple[list[str], str, Path | None]:
+                   *, mcp_off: bool = True, live: bool = False) -> tuple[list[str], str, Path | None]:
         """(인자 목록, 표준 입력, 결과 파일) — 결과 파일은 codex만 쓴다.
 
         이미지 부분이 있으면 codex·gemini는 workdir/images/에 그림 파일을 쓴다(D5). 지우는 것은 부른 쪽(generate).
         mcp_off: 사용자 MCP 서버를 끄는 인자(MCP_OFF_ARGS)를 넣는다(S17). claude는 늘 넣는다.
         False는 그 인자를 모르는 낮은 판을 인자 없이 부를 때다.
+        live: 실시간 사건 출력(LIVE_ARGS)으로 부른다 — 그 판이 아는 경우만(generate가 --help로 정한다).
         """
         model = self.config.model
         if self.config.kind == "cli_claude":
             images = has_image(req)
             args = [exe, "-p"]
-            if images:
+            if live:
+                if images:
+                    args += ["--input-format", "stream-json"]
+                args += LIVE_ARGS["cli_claude"]
+            elif images:
                 # stream-json 입력은 stream-json 출력을, -p의 stream-json 출력은 --verbose를 요구한다(2.1.173 확인)
                 args += ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
             else:
@@ -404,6 +504,8 @@ class CLIProvider:
             args += ["--skip-git-repo-check", "--ephemeral",
                      "--sandbox", "read-only", "--cd", str(workdir),
                      "--color", "never", "--output-last-message", str(out)]
+            if live:
+                args += LIVE_ARGS["cli_codex"]         # 사건을 JSONL로 표준 출력에(작업 화면용)
             if mcp_off:
                 args += MCP_OFF_ARGS["cli_codex"]      # 사용자 config.toml·MCP·앱 커넥터를 읽지 않음(S17)
             if model:
@@ -429,7 +531,15 @@ class CLIProvider:
         args += ["-p", prompt]
         return args, render_prompt(req, include_system=True), None
 
-    async def _run(self, args: list[str], stdin: str, cwd: Path, timeout: float) -> tuple[int, str, str]:
+    async def _run(self, args: list[str], stdin: str, cwd: Path, timeout: float,
+                   on_line: LineCallback | None = None) -> tuple[int, str, str]:
+        """CLI를 띄워 끝날 때까지 돌린다 → (종료 코드, 표준 출력 전체, 표준 오류 전체).
+
+        표준 입력은 따로 다 쓰고 닫는 동안 표준 출력·표준 오류를 동시에 조금씩 읽는다(어느 쪽이 파이프를 채워도
+        교착되지 않는다). 읽은 것은 전부 모아 돌려주고(기존 해석 그대로), on_line이 있으면 완성된 줄마다
+        on_line('stdout'|'stderr', 줄)을 부른다(AI 작업 화면). 콜백 오류는 실행을 멈추지 않는다.
+        시간 초과·취소 때는 프로세스 트리를 끝낸다(_kill).
+        """
         check_cmd_args(args)
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -443,7 +553,7 @@ class CLIProvider:
         if pid:
             _LIVE.add(pid)
         try:
-            out, err = await asyncio.wait_for(proc.communicate(stdin.encode("utf-8")), timeout)
+            out, err = await asyncio.wait_for(_communicate(proc, stdin.encode("utf-8"), on_line), timeout)
         except asyncio.TimeoutError:
             await _kill(proc)
             raise friendly_error(self.config.kind, f"{self._bin} CLI 응답 시간({int(timeout)}초)이 초과돼 중단했습니다",
@@ -459,32 +569,71 @@ class CLIProvider:
             _signal_tree(pid)
         return proc.returncode or 0, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
+    async def resolve_live(self, exe: str) -> bool:
+        """실시간 사건 출력으로 부를지(작업 화면). 작업 밖(연결 시험 등)이거나 모르는 판이면 지금처럼 부른다."""
+        if progress.current() is None or self.config.kind not in LIVE_ARGS:
+            return False
+        return bool(await asyncio.to_thread(live_output_supported, self.config.kind, exe))
+
     async def generate(self, req: GenRequest) -> GenResult:
         exe = self._exe()
         mcp_off = await self.resolve_mcp_off(exe)
+        live = await self.resolve_live(exe)
         started = time.monotonic()
-        stream = self.config.kind == "cli_claude" and has_image(req)
-        with tempfile.TemporaryDirectory(prefix="uou_llm_") as tmp:
-            workdir = Path(tmp)
-            try:
-                args, stdin, out_file = self.build_args(exe, req, workdir, mcp_off=mcp_off)
-                code, out, err = await self._run(args, stdin, workdir, req.effective_timeout(self.config))
-                last = None
-                if out_file is not None and out_file.exists():
-                    last = out_file.read_text(encoding="utf-8")
-            finally:
-                remove_images(workdir)   # 임시 그림은 작업 뒤 곧바로 지운다(D5)
-        if code != 0:
+        kind = self.config.kind
+        stream = kind == "cli_claude" and (has_image(req) or live)
+        events = kind == "cli_codex" and live
+        w = progress.writer()
+        narrator: Narrator | None = None
+        log = progress.current()
+        if w is not None and log is not None and log.lines():
+            w.line("")   # 한 작업 안의 다음 AI 호출(초안 → 검토 등) — 빈 줄로 나눠 읽기 쉽게
+        if w is not None:
+            # JSON으로 답하는 요청은 원문 대신 쉬운 요약 줄로(대표 지시 2026-11-22)
+            w = DigestWriter(w, force=req.json_schema is not None)  # type: ignore[assignment]
             if stream:
-                # stream-json은 실패도 result 줄로 알려 줄 수 있다(로그인 안내 등)
-                data = stream_result(out)
-                if data is not None and data.get("is_error"):
-                    raise friendly_error(self.config.kind, f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
-            tail = (err or out).strip().splitlines()[-1:] or [""]
-            raise friendly_error(self.config.kind, f"{self._bin} CLI 실행 실패 (종료 코드 {code}): {tail[0][:200]}")
-        text, parsed, usage, model = self.parse_output(out, last, stream=stream)
-        if not text.strip():
-            raise ProviderError("응답 본문이 비었습니다")
+                narrator = ClaudeNarrator(w)
+            elif events:
+                narrator = CodexNarrator(w)
+            else:
+                narrator = Narrator(w)
+                w.status(f"{guide.CLI_NAMES.get(kind, self._bin)}에게 맡겼습니다 — 응답을 기다리는 중… "
+                         "(이 프로그램은 중간 과정을 보여 주지 않습니다)")
+        on_line = narrator.feed if narrator is not None else None
+        try:
+            with tempfile.TemporaryDirectory(prefix="uou_llm_") as tmp:
+                workdir = Path(tmp)
+                try:
+                    args, stdin, out_file = self.build_args(exe, req, workdir, mcp_off=mcp_off, live=live)
+                    kw = {"on_line": on_line} if on_line is not None else {}   # 작업 밖은 예전 그대로 부른다
+                    code, out, err = await self._run(args, stdin, workdir, req.effective_timeout(self.config), **kw)
+                    last = None
+                    if out_file is not None and out_file.exists():
+                        last = out_file.read_text(encoding="utf-8")
+                finally:
+                    remove_images(workdir)   # 임시 그림은 작업 뒤 곧바로 지운다(D5)
+            if code != 0:
+                if stream:
+                    # stream-json은 실패도 result 줄로 알려 줄 수 있다(로그인 안내 등)
+                    data = stream_result(out)
+                    if data is not None and data.get("is_error"):
+                        raise friendly_error(kind, f"claude CLI 오류: {str(data.get('result') or '')[:200]}")
+                detail = codex_events_error(out) if events and not err.strip() else None
+                tail = [detail] if detail else ((err or out).strip().splitlines()[-1:] or [""])
+                raise friendly_error(kind, f"{self._bin} CLI 실행 실패 (종료 코드 {code}): {tail[0][:200]}")
+            text, parsed, usage, model = self.parse_output(out, last, stream=stream or events)
+            if not text.strip():
+                raise ProviderError("응답 본문이 비었습니다")
+        except asyncio.CancelledError:
+            if w is not None:
+                w.line("그만두었습니다")
+            raise
+        except ProviderError as e:
+            if w is not None:
+                w.line("멈춤: " + raw_error(e)[:500])
+            raise
+        if w is not None and narrator is not None and type(narrator) is Narrator:
+            w.line(f"응답을 받았습니다 ({time.monotonic() - started:.0f}초)")
         return finish(req, text.strip(), parsed=parsed if req.json_schema is not None else None,
                       model=model or self.config.model, usage=usage, started=started,
                       provider_id=self.config.id)
@@ -502,9 +651,12 @@ class CLIProvider:
 
     def parse_output(self, out: str, last_message: str | None,
                      *, stream: bool = False) -> tuple[str, Any, Usage, str | None]:
-        """(본문, 구조화 결과 또는 None, 사용량, 모델). stream: claude stream-json 출력(이미지 요청)."""
+        """(본문, 구조화 결과 또는 None, 사용량, 모델). stream: claude stream-json 출력(이미지·실시간) 또는
+        codex --json 사건 출력."""
         kind = self.config.kind
         if kind == "cli_codex":
+            if last_message is None and stream:
+                last_message = codex_events_text(out) or ""   # --json 출력: 마지막 agent_message
             return (last_message if last_message is not None else out), None, Usage(), None
         if stream:
             data = stream_result(out)
@@ -591,7 +743,8 @@ class CLIProvider:
             if getattr(e, "cause", None) != "timeout" and guide.looks_like_login_error(msg):
                 return fail(text, guide.login_guide(kind), installed=True, version=ver, logged_in=False)
             return fail(text, guide.login_guide(kind), installed=True, version=ver)
-        return ProviderStatus(ok=True, detail=f"설치됨 ({ver}) · 로그인됨 · {mcp_note}",
+        # 화면 첫 줄은 쉬운 말만 — 판 번호·MCP 같은 원문은 접힌 '자세히'(DETAIL_SEP 뒤)로
+        return ProviderStatus(ok=True, detail=f"바로 쓸 수 있습니다{DETAIL_SEP}설치됨 ({ver}) · 로그인됨 · {mcp_note}",
                               kind=kind, installed=True, version=ver, logged_in=True,
                               model=res.model or self.config.model,
                               elapsed_s=round(time.monotonic() - started, 3))

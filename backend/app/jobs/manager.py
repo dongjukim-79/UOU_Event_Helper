@@ -30,7 +30,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from app.contracts import JobState, JobView
+from app.contracts import JobConsole, JobState, JobView
+from app.llm import progress
 from app.llm.base import ProviderConfig, ProviderError
 from app.llm.queue import ProviderQueue, SlotTicket, default_queue
 
@@ -49,7 +50,7 @@ _BODY_STATES = frozenset({"drafting", "checking", "reviewing", "rewriting", "exp
 # 6단계 'accounting' = 영수증 인식(docs/stage6-design.md 7-4)
 # 7단계 'retro' = 회고 AI 제안 1회, 'feedback' = 기능 요청 분석(@global, docs/stage7-design.md 6-4)
 _VIEW_KINDS = frozenset({"print", "parking", "parking_session", "promo", "attendee_page", "accounting",
-                         "retro", "feedback"})
+                         "retro", "feedback", "event_import"})   # event_import = 새 행사 가져오기(@import)
 
 
 def view_kind(kind: str) -> str:
@@ -105,6 +106,8 @@ class _Job:
     server_waiting: int | None = None
     cancel_requested: bool = False
     committed: bool = False          # 본문이 '쓰기 시작'을 알림(begin_commit) — 그 뒤 취소는 받지 않는다
+    # AI 작업 화면(app.llm.progress) — 본문이 도는 동안 contextvar로 CLI 공급자에 건넨다. 메모리에만 둔다.
+    console: progress.ConsoleLog = field(default_factory=progress.ConsoleLog)
 
     @property
     def llm_s(self) -> float:
@@ -192,6 +195,11 @@ class JobContext:
             self._job.committed = True
             return True
 
+    @property
+    def console(self) -> progress.ConsoleLog:
+        """AI 작업 화면 버퍼(CLI 공급자는 contextvar로 받아 쓴다 — 본문이 직접 쓸 수도 있다)."""
+        return self._job.console
+
     def set_generation(self, generation_id: str | None) -> None:
         self._job.generation_id = generation_id
 
@@ -220,6 +228,11 @@ class JobManager:
     def queue(self) -> ProviderQueue:
         """작업 자리를 받는 줄. 작업 본문은 router.generate(..., queue=이 줄)로 쥔 자리를 이어 쓴다."""
         return self._queue
+
+    def active_count(self) -> int:
+        """모든 행사를 통틀어 끝나지 않은 작업 수(행사별 목록과 같은 기준 j.active)."""
+        with self._lock:
+            return sum(1 for j in self._jobs.values() if j.active)
 
     # ---- 제출 -----------------------------------------------------------------
 
@@ -283,7 +296,7 @@ class JobManager:
             job.started_at = _now()
             job.started_mono = time.monotonic()
             hold = ProviderQueue.holding(job.ticket) if job.ticket is not None else nullcontext()
-            with hold:
+            with hold, progress.bind(job.console):
                 result = await job.body(JobContext(self, job))
             if job.cancel_requested:     # 본문이 취소를 삼키고 끝났어도 결과는 버린다
                 self._finish(job, "cancelled")
@@ -508,7 +521,16 @@ class JobManager:
             provider_id=job.provider.id if job.provider is not None else None,
             started_at=job.started_at, finished_at=job.finished_at, error=job.error,
             generation_id=job.generation_id, kind=view_kind(job.kind),
+            console=self._console(job),
         )
+
+    @staticmethod
+    def _console(job: _Job) -> JobConsole | None:
+        """AI를 부르는 작업(공급자가 있음)이거나 이미 글이 쌓인 작업만 작업 화면을 보인다."""
+        lines, seq = job.console.snapshot()
+        if job.provider is None and not lines:
+            return None
+        return JobConsole(lines=lines, seq=seq)
 
 
 def _reads_artifacts(module_id: str) -> list[str]:

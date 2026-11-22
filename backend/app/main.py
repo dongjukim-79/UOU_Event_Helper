@@ -30,6 +30,7 @@ from app.api import brand as brand_api
 from app.api import mcp as mcp_api
 from app.api import events as events_api
 from app.api import system as system_api
+from app.api import oslocal as oslocal_api
 from app.api import attendee_pages as attendee_pages_api
 from app.accounting import api as accounting_api
 from app.accounting import receipts_api as accounting_receipts_api
@@ -58,6 +59,7 @@ from app.promo import signage_api as promo_signage_api
 from app.promo import slides_api as promo_slides_api
 from app.roster import api as roster_api
 from app.seating import api as seating_api
+from app.importer import api as importer_api
 from app.feedback import admin_api as feedback_admin_api
 from app.feedback import api as feedback_api
 from app.report import api as report_api
@@ -148,6 +150,11 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
         # ---- 3단계 시작 정리(docs/stage3-design.md 2-2·4-4) — 실패해도 앱은 뜬다 ----
         # 24시간 지난 명단 원본 사본(행사 폴더 밖 앱 캐시)을 지운다.
         await asyncio.to_thread(roster_api.startup_cleanup, a)
+        # 새 행사 가져오기 임시 폴더(<설정 폴더>/import_tmp/)는 통째로 비운다(작업 기록이 메모리에만 있다)
+        try:
+            await asyncio.to_thread(importer_api.startup_cleanup, a.state.config_dir)
+        except OSError:
+            pass
         # 앱이 갑자기 끝나 끝 기록이 없는 주차 저널을 맞춘다(진행 중이던 차량은 '확인 필요').
         try:
             await asyncio.to_thread(parking_runner.on_startup, a.state.config_dir)
@@ -274,6 +281,7 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
 
     app.include_router(events_api.router)
     app.include_router(system_api.router)
+    app.include_router(oslocal_api.router)      # 폴더 선택 창·폴더 열기(/api/system/*)
     app.include_router(mcp_api.router)          # MCP 커넥터 접근 설정(수준·토큰 발급, docs/mcp-design.md 5-5)
     app.include_router(brand_api.router)
     # ---- 2단계 라우터 — 모두 SPA 폴백(아래 /{path:path})보다 먼저 등록한다 ----
@@ -315,6 +323,9 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     app.include_router(retro_api.router)                 # 회고 저장·제안·확정·내보내기·이어받기·오프셋 제안 + /api/retro-library
     app.include_router(feedback_admin_api.router)        # 관리자 요청함(관리 열쇠·동료·가져오기·분석·보고서·이슈 초안·보관함)
     app.include_router(feedback_api.router)              # 기능 요청 탭(연결·검사·보내기·상태·파일)
+    # ---- 새 행사 가져오기(docs/event-import-design.md 5-1) ----
+    app.include_router(importer_api.router)              # /api/event-import 올리기·결과·읽은 글·그만두기
+    app.include_router(importer_api.refs_router)         # /api/events/{id}/references 붙이기·목록·빼기
 
     # ---- 작업 관리자와 단위 사이 훅 ----
     jobs_api.manager_for(app)                   # app.state.jobs

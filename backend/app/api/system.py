@@ -1,8 +1,11 @@
 """설정·비밀값·처음 실행·공급자·모듈 등록부 API."""
 from __future__ import annotations
 
+import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 import platformdirs
 from fastapi import APIRouter, Request, Response
@@ -12,8 +15,9 @@ from app import secrets as secret_store
 from app import settings as settings_mod
 from app.api.deps import ApiError, config_dir, load_settings
 from app.contracts import ModuleView, Settings, SettingsView
+from app.llm import models as llm_models
 from app.llm import router as llm_router
-from app.llm.base import ProviderConfig, ProviderError, ProviderStatus
+from app.llm.base import CLI_KINDS, ProviderConfig, ProviderError, ProviderKind, ProviderStatus
 from app.modules.registry import all_modules, enabled_flags, is_preview
 
 router = APIRouter(prefix="/api", tags=["system"])
@@ -195,16 +199,19 @@ def delete_secret(name: str) -> Response:
 
 
 @router.post("/providers/check", response_model=ProviderStatus)
-async def check_unsaved_provider(body: ProviderConfig) -> ProviderStatus:
+async def check_unsaved_provider(request: Request, body: ProviderConfig) -> ProviderStatus:
     """저장하지 않은 공급자 설정을 점검한다(처음 실행 화면·공급자 추가 중, D7).
 
     CLI는 설치·판 번호·로그인(짧은 실제 호출)을, API는 키·주소를 본다. 키는 같은 id로 저장된 것이 있으면 쓴다.
+    결과는 위쪽 막대 'AI 준비됨' 표시에 쓰려고 기록한다(같은 설정일 때만 그 기록을 믿는다).
     """
     try:
         secret = secret_store.get_secret(secret_store.provider_key(body.id))
     except (secret_store.SecretStoreError, ValueError):
         secret = None
-    return await llm_router.check_provider(body, secret)
+    status = await llm_router.check_provider(body, secret)
+    _record_check(request, body, status.ok)
+    return status
 
 
 @router.post("/providers/{provider_id}/check", response_model=ProviderStatus)
@@ -216,9 +223,113 @@ async def check_provider(request: Request, provider_id: str) -> ProviderStatus:
         raise ApiError(404, "not_found", f"등록되지 않은 공급자입니다: {provider_id}")
     secret = secret_store.get_secret(secret_store.provider_key(provider_id))
     try:
-        return await llm_router.check_provider(config, secret)
+        status = await llm_router.check_provider(config, secret)
     except ProviderError as e:
+        _record_check(request, config, False)
         raise ApiError(502, "provider", str(e)) from e
+    _record_check(request, config, status.ok)
+    return status
+
+
+# ---- 모델 고르기 목록(피드백 1.2) ------------------------------------------------------------
+
+@router.get("/providers/{provider_id}/models", response_model=llm_models.ModelList)
+async def provider_models(request: Request, provider_id: str, kind: ProviderKind | None = None,
+                          refresh: bool = False) -> llm_models.ModelList:
+    """모델 선택칸의 선택지. '기본(권장)'(값 비움)은 화면이 맨 위에 붙인다.
+
+    저장된 공급자면 저장된 설정(주소)과 키로, 저장 전이면 kind로 본다(CLI·내장 목록만 — API 키는 같은 id로
+    저장된 것이 있으면 쓴다). 설정을 열 때마다 CLI를 띄우지 않게 결과를 캐시한다(refresh=true면 다시 읽음).
+    """
+    import asyncio
+    s = load_settings(request)
+    config = next((p for p in s.providers if p.id == provider_id), None)
+    if config is not None and kind is not None and config.kind != kind:
+        config = None   # 화면에서 종류를 바꾼 중 — 저장된 주소·모델은 새 종류에 맞지 않는다
+    if config is None:
+        if kind is None:
+            raise ApiError(404, "not_found", f"등록되지 않은 공급자입니다: {provider_id}")
+        config = ProviderConfig(id=provider_id, kind=kind)
+    if config.kind in CLI_KINDS:
+        return await asyncio.to_thread(llm_models.cli_models, config.kind, refresh=refresh)
+    try:
+        secret = secret_store.get_secret(secret_store.provider_key(provider_id))
+    except (secret_store.SecretStoreError, ValueError):
+        secret = None
+    return await llm_models.api_models(config, secret, refresh=refresh)
+
+
+# ---- 위쪽 막대 AI 상태(앱 시작 때 CLI를 새로 부르지 않는 값만) --------------------------------
+
+CHECKS_FILE = "provider_checks.json"   # 앱 설정 폴더 — 마지막 [연결 시험] 결과(공급자 id → ok·시각·설정 지문)
+
+
+def _fingerprint(p: ProviderConfig) -> str:
+    return "|".join([p.kind, (p.base_url or "").rstrip("/"), p.model or ""])
+
+
+def _read_checks(request: Request) -> dict:
+    try:
+        data = json.loads((config_dir(request) / CHECKS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _record_check(request: Request, p: ProviderConfig, ok: bool) -> None:
+    data = _read_checks(request)
+    data[p.id] = {"ok": bool(ok), "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                  "fp": _fingerprint(p)}
+    path = config_dir(request) / CHECKS_FILE
+    try:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass   # 기록을 못 해도 연결 시험 결과는 그대로 돌려준다
+
+
+class AiStatus(BaseModel):
+    """위쪽 막대 상태 칩. ready = 마지막 연결 시험 성공, check = 확인 필요(이유는 detail)."""
+    state: Literal["ready", "check"]
+    detail: str = ""
+    provider_id: str | None = None
+    provider_name: str | None = None
+    last_check_at: str | None = None
+    active_jobs: int = 0
+
+
+def _active_jobs(request: Request) -> int:
+    from app.jobs.api import get_manager
+    return get_manager(request).active_count()
+
+
+@router.get("/ai/status", response_model=AiStatus)
+def ai_status(request: Request) -> AiStatus:
+    """설정·마지막 연결 시험 기록·진행 중 작업 수만 본다(CLI·서버를 새로 부르지 않는다)."""
+    s = load_settings(request)
+    active = _active_jobs(request)
+    try:
+        p = llm_router.resolve(s, None)
+    except ProviderError:
+        return AiStatus(state="check", detail="사용할 AI가 정해지지 않았습니다.", active_jobs=active)
+    base = {"provider_id": p.id, "provider_name": p.name or p.id, "active_jobs": active}
+    if p.kind.startswith("api_"):
+        try:
+            has_key = secret_store.has_secret(secret_store.provider_key(p.id))
+        except (secret_store.SecretStoreError, ValueError):
+            has_key = False
+        if not has_key:
+            return AiStatus(state="check", detail="API 키가 저장돼 있지 않습니다.", **base)
+        if not p.model:
+            return AiStatus(state="check", detail="모델을 고르지 않았습니다.", **base)
+    rec = _read_checks(request).get(p.id)
+    if not isinstance(rec, dict) or rec.get("fp") != _fingerprint(p):
+        return AiStatus(state="check", detail="아직 연결 시험을 하지 않았습니다.", **base)
+    at = rec.get("at") if isinstance(rec.get("at"), str) else None
+    if not rec.get("ok"):
+        return AiStatus(state="check", detail="마지막 연결 시험이 실패했습니다.", last_check_at=at, **base)
+    return AiStatus(state="ready", detail="마지막 연결 시험이 성공했습니다.", last_check_at=at, **base)
 
 
 @router.get("/modules", response_model=list[ModuleView])

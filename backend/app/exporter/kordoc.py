@@ -100,10 +100,13 @@ class Kordoc:
 
     # ---- 실행 ----------------------------------------------------------------
     def run(self, args: list[str], *, input_text: str | None = None,
-            timeout_s: float | None = None) -> subprocess.CompletedProcess[str]:
+            timeout_s: float | None = None, extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        """extra_env: 이번 호출에만 더하는 환경 변수(가져오기 읽기는 KORDOC_OFFLINE=1, docs/event-import-design.md 2-1)."""
         cmd = [self.node, str(cli_path(self.node_dir)), *args]
         env = dict(os.environ)
         env.setdefault("NO_COLOR", "1")
+        if extra_env:
+            env.update(extra_env)
         try:
             return subprocess.run(
                 cmd, input=input_text, capture_output=True, text=True, encoding="utf-8",

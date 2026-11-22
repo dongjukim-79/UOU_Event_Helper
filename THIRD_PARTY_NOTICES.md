@@ -34,6 +34,11 @@
 - 라이선스: Apache License 2.0
 - 쓰임: 견본·양식 묶음 zip 업로드 해석.
 
+### pypdfium2
+- 출처: https://github.com/pypdfium2-team/pypdfium2 (PyPI `pypdfium2`, 5.8.0 고정)
+- 라이선스: Apache License 2.0 또는 BSD 3-Clause (함께 든 PDFium은 BSD 3-Clause 등, 휠 안 라이선스 파일을 따른다)
+- 쓰임: '자료에서 가져오기'에서 글자가 없는 스캔 PDF 쪽을 그림으로 바꿔 AI에 보냄.
+
 ## 함께 넣은 글꼴
 
 ### Pretendard 1.3.9

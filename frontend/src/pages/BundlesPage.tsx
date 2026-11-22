@@ -27,6 +27,7 @@ import {
 import { Badge, ErrorBox, InfoBox } from '../components'
 import { MarkdownView } from '../components/MarkdownView'
 import { useJob } from '../hooks/useJob'
+import { AiConsole, AiElapsed } from '../components/AiConsole'
 
 // 공문 본문 문서 — 기안문 꼴 견본 대신 '공문 두문'(official.json)을 쓴다
 const OFFICIAL_MODULES: ReadonlySet<string> = new Set(['coop_letter', 'venue'])
@@ -208,6 +209,11 @@ export default function BundlesPage() {
   const [busy, setBusy] = useState(false)
   const [newName, setNewName] = useState('')
   const [newFrom, setNewFrom] = useState('')
+  // 편집 칸은 '고급 — 서식 바꾸기' 접이식 안. 주소로 묶음을 열어 왔으면 펼쳐 둔다
+  const [advOpen, setAdvOpen] = useState(Boolean(bid))
+  useEffect(() => {
+    if (bid) setAdvOpen(true)
+  }, [bid])
 
   const select = useCallback(
     (id: string | null) => navigate(id ? `/bundles/${encodeURIComponent(id)}` : '/bundles', { replace: true }),
@@ -299,13 +305,27 @@ export default function BundlesPage() {
           <Link to="/settings" className="button secondary">
             설정으로
           </Link>
-          <FilePickButton label="zip 가져오기" accept=".zip,application/zip" disabled={busy} onPick={(f) => void importZip(f)} />
         </div>
       </div>
-      <p className="muted">
-        문서 종류별 견본 서식(HWPX), 출력 골격의 절 제목·순서, 추가 지침, 서식 규칙을 한 묶음으로 둡니다. 묶음은 이 PC의 설정 폴더에만 저장되고,
-        동료와는 zip으로 주고받습니다. 내장 묶음은 고칠 수 없으니 복제해서 고치세요.
+      <p>
+        양식 묶음은 우리 부서 문서 모양 세트입니다(견본 한글 파일·번호 체계·합계 행·단가 한도·공문 기관명). 대부분 기본으로 충분합니다.
       </p>
+      <details className="more-help small muted">
+        <summary>자세히</summary>
+        <p>
+          문서 종류별 견본 한글 파일, 문서 뼈대(절 제목·순서), 추가 지침, 서식 규칙을 한 묶음으로 둡니다. 묶음은 이 PC에만 저장되고, 동료와는 zip
+          파일로 주고받습니다. 내장 묶음은 고칠 수 없으니 복제해서 고치세요.
+        </p>
+      </details>
+      <div className="card bundle-current">
+        <p>
+          지금 새 행사에 쓰는 문서 서식:{' '}
+          <strong>
+            {defaultBundle ? (bundles?.find((b) => b.id === defaultBundle)?.name ?? '기본') : '기본'}
+          </strong>
+        </p>
+        <p className="small muted">새 행사의 기본 서식은 설정에서 바꿉니다. 행사마다 바꾸려면 기본정보 화면의 '고급'에서 바꿉니다.</p>
+      </div>
 
       {error && <ErrorBox message={error} />}
       {notice && (
@@ -321,8 +341,15 @@ export default function BundlesPage() {
         </div>
       )}
 
+      <details className="bundle-advanced" open={advOpen} onToggle={(e) => setAdvOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>
+        <h2 className="fold-title">고급 — 서식 바꾸기</h2> <span className="small muted">묶음 만들기·복제·견본 바꾸기·서식 규칙</span>
+      </summary>
       <section className="card">
         <h2>묶음 목록</h2>
+        <div className="row-gap wrap">
+          <FilePickButton label="zip 가져오기" accept=".zip,application/zip" disabled={busy} onPick={(f) => void importZip(f)} />
+        </div>
         {!bundles && !error && <p className="muted">불러오는 중…</p>}
         {bundles && bundles.length === 0 && <p className="muted">묶음이 없습니다.</p>}
         {bundles && bundles.length > 0 && (
@@ -420,6 +447,7 @@ export default function BundlesPage() {
           busy={busy}
         />
       )}
+      </details>
     </div>
   )
 }
@@ -573,26 +601,13 @@ function BundleEditor({
           kordoc {b.kordoc_version || '버전 기록 없음'} · 마지막 수정 {new Date(b.updated_at).toLocaleString('ko-KR')}
         </p>
 
-        <h3>표시 이름</h3>
+        <h3>묶음 이름</h3>
+        {/* 기관·부서·재원 표시명(org_label·dept_label·funding_label)은 문서 만들기에 쓰이지 않아 화면에서 뺐다. 저장값은 form에 그대로 실어 보낸다 */}
         <fieldset disabled={ro} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
-          <div className="grid-2">
-            <label htmlFor="be-name">
-              묶음 이름
-              <input id="be-name" value={form.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />
-            </label>
-            <label htmlFor="be-org">
-              기관 표시명
-              <input id="be-org" value={form.org_label} placeholder="예: 가상대학교" onChange={(e) => set({ org_label: e.target.value })} />
-            </label>
-            <label htmlFor="be-dept">
-              부서 표시명
-              <input id="be-dept" value={form.dept_label} placeholder="예: 가상지원팀" onChange={(e) => set({ dept_label: e.target.value })} />
-            </label>
-            <label htmlFor="be-fund">
-              재원 표시명
-              <input id="be-fund" value={form.funding_label} placeholder="예: 가상사업비" onChange={(e) => set({ funding_label: e.target.value })} />
-            </label>
-          </div>
+          <label htmlFor="be-name">
+            묶음 이름
+            <input id="be-name" value={form.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />
+          </label>
 
           <h3>서식 규칙</h3>
           <p className="small muted">학교 규정에 없는 관행만 여기서 켜고 끕니다. 규정에 있는 서식 규칙은 앱이 항상 검사합니다.</p>
@@ -790,11 +805,6 @@ function BundleEditor({
             >
               시설 추가
             </button>
-          )}
-          {Object.keys(b.options.coop_presets).length > 0 && (
-            <p className="small muted">
-              행사 종류별 기본 협조 요청 {Object.keys(b.options.coop_presets).length}종이 들어 있습니다(이 화면에서는 고치지 않고 그대로 둡니다).
-            </p>
           )}
         </fieldset>
 
@@ -1415,8 +1425,10 @@ function TrialPanel({ bundleId, module }: { bundleId: string; module: DocModuleI
           {job.state === 'done' ? <Badge tone="ok">끝</Badge> : job.state === 'failed' ? <Badge tone="danger">실패</Badge> : job.state === 'cancelled' ? <Badge>취소됨</Badge> : <Badge tone="info">진행 중</Badge>}{' '}
           {/* 끝·취소는 배지로 충분하다(같은 말을 두 번 쓰지 않는다). 실패는 이유를 붙인다. */}
           {(!isJobFinished(job) || job.state === 'failed') && jobStatusText(job)}
+          <AiElapsed job={job} />
         </p>
       )}
+      <AiConsole job={job} />
       {pollError && <ErrorBox message={pollError} />}
       {error && <ErrorBox message={error} />}
 

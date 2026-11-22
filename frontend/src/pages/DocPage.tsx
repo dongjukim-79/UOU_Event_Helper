@@ -26,6 +26,7 @@ import { ChangeBand } from '../components/ChangeBand'
 import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
 import MarkdownView, { scrollToLine } from '../components/MarkdownView'
 import { useJob } from '../hooks/useJob'
+import { AiConsole, AiElapsed } from '../components/AiConsole'
 import BudgetSuggest from './doc/BudgetSuggest'
 import ExportPanel from './doc/ExportPanel'
 import InputsForm from './doc/InputsForm'
@@ -418,6 +419,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
           </div>
         </>
         {job && (jobActive || job.state !== 'done') && <JobLine job={job} active={jobActive} cancelling={cancelling} onCancel={() => void cancel()} />}
+        {job && !jobActive && job.state === 'done' && <AiConsole job={job} />}
         {!jobActive && doneMsg?.kind === 'generate' && (
           <p className="small doc-done" role="status">
             {doneMsg.text}
@@ -686,7 +688,10 @@ function JobLine({ job, active, cancelling, onCancel }: { job: JobView; active: 
   return (
     <div className="doc-progress doc-fail" role="status" aria-live="polite">
       {active && <span className="doc-spinner" aria-hidden="true" />}
-      <span className={failed ? 'error-text' : undefined}>{text}</span>
+      <span className={failed ? 'error-text' : undefined}>
+        {text}
+        <AiElapsed job={job} />
+      </span>
       {failed && pointsToSettings(head) && <Link to="/settings">설정 화면 열기</Link>}
       {active && (
         <button type="button" className="secondary small-btn" disabled={cancelling} onClick={onCancel}>
@@ -699,6 +704,7 @@ function JobLine({ job, active, cancelling, onCancel }: { job: JobView; active: 
           <pre>{detail}</pre>
         </details>
       )}
+      <AiConsole job={job} />
     </div>
   )
 }

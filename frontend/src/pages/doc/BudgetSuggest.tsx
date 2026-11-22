@@ -15,6 +15,7 @@ import {
 } from '../../api'
 import { ErrorBox, InfoBox } from '../../components'
 import { useJob } from '../../hooks/useJob'
+import { AiConsole, AiElapsed } from '../../components/AiConsole'
 import { formatWon } from '../../format'
 
 export interface BudgetSuggestProps {
@@ -112,13 +113,18 @@ export default function BudgetSuggest({ eventId, onInserted }: BudgetSuggestProp
       {job && active && (
         <div className="doc-progress" role="status">
           <span className="doc-spinner" aria-hidden="true" />
-          <span>{jobStatusText(job)}</span>
+          <span>
+            {jobStatusText(job)}
+            <AiElapsed job={job} />
+          </span>
           <button type="button" className="secondary small-btn" disabled={cancelling} onClick={() => void cancel()}>
             {cancelling ? '취소하는 중…' : '취소'}
           </button>
+          <AiConsole job={job} />
         </div>
       )}
       {job && !active && job.state !== 'done' && <p className="small error-text">{jobStatusText(job)}</p>}
+      {job && !active && <AiConsole job={job} />}
       {pollError && <ErrorBox message={pollError} />}
       {err && <ErrorBox message={err} />}
       {done && <InfoBox>{done}</InfoBox>}

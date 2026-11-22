@@ -25,6 +25,8 @@ import {
 } from '../api'
 import { Badge, ErrorBox } from '../components'
 import { useJobs } from '../hooks/useJob'
+import { AiConsole, AiElapsed } from '../components/AiConsole'
+import { pickConsoleJob } from '../components/aiConsoleLogic'
 import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
 import { ConfirmDialog } from './stage5/common'
 import { genAllTargets, lateStartTasks } from './eventFormLogic'
@@ -34,6 +36,7 @@ import AttendeeModuleCard from './stage5/AttendeeModuleCard'
 import AccountingModuleCard from './stage6/AccountingModuleCard'
 import PreviousRetroCard from './stage7/PreviousRetroCard'
 import RetroModuleCard from './stage7/RetroModuleCard'
+import ScheduleTimeline from './event/ScheduleTimeline'
 import './doc/doc.css'
 import { cardText, shownOnEvent } from '../components/changeLogic'
 import { datePart, daysBetween, formatDateKo, formatDDay, formatOffset, formatWon, timePart } from '../format'
@@ -85,6 +88,33 @@ export default function EventPage() {
   const [trashOpen, setTrashOpen] = useState(false)
   const [trashBusy, setTrashBusy] = useState(false)
   const [trashErr, setTrashErr] = useState<string | null>(null)
+  // 전체 업무 표(접이식) — 타임라인의 [상태·날짜·메모 고치기]가 펴고 그 업무로 옮긴다
+  const [listOpen, setListOpen] = useState(false)
+  const [folderBusy, setFolderBusy] = useState(false)
+  const [folderErr, setFolderErr] = useState<string | null>(null)
+
+  const openFolder = async () => {
+    setFolderBusy(true)
+    setFolderErr(null)
+    try {
+      const r = await api.openFolder({ eventId: id })
+      if (!r.ok) setFolderErr(r.error ?? '폴더를 열지 못했습니다.')
+    } catch (e) {
+      setFolderErr(errorMessage(e))
+    } finally {
+      setFolderBusy(false)
+    }
+  }
+
+  /** 전체 업무 표를 펴고 그 업무의 상태 칸으로 초점을 옮긴다. */
+  const showInList = (key: string) => {
+    setListOpen(true)
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`task-${key}`)
+      row?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      document.getElementById(`st-${key}`)?.focus({ preventScroll: true })
+    })
+  }
 
   const loadSchedule = useCallback(async () => {
     try {
@@ -236,6 +266,12 @@ export default function EventPage() {
     ) : (
       <ModuleCard key={m.id} m={m} artifacts={inUse ? artifacts.filter((a) => a.module_id === m.id) : []} />
     )
+  // 타임라인 점의 [하러 가기]: 모듈 카드 [열기]와 같은 주소(moduleScreenPath). 연결된 열린 화면이 없으면 null
+  const taskPath = (t: PlannedTask): string | null => {
+    const m = t.module ? modules.find((x) => x.id === t.module) : undefined
+    if (!m || !m.implemented) return null
+    return moduleScreenPath(id, m) ?? (isDocScreen(m) ? `/events/${encodeURIComponent(id)}/docs/${encodeURIComponent(m.id)}` : null)
+  }
   const rosterEnabled = modules.some((m) => m.implemented && ROSTER_MODULE_SET.has(m.id))
   // 7단계 '지난 회고' 카드(행사 화면 위쪽) — 회고 모듈이 열렸을 때만(stage7-design 6-3)
   const retroEnabled = modules.some((m) => m.id === 'retro' && m.implemented)
@@ -252,7 +288,16 @@ export default function EventPage() {
             {ev.audience.capacity != null && ` · ${ev.audience.capacity}명`}
             {budgetTotal > 0 && ` · 예산 ${formatWon(budgetTotal)}`}
           </p>
-          <p className="small muted">폴더: {detail.folder}</p>
+          <div className="row-gap wrap">
+            <button type="button" className="secondary small-btn" disabled={folderBusy} onClick={() => void openFolder()}>
+              {folderBusy ? '여는 중…' : '행사 폴더 열기'}
+            </button>
+            {folderErr && (
+              <span className="small error-text" role="alert">
+                {folderErr}
+              </span>
+            )}
+          </div>
         </div>
         <div className="row-gap wrap">
           {schedule && <span className="dday">{formatDDay(schedule.d_day)}</span>}
@@ -262,9 +307,6 @@ export default function EventPage() {
           <Link className="button secondary" to={`/events/new?from=${encodeURIComponent(id)}`}>
             복제해 새 행사
           </Link>
-          <button type="button" className="secondary" onClick={() => setTrashOpen(true)}>
-            행사 지우기
-          </button>
         </div>
       </div>
       <ConfirmDialog
@@ -280,8 +322,8 @@ export default function EventPage() {
         }}
       >
         <p className="small">
-          '{ev.title}' 행사를 목록에서 뺍니다. 폴더 '{detail.folder}'는 지우지 않고 행사 폴더 안의 '지운 행사' 폴더로 옮깁니다(문서·명단 등 안의
-          파일도 그대로 옮겨집니다).
+          '{ev.title}' 행사를 목록에서 뺍니다. 이 행사의 폴더는 지우지 않고 행사 폴더 안의 '지운 행사' 폴더로 옮깁니다(문서·명단 등 안의 파일도
+          그대로 옮겨집니다).
         </p>
         <p className="small">잘못 지웠으면 행사 목록 아래 '지운 행사'에서 [되돌리기]를 누르면 다시 살아납니다.</p>
         {trashErr && <ErrorBox message={trashErr} />}
@@ -312,22 +354,39 @@ export default function EventPage() {
 
           <section className="card" aria-labelledby="sched-h">
             <h2 id="sched-h">D-day 일정표</h2>
-            <p className="small muted">
-              주말·공휴일에 떨어지는 날짜는 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 선행 업무는 알려주기만 하고 막지 않습니다.
-            </p>
+            <p className="small muted">점을 누르면 그 업무를 보고 바로 하러 갈 수 있습니다.</p>
+            <details className="more-help small muted">
+              <summary>자세히</summary>
+              <p>
+                주말·공휴일에 떨어지는 날짜는 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 앞선 업무가 안 끝나도 알려 주기만 하고
+                막지 않습니다. 같은 날 업무가 여럿이면 점 하나에 '+숫자'로 묶어 보입니다.
+              </p>
+            </details>
             {schedule && schedule.uncovered_years.length > 0 && (
               <p className="small warn-text">
                 {schedule.uncovered_years.join('·')}년 공휴일은 앱에 들어 있지 않아 주말만 피했습니다. 설정의 '공휴일 추가'에서 그해 공휴일을 넣으세요.
               </p>
             )}
-            {schedule && schedule.tasks.some((t) => t.human_only) && (
-              <p className="small muted task-legend">
-                <Badge tone="plain">사람 처리</Badge> 앱이 할 일이 없는 업무입니다. 사람이 처리한 뒤 상태를 '완료'로 바꾸세요.
-              </p>
-            )}
             {!schedule && !scheduleError && <p className="muted">불러오는 중…</p>}
             {schedule && <LateStartNotice tasks={schedule.tasks} onBulk={bulk} />}
             {schedule && (
+              <ScheduleTimeline
+                tasks={schedule.tasks}
+                eventDate={datePart(ev.starts_at)}
+                today={schedule.today}
+                pathOf={taskPath}
+                onShowInList={showInList}
+                otherTitles={[...schedule.removed, ...(schedule.hidden ?? [])]}
+              />
+            )}
+            {schedule && (
+              <details className="task-table" open={listOpen} onToggle={(e) => setListOpen((e.currentTarget as HTMLDetailsElement).open)}>
+                <summary>전체 업무 표로 보기 ({schedule.tasks.length})</summary>
+                {schedule.tasks.some((t) => t.human_only) && (
+                  <p className="small muted task-legend">
+                    <Badge tone="plain">사람 처리</Badge> 앱이 할 일이 없는 업무입니다. 사람이 처리한 뒤 상태를 '완료'로 바꾸세요.
+                  </p>
+                )}
               <ol className="task-list">
                 {schedule.tasks.map((t) => (
                   <TaskRow
@@ -340,14 +399,15 @@ export default function EventPage() {
                   />
                 ))}
               </ol>
+              </details>
             )}
             {schedule && schedule.removed.length > 0 && <RemovedTasks removed={schedule.removed} onPatch={patch} />}
             {schedule && (schedule.hidden?.length ?? 0) > 0 && (
               <details className="removed-tasks">
-                <summary>이 행사에서 쓰지 않는 모듈의 업무 ({schedule.hidden?.length})</summary>
+                <summary>고르지 않은 문서·기능의 업무 ({schedule.hidden?.length})</summary>
                 <p className="small muted">
-                  고르지 않았거나 아직 공개 전인 모듈의 업무라 일정표에서 숨겼습니다. [기본정보 수정]에서 그 모듈을 고르면 다시 나오고, 적어 둔
-                  메모·완료 표시는 그대로 남아 있습니다.
+                  고르지 않은 문서·기능의 업무라 숨겼습니다. [기본정보 수정]의 '만들 문서 고르기'에서 고르면 다시 나오고, 적어 둔 메모·완료 표시는 그대로
+                  남습니다.
                 </p>
                 <ul>
                   {schedule.hidden?.map((h) => (
@@ -373,17 +433,25 @@ export default function EventPage() {
             loaded={modules.length > 0}
           />
           <PrivacyAlertCard eventId={id} enabled={rosterEnabled} />
-          <h2>모듈</h2>
-          {modules.length === 0 && <p className="muted small">모듈 정보를 불러오지 못했습니다.</p>}
+          <h2>문서·기능</h2>
+          {modules.length === 0 && <p className="muted small">문서·기능 목록을 불러오지 못했습니다.</p>}
           {enabledModules.map((m) => card(m, true))}
           {otherModules.length > 0 && (
             <details>
-              <summary>이 행사에서 쓰지 않는 모듈 ({otherModules.length})</summary>
+              <summary>고르지 않은 문서·기능 ({otherModules.length})</summary>
               {otherModules.map((m) => card(m, false))}
             </details>
           )}
         </aside>
       </div>
+
+      <section className="card danger-zone" aria-labelledby="danger-h">
+        <h2 id="danger-h">위험 구역</h2>
+        <p className="small muted">행사를 목록에서 뺍니다. 폴더는 '지운 행사'로 옮겨 두니 행사 목록 아래에서 되돌릴 수 있습니다.</p>
+        <button type="button" className="danger" onClick={() => setTrashOpen(true)}>
+          행사 지우기
+        </button>
+      </section>
     </div>
   )
 }
@@ -419,6 +487,7 @@ function GenerateAllPanel({
   // 이번에 받은 작업만 진행 목록에 보인다(최신 상태는 행사 화면의 폴링 결과에서 읽는다)
   const batch = (result?.jobs ?? []).map((j) => jobs.find((x) => x.id === j.id) ?? j)
   const running = batch.some((j) => !isJobFinished(j))
+  const consoleJob = pickConsoleJob(batch) // 지금 AI가 쓰는 문서 하나의 작업 화면
   const skipped = Object.entries(result?.skipped ?? {})
 
   const existing = targets.filter(hasArtifact)
@@ -445,8 +514,8 @@ function GenerateAllPanel({
       <section className="card gen-all" aria-labelledby="gen-all-h">
         <h2 id="gen-all-h">문서 한꺼번에 만들기</h2>
         <p className="small muted">
-          이 행사에서 고른 글 문서(계획서·예산표·협조 공문·장소 확보·시나리오·보도자료)가 없습니다. 문서를 만들려면 [기본정보 수정]의 '이 행사에서
-          쓸 모듈'에서 문서를 고르세요.
+          이 행사에서 고른 글 문서(계획서·예산표·협조 공문·장소 확보·시나리오·보도자료)가 없습니다. 문서를 만들려면 [기본정보 수정]의 '만들 문서
+          고르기'에서 문서를 고르세요.
         </p>
         <Link className="button secondary small-btn" to={`/events/${encodeURIComponent(eventId)}/edit`}>
           기본정보 수정
@@ -504,11 +573,15 @@ function GenerateAllPanel({
               ) : (
                 <Badge tone="info">진행</Badge>
               )}
-              <span className={`small${j.state === 'failed' ? ' error-text' : ' muted'} gen-all-step`}>{jobStatusText(j)}</span>
+              <span className={`small${j.state === 'failed' ? ' error-text' : ' muted'} gen-all-step`}>
+                {jobStatusText(j)}
+                <AiElapsed job={j} />
+              </span>
             </li>
           ))}
         </ul>
       )}
+      {consoleJob && <AiConsole job={consoleJob} title={nameOf(consoleJob.module_id)} />}
       {skipped.length > 0 && (
         <div className="gen-all-skipped">
           <p className="small warn-text">건너뛴 문서 {skipped.length}개 — 문서 화면에서 이유를 해결한 뒤 따로 만드세요.</p>
@@ -644,12 +717,12 @@ function LateStartNotice({ tasks, onBulk }: { tasks: PlannedTask[]; onBulk: (key
   return (
     <div className="notice late-start" role="status">
       <strong>행사를 만들기 전에 이미 기한이 지난 업무 {late.length}건</strong>
-      <p className="small">
-        늦게 만든 행사라 기한이 지난 것으로 세지 않았습니다. 이미 한 일이면 한꺼번에 완료로, 하지 않을 일이면 건너뜀으로 표시하세요. 하나씩 바꾸려면 아래
-        일정표에서 상태를 고르세요.
-      </p>
+      <p className="small">이미 한 일이면 한꺼번에 완료로, 하지 않을 일이면 건너뜀으로 표시하세요.</p>
       <details>
-        <summary className="small">업무 보기</summary>
+        <summary className="small">자세히·업무 보기</summary>
+        <p className="small muted">
+          늦게 만든 행사라 기한이 지난 것으로 세지 않았습니다. 하나씩 바꾸려면 아래 '전체 업무 표로 보기'에서 상태를 고르세요.
+        </p>
         <ul className="small">
           {late.map((t) => (
             <li key={t.key}>
@@ -757,7 +830,7 @@ function TaskRow({
   const offsetMoved = actualOffset !== null && actualOffset !== t.offset_days
 
   return (
-    <li className={cls}>
+    <li className={cls} id={`task-${t.key}`}>
       <div className="task-top">
         <div className="task-when">
           <span className="offset">{formatOffset(offsetMoved ? actualOffset : t.offset_days)}</span>

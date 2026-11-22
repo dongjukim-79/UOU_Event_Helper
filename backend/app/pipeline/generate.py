@@ -16,6 +16,7 @@ AI 단계에는 언제나 표식이 그대로 있는 원고만 보낸다. 표(�
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -510,11 +511,21 @@ def _pp(prep: Prepared, pp: PartPrep | None) -> tuple[str, dict[str, str], set[s
     return pp.key, pp.values, pp.sections, pp.draft_prompt
 
 
+def with_references(prep: Prepared, p: AssembledPrompt) -> AssembledPrompt:
+    """행사 폴더 참고 자료(docs/event-import-design.md 4-2)를 user 끝에 붙인다. 없으면 p 그대로(바이트 단위로 같다).
+    초안·재작성 요청에서만 부른다 — 검토는 행사 사실만 본다."""
+    refs = getattr(prep.ctx, "references", None)
+    if not refs:
+        return p
+    from app.importer.references import render_block
+    return dataclasses.replace(p, user=p.user + "\n\n" + render_block(refs))
+
+
 def draft_request(prep: Prepared, pp: PartPrep | None = None) -> GenRequest:
     m = prep.ctx.module
     _, _, _, prompt = _pp(prep, pp)
     assert prompt is not None
-    return _request(prep, prompt, temperature=m.temperature, max_tokens=m.max_tokens)
+    return _request(prep, with_references(prep, prompt), temperature=m.temperature, max_tokens=m.max_tokens)
 
 
 def review_request(prep: Prepared, body: str, pp: PartPrep | None = None) -> GenRequest:
@@ -531,7 +542,7 @@ def rewrite_request(prep: Prepared, body: str, feedback: str, pp: PartPrep | Non
     p = assemble(key, "rewrite", {**values, "draft": body, "feedback": feedback}, sections=sections,
                  bundle_guide=prep.ctx.bundle.guide(key), extra_instruction=prep.request.extra_instruction)
     temp = m.rewrite_temperature if m.rewrite_temperature is not None else m.temperature
-    return _request(prep, p, temperature=temp, max_tokens=m.max_tokens)
+    return _request(prep, with_references(prep, p), temperature=temp, max_tokens=m.max_tokens)
 
 
 # ---- 결과 -------------------------------------------------------------------------

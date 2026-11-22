@@ -91,9 +91,9 @@ export const PROVIDER_KINDS = [...CLI_PROVIDER_KINDS, ...API_PROVIDER_KINDS] as 
 export type ProviderKind = (typeof PROVIDER_KINDS)[number]
 
 export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
-  cli_claude: '클로드 (기본 · 구독 CLI)',
-  cli_codex: '코덱스 (구독 CLI)',
-  cli_gemini: '제미나이 (구독 CLI)',
+  cli_claude: '클로드 (기본 · 구독 계정)',
+  cli_codex: '코덱스 (구독 계정)',
+  cli_gemini: '제미나이 (구독 계정)',
   api_anthropic: 'Anthropic API 키',
   api_openai: 'OpenAI API 키',
   api_gemini: 'Gemini API 키',
@@ -134,6 +134,29 @@ export interface ProviderStatus {
   logged_in?: boolean | null // 짧은 실제 호출이 성공했는가(false = 로그인·인증 문제)
   guide?: string[] // 실패 때 설치·로그인 방법(한 줄씩)
   alternatives?: string[] // 실패 때 다른 CLI·API 선택지
+}
+
+/** 모델 선택칸의 선택지(app/llm/models.py). '기본(권장)'(값 비움)은 화면이 맨 위에 붙인다. */
+export interface ModelOption {
+  id: string
+  label: string
+  hint: string
+}
+export interface ModelList {
+  kind: string
+  models: ModelOption[]
+  source: 'cli' | 'builtin' | 'api' | 'none'
+  note: string
+}
+
+/** 위쪽 막대 AI 상태 칩(GET /api/ai/status) — 설정·마지막 연결 시험 기록·진행 중 작업 수만 본다. */
+export interface AiStatus {
+  state: 'ready' | 'check'
+  detail: string
+  provider_id: string | null
+  provider_name: string | null
+  last_check_at: string | null
+  active_jobs: number
 }
 
 // ---- 설정 (contracts.py) ----------------------------------------------------
@@ -600,6 +623,7 @@ export const JOB_STATE_LABELS: Record<JobState, string> = {
 // 6단계: accounting = 영수증 인식(stage6-design 7-4)
 export type JobKind = 'doc' | 'print' | 'parking' | 'parking_session' | 'promo' | 'attendee_page' | 'accounting'
   | 'retro' | 'feedback' // 7단계: 회고 AI 제안, 기능 요청 분석(@global)
+  | 'event_import' // 새 행사 '자료에서 가져오기'(@import, docs/event-import-design.md)
 
 export interface JobView {
   id: string
@@ -617,6 +641,14 @@ export interface JobView {
   generation_id: string | null
   // 3단계: doc·print·parking·parking_session. 주차 세션 작업은 event_id '@global'(행사별 목록에 안 나옴)
   kind?: JobKind
+  // AI 작업 화면(CLI 진행 글) — AI를 부르는 작업만. 로컬 화면에만 오고 저장하지 않는다
+  console?: JobConsole | null
+}
+
+/** JobView.console — 최근 200줄·약 3만 자. seq는 바뀔 때마다 오른다. */
+export interface JobConsole {
+  lines: string[]
+  seq: number
 }
 
 export function isJobFinished(job: Pick<JobView, 'state'> | null | undefined): boolean {
@@ -952,7 +984,7 @@ export interface KindUploadResult {
   removed_elements: Record<string, number>
 }
 
-export interface ImportResult {
+export interface BundleImportResult {
   view: BundleView
   warnings: string[]
 }
@@ -3787,6 +3819,25 @@ export interface SetupDefaults {
   sep: string
 }
 
+/** 폴더 선택 창을 여는 목적(창 제목이 달라진다). */
+export type PickFolderPurpose = 'events_root' | 'font' | 'retro_share' | 'other'
+
+/** POST /api/system/pick-folder — 고르면 path, 닫으면 cancelled, 못 열면 error(쉬운 말). */
+export interface PickFolderResult {
+  path: string | null
+  cancelled: boolean
+  error?: string | null
+}
+
+/** POST /api/system/open-folder — 행사 폴더(eventId) 또는 허용 범위 안 폴더(path)를 파일 탐색기로 연다. */
+// folder: 행사 폴더 바로 아래 폴더 이름(읽지 못한 행사 폴더)
+export type OpenFolderTarget = { eventId: string } | { path: string } | { folder: string }
+
+export interface OpenFolderResult {
+  ok: boolean
+  error?: string | null
+}
+
 // ---- fetch 래퍼 ---------------------------------------------------------------
 
 export const SESSION_EXPIRED_MESSAGE =
@@ -3890,11 +3941,22 @@ export const api = {
   // 처음 실행: 행사 루트를 정한다. create가 참이면 없는 폴더를 만든다(없고 거짓이면 422 folder_missing).
   setupEventsRoot: (path: string, create: boolean) =>
     request<SettingsView>('POST', '/api/setup/events-root', { path, create }),
+  // 이 PC의 폴더 선택 창을 띄운다(사용자가 고를 때까지 기다린다). initial은 처음 보일 폴더(없는 폴더면 무시)
+  pickFolder: (purpose: PickFolderPurpose, initial?: string) =>
+    request<PickFolderResult>('POST', '/api/system/pick-folder', initial ? { purpose, initial } : { purpose }),
+  // 행사 폴더나 허용 범위(행사 루트·앱 설정 폴더) 안 폴더를 파일 탐색기(Finder)로 연다
+  openFolder: (target: OpenFolderTarget) =>
+    request<OpenFolderResult>('POST', '/api/system/open-folder', 'eventId' in target ? { event_id: target.eventId } : 'folder' in target ? { folder: target.folder } : { path: target.path }),
   putSecret: (name: string, value: string) => request<unknown>('PUT', `/api/secrets/${enc(name)}`, { value }),
   deleteSecret: (name: string) => request<unknown>('DELETE', `/api/secrets/${enc(name)}`),
   checkProvider: (id: string) => request<ProviderStatus>('POST', `/api/providers/${enc(id)}/check`),
   // 저장하지 않은 공급자 점검(처음 실행·추가 중, D7)
   checkProviderConfig: (config: ProviderConfig) => request<ProviderStatus>('POST', '/api/providers/check', config),
+  // 모델 선택지 — 저장된 공급자는 저장된 설정으로, 저장 전·종류를 바꾸는 중이면 kind로(서버가 캐시한다)
+  providerModels: (id: string, kind: ProviderKind, refresh = false) =>
+    request<ModelList>('GET', `/api/providers/${enc(id)}/models?kind=${enc(kind)}${refresh ? '&refresh=true' : ''}`),
+  // 위쪽 막대 상태 칩 — CLI를 새로 부르지 않는 값만
+  aiStatus: () => request<AiStatus>('GET', '/api/ai/status'),
 
   // MCP 커넥터 접근(설정 화면 'Claude 데스크톱 연결'). 브라우저 토큰으로만 부른다 — MCP 토큰으로는 403
   getMcpAccess: () => request<McpAccessView>('GET', '/api/mcp/access'),
@@ -3981,7 +4043,7 @@ export const api = {
   deleteBundle: (bid: string) => request<null>('DELETE', `/api/bundles/${enc(bid)}`),
   // 묶음 zip 등록. 413 too_large
   importBundle: (file: File | Blob, filename?: string) =>
-    request<ImportResult>('POST', '/api/bundles/import', fileForm(file, filename)),
+    request<BundleImportResult>('POST', '/api/bundles/import', fileForm(file, filename)),
   // 견본 HWPX 등록(내장 묶음은 403). 413 too_large, 422 official_form
   putBundleKind: (bid: string, module: string, file: File | Blob, filename?: string) =>
     request<KindUploadResult>('PUT', `/api/bundles/${enc(bid)}/kinds/${enc(module)}`, fileForm(file, filename)),
@@ -4499,6 +4561,17 @@ export const api = {
   // 보관함 이전 파일(.uoufrbox.zip) 내려받기는 downloadFile(inboxBoxExportUrl())
   importInboxBox: (file: File | Blob, replace = false) =>
     requestBinary<InboxBoxImportResult>('POST', `${INBOX_PATH}/box-import${replace ? '?replace=1' : ''}`, file),
+  // 새 행사 가져오기(docs/event-import-design.md 5-1). 결과는 getJob으로 따라간 뒤 getImport
+  startImport: (items: ImportUploadItem[]) => request<ImportStart>('POST', '/api/event-import', importForm(items)),
+  getImport: (importId: string) => request<ImportResult>('GET', `/api/event-import/${enc(importId)}`),
+  getImportText: (importId: string, sourceId: string) =>
+    request<ImportSourceText>('GET', `/api/event-import/${enc(importId)}/sources/${enc(sourceId)}/text`),
+  dropImport: (importId: string) => request<void>('DELETE', `/api/event-import/${enc(importId)}`),
+  applyImport: (eventId: string, body: ImportApply) =>
+    request<ImportApplyResult>('POST', `/api/events/${enc(eventId)}/references/from-import`, body),
+  listReferences: (eventId: string) => request<ReferenceDoc[]>('GET', `/api/events/${enc(eventId)}/references`),
+  deleteReference: (eventId: string, refId: string) =>
+    request<void>('DELETE', `/api/events/${enc(eventId)}/references/${enc(refId)}`),
 }
 
 // ---- 3단계 도우미: 경로·파일·오류 ------------------------------------------------------
@@ -5173,4 +5246,79 @@ export function eventOf(r: EventDetail | Event): Event {
 export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message
   return '알 수 없는 오류가 났습니다.'
+}
+
+// ---- 새 행사 가져오기 (docs/event-import-design.md 5장) ----
+export type ImportField =
+  | 'title' | 'kind' | 'purpose' | 'summary' | 'date' | 'start_time' | 'end_date' | 'end_time'
+  | 'venue.name' | 'venue.kind' | 'venue.map_url'
+  | 'audience.description' | 'audience.capacity' | 'audience.external'
+  | 'organizer.department' | 'organizer.co_hosts' | 'notes' | 'modules' | 'template_bundle'
+export type ImportConfidence = 'high' | 'medium' | 'low'
+export type ImportMethod = 'ai' | 'rule' | 'prior'
+export type ImportSourceKind = 'hwp' | 'hwpx' | 'docx' | 'xlsx' | 'xls' | 'pptx' | 'pdf_text' | 'pdf_scan' | 'image' | 'text' | 'prior_event'
+export type ImportSourceStatus = 'read' | 'partial' | 'skipped' | 'failed'
+export type ImportDocGuess = 'plan' | 'budget' | 'coop_letter' | 'venue' | 'scenario' | 'press' | 'notice' | 'report' | 'other'
+export type ImportDecisionReason = 'missing' | 'old_date' | 'prior_date' | 'conflict' | 'low_confidence'
+
+export interface ImportSource {
+  id: string; path: string; name: string; kind: ImportSourceKind | null; status: ImportSourceStatus
+  reason: string; chars: number; truncated: boolean; sent_to_ai: boolean; images_sent: number
+  doc_guess: ImportDocGuess | null; reusable: boolean
+}
+export interface ImportValue {
+  field: ImportField; value: string | number | boolean | string[]
+  source_id: string | null; evidence: string; confidence: ImportConfidence; method: ImportMethod
+}
+export interface ImportProgramRow {
+  start: string; end: string; title: string; owner: string; section: string; note: string
+  affiliation: string; topic: string
+  source_id: string | null; evidence: string; confidence: ImportConfidence; method: ImportMethod
+}
+export interface ImportBudgetRow {
+  category: string; name: string; unit_price: number; quantity: number; unit: string; basis: string; note: string
+  source_id: string | null; evidence: string; confidence: ImportConfidence; method: ImportMethod
+  source_amount: number | null; warnings: string[]
+}
+export interface ImportBudgetSource {
+  value: string; source_id: string | null; evidence: string; confidence: ImportConfidence; method: ImportMethod
+}
+export interface ImportBudgetCheck { source_total: number | null; computed_total: number; ok: boolean; message: string }
+export interface ImportDecision {
+  key: ImportField | 'program' | 'budget' | 'other'; label: string; reason: ImportDecisionReason; message: string; hint: string
+}
+export interface PriorScheduleMemo { task_key: string; task_label: string; memo: string; offset_days: number | null }
+export interface PriorEventExtras {
+  title: string; old_date_text: string; schedule_memos: PriorScheduleMemo[]; inputs_modules: string[]
+  dropped_count: number; bundle_note: string
+}
+export interface ImportResult {
+  import_id: string; mode: 'prior_event' | 'documents'
+  values: ImportValue[]; program: ImportProgramRow[]; budget_source: ImportBudgetSource | null
+  budget: ImportBudgetRow[]; budget_check: ImportBudgetCheck | null; decisions: ImportDecision[]
+  sources: ImportSource[]; prior: PriorEventExtras | null
+  ai_used: boolean; ai_error: string | null; provider_id: string | null; model: string | null; warnings: string[]
+}
+export interface ImportStart { import_id: string; job: JobView }
+export interface ImportSourceText { source_id: string; name: string; markdown: string; truncated: boolean }
+export interface ImportApply {
+  import_id: string; source_ids: string[]; schedule_memos: boolean; schedule_offsets: boolean; inputs_modules: string[]
+}
+export interface ReferenceDoc {
+  id: string; name: string; doc_guess: ImportDocGuess | null; chars: number; added_at: string
+  use_in_drafts: boolean; origin: 'import' | 'prior_event'
+}
+export interface ImportApplyResult {
+  references: ReferenceDoc[]; schedule_memos: number; schedule_dates: number; inputs_saved: string[]; warnings: string[]
+}
+export interface ImportUploadItem { file: Blob; path: string; name: string }
+
+/** 가져오기 올리기: files와 paths를 같은 순서·같은 개수로 붙인다(서버가 개수를 맞춰 본다). */
+function importForm(items: ImportUploadItem[]): FormData {
+  const fd = new FormData()
+  for (const it of items) {
+    fd.append('files', it.file, it.name)
+    fd.append('paths', it.path)
+  }
+  return fd
 }

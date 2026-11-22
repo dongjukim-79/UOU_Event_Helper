@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ApiError,
   api,
@@ -7,110 +7,24 @@ import {
   eventOf,
   EVENT_KINDS,
   VENUE_KINDS,
-  type BudgetItem,
   type BundleOptions,
   type BundleView,
   type Event,
   type EventInput,
   type EventKind,
+  type ImportApply,
+  type ImportDecision,
   type ModuleView,
-  type ProgramItem,
   type VenueKind,
   eventModules,
 } from '../api'
 import { Badge, ErrorBox } from '../components'
 import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
-import { groupModules } from './eventFormLogic'
+import { bundleLine, foldOpen, groupModules, type FoldKey } from './eventFormLogic'
+import { EMPTY, EMPTY_PROGRAM_ROW, programHasExtra, type BudgetRow, type Draft, type ProgramRow } from './event/draftTypes'
+import { ImportCard, type FilledImport } from './event/ImportCard'
+import { BUDGET_TARGET, PROGRAM_TARGET, fieldIdOf, firstDecisionTarget, importApplyBody, markFor, openDecisions, type ImportMark } from './event/importLogic'
 import { datePart, formatDateKo, formatWon, timePart, toIsoKst } from '../format'
-
-// 표 입력칸은 비워 둘 수 있게 문자열로 들고 있다가 저장할 때 숫자로 바꾼다.
-// base는 불러온 원래 항목이다. 이 화면이 모르는 필드(더 새 앱이 넣은 필드 등)도 저장할 때 그대로 넘겨
-// PUT으로 통째 덮어써도 사라지지 않게 한다(docs/stage2-design.md 7-1). 화면에 칸이 있는 필드는 칸 값이 이긴다.
-interface ProgramRow {
-  start: string
-  end: string
-  title: string
-  owner: string
-  section: string // 구획(1부/2부·휴식)
-  note: string // 비고·큐(준비물·음향·화면)
-  affiliation: string // 발표 행의 소속
-  topic: string // 발표 행의 주제
-  base: Partial<ProgramItem>
-}
-interface BudgetRow {
-  category: string // 비목 — 있으면 예산표에 비목별 소계
-  name: string
-  unit_price: string
-  quantity: string
-  unit: string
-  basis: string // 산출근거 보충
-  note: string
-  base: Partial<BudgetItem>
-}
-
-const EMPTY_PROGRAM_ROW: Omit<ProgramRow, 'start'> = {
-  end: '',
-  title: '',
-  owner: '',
-  section: '',
-  note: '',
-  affiliation: '',
-  topic: '',
-  base: {},
-}
-
-function programHasExtra(r: ProgramRow): boolean {
-  return Boolean(r.section || r.note || r.affiliation || r.topic)
-}
-interface Draft {
-  title: string
-  kind: EventKind
-  purpose: string
-  summary: string
-  date: string
-  startTime: string
-  endDate: string
-  endTime: string
-  venueName: string
-  venueKind: VenueKind
-  mapUrl: string
-  audienceDesc: string
-  capacity: string
-  external: boolean
-  department: string
-  coHosts: string
-  program: ProgramRow[]
-  budgetSource: string
-  budget: BudgetRow[]
-  templateBundle: string
-  modules: string[]
-  notes: string
-}
-
-const EMPTY: Draft = {
-  title: '',
-  kind: '세미나',
-  purpose: '',
-  summary: '',
-  date: '',
-  startTime: '14:00',
-  endDate: '',
-  endTime: '',
-  venueName: '',
-  venueKind: '강의실',
-  mapUrl: '',
-  audienceDesc: '',
-  capacity: '',
-  external: false,
-  department: '',
-  coHosts: '',
-  program: [],
-  budgetSource: '',
-  budget: [],
-  templateBundle: '', // 비우면 서버가 설정의 기본 묶음(default_bundle)을 쓴다
-  modules: ['schedule'],
-  notes: '',
-}
 
 function fromEvent(ev: Event): Draft {
   const endDate = ev.ends_at ? datePart(ev.ends_at) : ''
@@ -170,6 +84,8 @@ function copyDraft(ev: Event): Draft {
     budget: d.budget.map((r) => ({ ...r, base: {} })),
   }
 }
+
+const CLOSED: Record<FoldKey, boolean> = { more: false, program: false, budget: false, advanced: false }
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -310,6 +226,17 @@ export default function EventFormPage() {
   const [unitLimits, setUnitLimits] = useState<BundleOptions['unit_limits']>({})
   // 진행 순서의 구획·비고·소속·주제 칸(접이식). 값이 있는 행이 있으면 펼쳐 둔다.
   const [programExtra, setProgramExtra] = useState(false)
+  // 접이식(더 적기·프로그램·예산·고급) 펼침. 새 행사는 모두 접고, 수정·복제는 값이 든 묶음을 펼친다
+  const [fold, setFold] = useState<Record<FoldKey, boolean>>(CLOSED)
+  const [bundlePicking, setBundlePicking] = useState(false)
+  // 자료에서 가져오기: 칸 옆 '가져옴' 표시, 정해야 할 것, [만들기]·[저장] 뒤 남길 것(참고 자료 등)
+  const location = useLocation()
+  const [marks, setMarks] = useState<ImportMark[]>([])
+  const [decisions, setDecisions] = useState<ImportDecision[]>([])
+  const [applyBody, setApplyBody] = useState<ImportApply | null>(null)
+  // 행사는 저장했는데 참고 자료 저장이 실패한 경우 — 행사 id를 들고 이 화면에 머문다
+  const [savedId, setSavedId] = useState<string | null>(null)
+  const [applyError, setApplyError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!id && !copyFrom) {
@@ -320,6 +247,13 @@ export default function EventFormPage() {
       setRevision(null)
       setProblems([])
       setProgramExtra(false)
+      setFold(CLOSED)
+      setBundlePicking(false)
+      setMarks([])
+      setDecisions([])
+      setApplyBody(null)
+      setSavedId(null)
+      setApplyError(null)
       return
     }
     setLoading(true)
@@ -332,6 +266,7 @@ export default function EventFormPage() {
         setDraft(d)
         setBaseline(d)
         setProgramExtra(d.program.some(programHasExtra))
+        setFold(foldOpen(d, ''))
         setRevision(detail.event.revision)
         setConflict(false)
       } else if (copyFrom) {
@@ -340,6 +275,7 @@ export default function EventFormPage() {
         setDraft(d)
         setBaseline(d)
         setProgramExtra(d.program.some(programHasExtra))
+        setFold(foldOpen(d, ''))
         setCopiedTitle(detail.event.title)
       }
     } catch (e) {
@@ -367,6 +303,12 @@ export default function EventFormPage() {
       .then((v) => setDefaultBundle(v.settings.default_bundle ?? ''))
       .catch(() => setDefaultBundle(''))
   }, [])
+
+  // 설정의 기본 묶음을 알게 되면, 불러온 행사가 다른 묶음을 쓸 때만 '고급'을 펼친다
+  useEffect(() => {
+    if (!defaultBundle || !baseline.templateBundle) return
+    setFold((f) => ({ ...f, advanced: f.advanced || foldOpen(baseline, defaultBundle).advanced }))
+  }, [defaultBundle, baseline])
 
   // 고른 양식 묶음(비우면 설정의 기본 묶음)의 단가 한도. 못 읽으면 한도 표시만 빠진다.
   const bundleId = draft.templateBundle || defaultBundle
@@ -420,14 +362,24 @@ export default function EventFormPage() {
     ) : null
   }
   const moduleGroups = groupModules(modules)
+  const foldProps = (k: FoldKey) => ({
+    open: fold[k],
+    onToggle: (e: { currentTarget: HTMLDetailsElement }) => {
+      const open = e.currentTarget.open
+      setFold((f) => (f[k] === open ? f : { ...f, [k]: open }))
+    },
+  })
+  const bundleName = (bid: string) => bundles.find((b) => b.id === bid)?.name
 
   /** 첫 문제 칸으로 화면을 옮기고 초점을 준다(접힌 칸이면 펼친다). 칸을 못 찾으면 오류 상자로. */
   const focusFirstProblem = (ps: Problem[]) => {
     requestAnimationFrame(() => {
       const el = ps.length ? document.getElementById(ps[0].field) : null
       if (el) {
-        const det = el.closest('details')
-        if (det && !det.open) det.open = true
+        // 접힌 칸이면 둘러싼 접이식을 바깥까지 모두 편다(더 적기 안의 '여러 날' 같은 겹친 접이식)
+        for (let det = el.closest('details'); det; det = det.parentElement?.closest('details') ?? null) {
+          if (!det.open) det.open = true
+        }
         el.scrollIntoView({ block: 'center', behavior: 'smooth' })
         ;(el as HTMLElement).focus({ preventScroll: true })
       } else {
@@ -437,8 +389,77 @@ export default function EventFormPage() {
     })
   }
 
+  /** 행사 저장 뒤 가져온 것 가운데 남길 것을 저장한다. 실패하면 이 화면에 머물러 다시 시도·건너뛰기를 고르게 한다. */
+  const finishImport = async (eventId: string): Promise<boolean> => {
+    if (!applyBody) return true
+    try {
+      await api.applyImport(eventId, applyBody)
+      setApplyBody(null)
+      setSavedId(null)
+      setApplyError(null)
+      return true
+    } catch (err) {
+      setSavedId(eventId)
+      setApplyError(errorMessage(err))
+      requestAnimationFrame(() => errorBox.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+      return false
+    }
+  }
+
+  const goEvent = (eventId: string) => navigate(`/events/${encodeURIComponent(eventId)}`)
+
+  const retryApply = async () => {
+    if (!savedId) return
+    setBusy(true)
+    try {
+      if (await finishImport(savedId)) goEvent(savedId)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const skipApply = () => {
+    if (!savedId) return
+    if (applyBody) void api.dropImport(applyBody.import_id).catch(() => undefined)
+    setApplyBody(null)
+    goEvent(savedId)
+  }
+
+  const onImportFilled = ({ outcome, result, checks }: FilledImport) => {
+    const next = outcome.draft
+    setDraft(next)
+    setMarks((cur) => [...cur.filter((m) => !outcome.marks.some((n) => n.id === m.id)), ...outcome.marks])
+    setDecisions(result.decisions)
+    setApplyBody(importApplyBody(result, checks))
+    if (next.program.some(programHasExtra)) setProgramExtra(true)
+    const o = foldOpen(next, defaultBundle)
+    setFold((f) => ({ more: f.more || o.more, program: f.program || o.program, budget: f.budget || o.budget, advanced: f.advanced }))
+    const target = firstDecisionTarget(result)
+    if (target) focusFirstProblem([{ field: target, msg: '' }])
+  }
+
+  const onImportDiscard = () => {
+    setDecisions([])
+    setApplyBody(null)
+  }
+
+  /** 칸 옆 '가져옴' 표시 — 사람이 그 칸을 고치면 사라진다. */
+  const importedTag = (fid: string) => {
+    const m = markFor(marks, draft, fid)
+    return m ? (
+      <span className="import-tag" title={m.source ? `가져옴: ${m.source}` : '자료에서 가져옴'}>
+        가져옴
+      </span>
+    ) : null
+  }
+  const pendingDecisions = openDecisions(decisions, draft)
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (savedId) {
+      void retryApply()
+      return
+    }
     setError(null)
     const { input, problems: ps } = toInput(draft)
     setProblems(ps)
@@ -450,12 +471,15 @@ export default function EventFormPage() {
     try {
       if (isEdit && id) {
         const res = await api.updateEvent(id, input, revision ?? 0)
+        const ev = eventOf(res)
         setBaseline(draft)
-        navigate(`/events/${encodeURIComponent(eventOf(res).id)}`)
+        setRevision(ev.revision)
+        if (await finishImport(ev.id)) goEvent(ev.id)
       } else {
         const res = await api.createEvent(input)
+        const ev = eventOf(res)
         setBaseline(draft)
-        navigate(`/events/${encodeURIComponent(eventOf(res).id)}`)
+        if (await finishImport(ev.id)) goEvent(ev.id)
       }
     } catch (err) {
       // 409라도 'needs_update'(더 새 앱이 저장한 행사)는 저장 충돌이 아니다 — 서버 문구를 그대로 보여 준다.
@@ -524,6 +548,20 @@ export default function EventFormPage() {
         </div>
       )}
       {error && <ErrorBox message={error} />}
+      {savedId && applyError && (
+        <div className="notice notice-error" role="alert">
+          <strong>{isEdit ? '저장은 했지만' : '행사는 만들었지만'} 참고 자료를 저장하지 못했습니다.</strong>
+          <p className="small">{applyError}</p>
+          <div className="notice-actions">
+            <button type="button" onClick={() => void retryApply()} disabled={busy}>
+              다시 시도
+            </button>
+            <button type="button" className="secondary" onClick={skipApply} disabled={busy}>
+              건너뛰고 행사 화면으로
+            </button>
+          </div>
+        </div>
+      )}
       </div>
       {problems.length > 0 && (
         <div className="notice notice-error" role="alert" ref={problemBox} tabIndex={-1}>
@@ -546,75 +584,123 @@ export default function EventFormPage() {
         </div>
       )}
 
+      {isEdit ? (
+        <details className="card fold">
+          <summary>
+            <h2 className="fold-title">자료에서 가져오기</h2> <span className="small muted">지난 행사 폴더·계획서·예산안</span>
+          </summary>
+          <ImportCard key={location.key} draft={draft} onFilled={onImportFilled} onDiscard={onImportDiscard} eventId={id} />
+        </details>
+      ) : (
+        <section className="card" aria-labelledby="import-h">
+          <h2 id="import-h">자료에서 가져오기</h2>
+          <ImportCard key={location.key} draft={draft} onFilled={onImportFilled} onDiscard={onImportDiscard} />
+        </section>
+      )}
+
+      {pendingDecisions.length > 0 && (
+        <div className="notice import-decide" role="status">
+          <strong>정해야 할 것 ({pendingDecisions.length})</strong>
+          <ul>
+            {pendingDecisions.map((d, i) => {
+              const fid = fieldIdOf(d.key)
+              return (
+                <li key={`${d.key}-${i}`}>
+                  {fid ? (
+                    <a
+                      href={`#${fid}`}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        focusFirstProblem([{ field: fid, msg: '' }])
+                      }}
+                    >
+                      {d.label}
+                    </a>
+                  ) : (
+                    <strong>{d.label}</strong>
+                  )}{' '}
+                  — {d.message}
+                  {d.hint && <span className="small muted"> {d.hint}</span>}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="notice-actions">
+            <button type="button" className="secondary small-btn" onClick={() => setDecisions([])}>
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
+
       <section className="card">
         <h2>기본</h2>
-        <div className="grid-2">
-          <label htmlFor="f-title">
-            행사명 (필수)
-            <input id="f-title" value={draft.title} onChange={(e) => set({ title: e.target.value })} required {...invalid('f-title')} />
-            {fieldErr('f-title')}
+        <label htmlFor="f-title">
+          행사명 (필수) {importedTag('f-title')}
+          <input id="f-title" value={draft.title} onChange={(e) => set({ title: e.target.value })} required {...invalid('f-title')} />
+          {fieldErr('f-title')}
+        </label>
+        <div className="grid-3">
+          <label htmlFor="f-date">
+            날짜 (필수) {importedTag('f-date')}
+            <input id="f-date" type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} required {...invalid('f-date')} />
+            {fieldErr('f-date')}
+            <span className="hint" aria-live="polite">
+              {draft.date ? formatDateKo(draft.date) : ' '}
+            </span>
           </label>
+          <label htmlFor="f-start">
+            시작 시각 (필수) {importedTag('f-start')}
+            <input id="f-start" type="time" value={draft.startTime} onChange={(e) => set({ startTime: e.target.value })} required {...invalid('f-start')} />
+            {fieldErr('f-start')}
+          </label>
+          <label htmlFor="f-venue">
+            장소 {importedTag('f-venue')}
+            <input id="f-venue" value={draft.venueName} onChange={(e) => set({ venueName: e.target.value })} placeholder="예: ○○관 101호" />
+          </label>
+        </div>
+        <p className="small muted">이것만 적어도 만들 수 있습니다. 나머지는 아래 '더 적기'에서 나중에 채워도 됩니다.</p>
+      </section>
+
+      <details className="card fold" {...foldProps('more')}>
+        <summary>
+          <h2 className="fold-title">더 적기</h2> <span className="small muted">종류·목적·종료 시각·대상·인원·주관·메모</span>
+        </summary>
+        <div className="grid-2">
           <label htmlFor="f-kind">
-            종류
+            종류 {importedTag('f-kind')}
             <select id="f-kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value as EventKind })}>
               {EVENT_KINDS.map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
           </label>
-        </div>
-        <label htmlFor="f-purpose">
-          목적
-          <textarea id="f-purpose" rows={2} value={draft.purpose} onChange={(e) => set({ purpose: e.target.value })} />
-        </label>
-        <label htmlFor="f-summary">
-          개요
-          <textarea id="f-summary" rows={3} value={draft.summary} onChange={(e) => set({ summary: e.target.value })} />
-        </label>
-      </section>
-
-      <section className="card">
-        <h2>일시</h2>
-        <div className="grid-3">
-          <label htmlFor="f-date">
-            날짜 (필수)
-            <input id="f-date" type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} required {...invalid('f-date')} />
-            {fieldErr('f-date')}
-            <span className="hint" aria-live="polite">
-              {draft.date ? formatDateKo(draft.date) : ' '}
-            </span>
-          </label>
-          <label htmlFor="f-start">
-            시작 시각 (필수)
-            <input id="f-start" type="time" value={draft.startTime} onChange={(e) => set({ startTime: e.target.value })} required {...invalid('f-start')} />
-            {fieldErr('f-start')}
-          </label>
           <label htmlFor="f-end">
-            종료 시각
+            종료 시각 {importedTag('f-end')}
             <input id="f-end" type="time" value={draft.endTime} onChange={(e) => set({ endTime: e.target.value })} {...invalid('f-end')} />
             {fieldErr('f-end')}
           </label>
         </div>
-        <details>
+        <details open={baseline.endDate !== '' || undefined}>
           <summary>여러 날에 걸친 행사</summary>
           <label htmlFor="f-enddate">
-            종료 날짜 (비우면 시작일과 같음)
+            종료 날짜 (비우면 시작일과 같음) {importedTag('f-enddate')}
             <input id="f-enddate" type="date" value={draft.endDate} onChange={(e) => set({ endDate: e.target.value })} {...invalid('f-enddate')} />
             {fieldErr('f-enddate')}
-            <span className="hint">{draft.endDate ? formatDateKo(draft.endDate) : ' '}</span>
+            <span className="hint">{draft.endDate ? formatDateKo(draft.endDate) : ' '}</span>
           </label>
         </details>
-      </section>
-
-      <section className="card">
-        <h2>장소·대상·주관</h2>
-        <div className="grid-3">
-          <label htmlFor="f-venue">
-            장소
-            <input id="f-venue" value={draft.venueName} onChange={(e) => set({ venueName: e.target.value })} placeholder="예: ○○관 101호" />
-          </label>
+        <label htmlFor="f-purpose">
+          목적 {importedTag('f-purpose')}
+          <textarea id="f-purpose" rows={2} value={draft.purpose} onChange={(e) => set({ purpose: e.target.value })} />
+        </label>
+        <label htmlFor="f-summary">
+          개요 {importedTag('f-summary')}
+          <textarea id="f-summary" rows={3} value={draft.summary} onChange={(e) => set({ summary: e.target.value })} />
+        </label>
+        <div className="grid-2">
           <label htmlFor="f-venuekind">
-            장소 종류
+            장소 종류 {importedTag('f-venuekind')}
             <select id="f-venuekind" value={draft.venueKind} onChange={(e) => set({ venueKind: e.target.value as VenueKind })}>
               {VENUE_KINDS.map((k) => (
                 <option key={k}>{k}</option>
@@ -622,38 +708,45 @@ export default function EventFormPage() {
             </select>
           </label>
           <label htmlFor="f-map">
-            지도 링크
+            지도 링크 {importedTag('f-map')}
             <input id="f-map" value={draft.mapUrl} onChange={(e) => set({ mapUrl: e.target.value })} inputMode="url" />
           </label>
         </div>
         <div className="grid-3">
           <label htmlFor="f-aud">
-            대상
+            대상 {importedTag('f-aud')}
             <input id="f-aud" value={draft.audienceDesc} onChange={(e) => set({ audienceDesc: e.target.value })} placeholder="예: 교원·직원·대학원생" />
           </label>
           <label htmlFor="f-cap">
-            인원(명)
+            인원(명) {importedTag('f-cap')}
             <input id="f-cap" type="number" min={0} value={draft.capacity} onChange={(e) => set({ capacity: e.target.value })} />
           </label>
           <label className="check check-inline">
-            <input type="checkbox" checked={draft.external} onChange={(e) => set({ external: e.target.checked })} />
-            학외 참석자 포함
+            <input id="f-external" type="checkbox" checked={draft.external} onChange={(e) => set({ external: e.target.checked })} />
+            학외 참석자 포함 {importedTag('f-external')}
           </label>
         </div>
         <div className="grid-2">
           <label htmlFor="f-dept">
-            주관 부서
+            주관 부서 {importedTag('f-dept')}
             <input id="f-dept" value={draft.department} onChange={(e) => set({ department: e.target.value })} />
           </label>
           <label htmlFor="f-cohosts">
-            공동 주최 (쉼표로 구분)
+            공동 주최 (쉼표로 구분) {importedTag('f-cohosts')}
             <input id="f-cohosts" value={draft.coHosts} onChange={(e) => set({ coHosts: e.target.value })} />
           </label>
         </div>
-      </section>
+        <label htmlFor="f-notes">
+          메모 {importedTag('f-notes')}
+          <textarea id="f-notes" rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
+        </label>
+      </details>
 
-      <section className="card">
-        <h2>프로그램</h2>
+      <details className="card fold" {...foldProps('program')}>
+        <summary id={PROGRAM_TARGET}>
+          <h2 className="fold-title">프로그램</h2>{' '}
+          <span className="small muted">{draft.program.length > 0 ? `${draft.program.length}행` : '진행 순서 표'}</span> {importedTag(PROGRAM_TARGET)}
+        </summary>
         <label className="check">
           <input type="checkbox" checked={programExtra} onChange={(e) => setProgramExtra(e.target.checked)} />
           구획·비고·발표(소속·주제) 칸 보이기
@@ -762,12 +855,16 @@ export default function EventFormPage() {
         >
           프로그램 행 추가
         </button>
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>예산</h2>
+      <details className="card fold" {...foldProps('budget')}>
+        <summary id={BUDGET_TARGET}>
+          <h2 className="fold-title">예산</h2>{' '}
+          <span className="small muted">{draft.budget.length > 0 ? `${draft.budget.length}행 · 합계 ${formatWon(total)}` : '재원·예산 표'}</span>{' '}
+          {importedTag(BUDGET_TARGET)}
+        </summary>
         <label htmlFor="f-source">
-          재원
+          재원 {importedTag('f-source')}
           <input id="f-source" value={draft.budgetSource} onChange={(e) => set({ budgetSource: e.target.value })} placeholder="예: ○○사업비" />
         </label>
         <p className="small muted">
@@ -776,7 +873,7 @@ export default function EventFormPage() {
         </p>
         {overCount > 0 && (
           <p className="small warn-text" role="status">
-            <Badge tone="warn">주의</Badge> 양식 묶음의 1인당 단가 한도를 넘는 행이 {overCount}개 있습니다. 저장은 됩니다.
+            <Badge tone="warn">주의</Badge> 문서 서식에 정한 1인당 단가 한도를 넘는 행이 {overCount}개 있습니다. 저장은 됩니다.
           </p>
         )}
         <div className="table-wrap">
@@ -890,21 +987,22 @@ export default function EventFormPage() {
         >
           예산 행 추가
         </button>
-      </section>
+      </details>
 
-      <section className="card">
-        <h2>모듈·메모</h2>
+      <section className="card" id="f-modules" tabIndex={-1}>
+        <h2>만들 문서 고르기</h2>
+        {modules.length === 0 && <p className="small muted">고를 문서 목록을 불러오지 못했습니다.</p>}
         {modules.length > 0 && (
           <fieldset>
-            <legend>이 행사에서 쓸 모듈</legend>
-            <p className="small muted">고른 모듈의 업무만 일정표에 들어가고, [6종 모두 만들기]도 고른 문서만 만듭니다.</p>
+            <legend className="sr-only">만들 문서 고르기</legend>
+            <p className="small muted">고른 문서·기능의 업무만 일정표에 들어가고, [문서 한꺼번에 만들기]도 고른 문서만 만듭니다.</p>
             <div className="check-list">
               {moduleGroups.open.map((m) => moduleCheck(m))}
             </div>
             {moduleGroups.preview.length > 0 && (
               <div className="module-group">
                 <p className="small">
-                  <Badge tone="warn">미리 써 보기</Badge> 설정에서 미리 열어 둔 모듈입니다. 완성 전이라 화면과 저장 방식이 바뀔 수 있으니, 실제 행사에
+                  <Badge tone="warn">미리 써 보기</Badge> 설정에서 미리 열어 둔 기능입니다. 완성 전이라 화면과 저장 방식이 바뀔 수 있으니, 실제 행사에
                   쓸 때는 결과를 꼭 확인하세요.
                 </p>
                 <div className="check-list">{moduleGroups.preview.map((m) => moduleCheck(m, 'preview'))}</div>
@@ -912,7 +1010,7 @@ export default function EventFormPage() {
             )}
             {moduleGroups.closed.length > 0 && (
               <details className="module-group">
-                <summary>아직 공개 전인 모듈 ({moduleGroups.closed.length})</summary>
+                <summary>아직 공개 전인 기능 ({moduleGroups.closed.length})</summary>
                 <p className="small muted">
                   다음 단계에 열릴 기능이라 지금은 고를 수 없습니다. 미리 써 보려면 설정의 '미리 써 보기'에서 여세요.
                 </p>
@@ -921,29 +1019,48 @@ export default function EventFormPage() {
             )}
           </fieldset>
         )}
-        <label htmlFor="f-bundle">
-          양식 묶음
-          <select id="f-bundle" value={draft.templateBundle} onChange={(e) => set({ templateBundle: e.target.value })}>
-            {!isEdit && <option value="">설정의 기본 묶음{defaultBundle ? ` (${bundles.find((b) => b.id === defaultBundle)?.name ?? defaultBundle})` : ''}</option>}
-            {draft.templateBundle && !knownBundle && (
-              <option value={draft.templateBundle}>
-                {bundles.length > 0 ? `${draft.templateBundle} (목록에 없는 묶음)` : draft.templateBundle}
-              </option>
-            )}
-            {bundles.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-                {b.builtin ? ' (내장)' : ''}
-              </option>
-            ))}
-          </select>
-          <span className="hint">문서를 만들고 내보낼 때 쓰는 서식·지침·단가 한도 묶음입니다.</span>
-        </label>
-        <label htmlFor="f-notes">
-          메모
-          <textarea id="f-notes" rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
-        </label>
       </section>
+
+      <details className="card fold" {...foldProps('advanced')}>
+        <summary>
+          <h2 className="fold-title">고급</h2> <span className="small muted">문서 서식</span>
+        </summary>
+        <div className="row-gap wrap">
+          <span>
+            문서 서식: <strong>{bundleLine(draft.templateBundle, defaultBundle, bundleName)}</strong>
+          </span>
+          <button
+            type="button"
+            className="secondary small-btn"
+            aria-expanded={bundlePicking}
+            aria-controls="f-bundle"
+            onClick={() => setBundlePicking((v) => !v)}
+          >
+            {bundlePicking ? '닫기' : '바꾸기'}
+          </button>
+        </div>
+        <p className="small muted">대부분은 기본으로 충분합니다. 부서마다 다른 한글 서식을 쓸 때만 바꾸세요.</p>
+        {bundlePicking && (
+          <label htmlFor="f-bundle">
+            쓸 문서 서식
+            <select id="f-bundle" value={draft.templateBundle} onChange={(e) => set({ templateBundle: e.target.value })}>
+              {!isEdit && <option value="">기본{defaultBundle ? ` (${bundleName(defaultBundle) ?? defaultBundle})` : ''}</option>}
+              {draft.templateBundle && !knownBundle && (
+                <option value={draft.templateBundle}>
+                  {bundles.length > 0 ? `${draft.templateBundle} (목록에 없는 서식)` : draft.templateBundle}
+                </option>
+              )}
+              {bundles.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {b.builtin ? ' (내장)' : ''}
+                </option>
+              ))}
+            </select>
+            <span className="hint">서식 모음은 설정의 '양식 묶음'에서 만들고 고칩니다.</span>
+          </label>
+        )}
+      </details>
 
       <div className="actions sticky-actions">
         <span className="muted small">
@@ -961,7 +1078,7 @@ export default function EventFormPage() {
           </span>
         )}
         <button type="submit" disabled={busy}>
-          {busy ? '저장 중…' : isEdit ? '저장' : '만들기'}
+          {busy ? '저장 중…' : savedId ? '참고 자료 다시 저장' : isEdit ? '저장' : '만들기'}
         </button>
       </div>
       <LeaveGuardDialog guard={guard} saveLabel={isEdit ? '저장' : '만들기'} what="입력한 내용" />

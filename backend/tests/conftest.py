@@ -34,3 +34,15 @@ def _clean_module_hooks():
     _reset()
     yield
     _reset()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_os_dialogs(monkeypatch):
+    """폴더 선택 창·폴더 열기가 시험 중 대표 화면에 실제로 뜨지 않게, 실행부를 기본으로 막는다.
+    test_oslocal.py처럼 시험이 직접 가짜를 넣으면 그 값이 이긴다."""
+    from app import oslocal
+
+    def _blocked(argv, *, timeout, env=None):
+        raise OSError("시험 중에는 운영체제 창을 띄우지 않는다")
+
+    monkeypatch.setattr(oslocal, "run_command", _blocked)

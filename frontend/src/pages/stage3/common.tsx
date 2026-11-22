@@ -17,6 +17,7 @@ import {
   type ModuleView,
 } from '../../api'
 import { Badge, ErrorBox, InfoBox } from '../../components'
+import { AiConsole, AiElapsed } from '../../components/AiConsole'
 import './stage3.css'
 
 // ---- 경로 ---------------------------------------------------------------------------
@@ -333,7 +334,10 @@ export function JobLine({
           ) : (
             <Badge tone="info">진행</Badge>
           )}
-          <span className={`small${job.state === 'failed' ? ' error-text' : ''}`}>{jobStatusText(job)}</span>
+          <span className={`small${job.state === 'failed' ? ' error-text' : ''}`}>
+            {jobStatusText(job)}
+            <AiElapsed job={job} />
+          </span>
         </>
       )}
       {running && onCancel && (
@@ -342,6 +346,7 @@ export function JobLine({
         </button>
       )}
       {error && <span className="small error-text">{error}</span>}
+      <AiConsole job={job} />
     </div>
   )
 }

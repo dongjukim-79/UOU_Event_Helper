@@ -19,6 +19,7 @@ from app.contracts import (OfficialHead, PlannedTask, PrivateNames, RosterFile, 
 from app.docs import store as ds
 from app.events.schema import Event
 from app.events.store import SCHEDULE_FILE, EventStore
+from app.importer.references import ReferenceText, for_prompt as references_for_prompt
 from app.modules import registry
 from app.modules.manifest import ModuleManifest
 from app.pipeline import ext
@@ -61,6 +62,8 @@ class DocContext:
     # 7단계(P-10, 질문 16): 결과보고 사실 묶음(contracts.ReportFacts — app.report가 pipeline.ext.FACTS에 등록한
     # 함수가 앞 단계 산출물 메타만 읽어 만든다). 지침 값(build_values)과 블록(BlockContext)이 같은 값을 쓴다
     report_facts: object | None = None
+    # 새 행사 가져오기(docs/event-import-design.md 4-2): 행사 폴더 references/의 참고 글(초안·재작성 요청에만 붙인다)
+    references: list[ReferenceText] = field(default_factory=list)
 
     @property
     def module_id(self) -> str:
@@ -164,7 +167,7 @@ def build_context(event: Event, folder: Path, settings: Settings, config_dir: Pa
                       inputs=inputs, related=related, names=names, tasks=list(view.tasks), holiday_set=hs,
                       manual_dates=manual_dates(sf), today=today,
                       check_related=ds.check_related_inputs(folder, module_id), roster=roster,
-                      report_facts=facts)
+                      report_facts=facts, references=references_for_prompt(folder, module_id))
 
 
 def load_context(store: EventStore, settings: Settings, config_dir: Path, event_id: str, module_id: str,

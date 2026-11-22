@@ -8,10 +8,12 @@ import {
   isCliKind,
   PROVIDER_KIND_LABELS,
   providerSecretName,
+  type ModelList,
   type ProviderConfig,
   type ProviderKind,
   type ProviderStatus,
 } from './api'
+import { CUSTOM_MODEL, limitsChanged, modelChoices } from './aiSettingsLogic'
 import { Badge } from './components'
 import { splitErrorDetail } from './pages/doc/docText'
 
@@ -74,12 +76,150 @@ export function ProviderKindOptions({ only }: { only?: 'api' } = {}) {
   )
 }
 
-/** 모델 칸 자리표시 — 회사 안내에 나오는 모델 이름 꼴의 예시. */
+/** 모델 칸 자리표시(직접 입력할 때) — 회사 안내에 나오는 모델 이름 꼴의 예시. */
 const MODEL_EXAMPLES: Partial<Record<ProviderKind, string>> = {
   api_anthropic: '예: claude-sonnet-4-5',
   api_openai: '예: gpt-5',
   api_gemini: '예: gemini-2.5-pro',
   openai_compat: '비워 두면 서버의 첫 모델',
+}
+
+/** [연결 시험]이 끝나면 위쪽 막대의 AI 상태 칩이 다시 읽도록 알린다(App.tsx가 듣는다). */
+export const AI_STATUS_EVENT = 'uoueh:ai-status'
+
+// 같은 화면에서 칸을 다시 그릴 때마다 서버에 묻지 않게(서버도 캐시한다) — 공급자·종류·키 유무별로 한 번
+const modelCache = new Map<string, ModelList>()
+
+/**
+ * 모델 고르기(피드백 1.2) — 맨 위 '기본(권장)'(값 비움 = 지금 저장 형식), 설치된 프로그램·서버에서 읽은 목록,
+ * 예전에 직접 적어 둔 값(목록에 없어도 보존), 맨 끝 '직접 입력…'.
+ */
+export function ModelSelect({
+  providerId,
+  kind,
+  value,
+  onChange,
+  keyPresent = false,
+}: {
+  providerId: string
+  kind: ProviderKind
+  value: string
+  onChange: (model: string) => void
+  keyPresent?: boolean
+}) {
+  const uid = useId()
+  const cacheKey = `${providerId}|${kind}|${keyPresent ? 'k' : ''}`
+  const [list, setList] = useState<ModelList | null>(() => modelCache.get(cacheKey) ?? null)
+  const [custom, setCustom] = useState(false)
+  useEffect(() => {
+    const hit = modelCache.get(cacheKey)
+    if (hit) {
+      setList(hit)
+      return
+    }
+    let alive = true
+    setList(null)
+    api
+      .providerModels(providerId, kind)
+      .then((l) => {
+        modelCache.set(cacheKey, l)
+        if (alive) setList(l)
+      })
+      .catch(() => {
+        if (alive) setList({ kind, models: [], source: 'none', note: '모델 목록을 받지 못했습니다. 기본(권장)으로 두면 됩니다.' })
+      })
+    return () => {
+      alive = false
+    }
+  }, [cacheKey, providerId, kind])
+
+  const choices = modelChoices(kind, list?.models ?? [], value)
+  return (
+    <div className="model-select">
+      <label htmlFor={`${uid}-model`}>
+        모델
+        <select
+          id={`${uid}-model`}
+          value={custom ? CUSTOM_MODEL : value}
+          onChange={(e) => {
+            if (e.target.value === CUSTOM_MODEL) {
+              setCustom(true)
+              return
+            }
+            setCustom(false)
+            onChange(e.target.value)
+          }}
+        >
+          {choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!list && <p className="small muted">목록을 읽는 중…</p>}
+      {list?.note && <p className="small muted">{list.note}</p>}
+      {custom && (
+        <label htmlFor={`${uid}-custom`}>
+          모델 이름 직접 입력 (고급)
+          <input
+            id={`${uid}-custom`}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={MODEL_EXAMPLES[kind] ?? ''}
+            spellCheck={false}
+            autoFocus
+          />
+        </label>
+      )}
+    </div>
+  )
+}
+
+/** 동시 실행 수·제한 시간(피드백 1.3) — 평소에는 접어 두고, 기본값과 다르면 머리에 '바꾼 값 있음'. */
+export function ProviderLimits({ value, onChange }: { value: ProviderConfig; onChange: (p: ProviderConfig) => void }) {
+  const uid = useId()
+  const defConc = defaultConcurrencyFor(value.kind)
+  const defTimeout = defaultTimeoutFor(value.kind)
+  const changed = limitsChanged(value.concurrency, value.timeout_s, defConc, defTimeout)
+  return (
+    <details className="fold provider-limits">
+      <summary>
+        고급 — 동시 실행 수·제한 시간 (문제가 있을 때만){changed && <span className="warn-text"> · 바꾼 값 있음</span>}
+      </summary>
+      <div className="grid-2">
+        <label htmlFor={`${uid}-conc`}>
+          동시 실행 수
+          <input
+            id={`${uid}-conc`}
+            type="number"
+            min={1}
+            max={8}
+            value={value.concurrency}
+            onChange={(e) => onChange({ ...value, concurrency: Math.min(8, Math.max(1, Number(e.target.value) || 1)) })}
+          />
+          <span className="small muted">AI에게 동시에 몇 개까지 맡길지. 구독은 1 권장 (기본 {defConc})</span>
+        </label>
+        <label htmlFor={`${uid}-timeout`}>
+          제한 시간(초)
+          <input
+            id={`${uid}-timeout`}
+            type="number"
+            min={5}
+            step={5}
+            value={value.timeout_s}
+            onChange={(e) => onChange({ ...value, timeout_s: Math.max(5, Number(e.target.value) || defTimeout) })}
+          />
+          <span className="small muted">이 시간 안에 답이 없으면 실패로 처리 (기본 {defTimeout}초)</span>
+        </label>
+      </div>
+      {changed && (
+        <button type="button" className="secondary small-btn" onClick={() => onChange({ ...value, concurrency: defConc, timeout_s: defTimeout })}>
+          기본값으로 되돌리기
+        </button>
+      )}
+    </details>
+  )
 }
 
 /** 안내 한 줄 — `…`로 감싼 명령은 역따옴표 없이 명령 상자(code)로 그린다. */
@@ -108,10 +248,14 @@ interface FieldsProps {
   onChange: (p: ProviderConfig) => void
   /** 'api'면 종류 고르기에 API 넷만 보인다(처음 실행의 고급·옵션 — 위 라디오의 구독 CLI와 겹치지 않게). */
   kinds?: 'api'
+  /** 이름·종류 칸을 숨긴다(설정 'AI' 칸 — 종류는 위 라디오로 고른다). */
+  compact?: boolean
+  /** API 키가 저장돼 있는가 — 바뀌면 모델 목록을 다시 받는다 */
+  keyPresent?: boolean
 }
 
-/** 종류별 입력칸 (이름·종류·주소·모델·옵션·동시 실행·제한 시간) */
-export function ProviderFields({ value, onChange, kinds }: FieldsProps) {
+/** 종류별 입력칸 (이름·종류·주소·모델·옵션, 접힌 고급: 동시 실행·제한 시간) */
+export function ProviderFields({ value, onChange, kinds, compact, keyPresent }: FieldsProps) {
   const uid = useId()
   const set = (patch: Partial<ProviderConfig>) => onChange({ ...value, ...patch })
   const isCli = isCliKind(value.kind)
@@ -119,6 +263,7 @@ export function ProviderFields({ value, onChange, kinds }: FieldsProps) {
 
   return (
     <div className="provider-fields">
+      {!compact && (
       <div className="grid-2">
         <label htmlFor={`${uid}-name`}>
           표시 이름
@@ -135,6 +280,7 @@ export function ProviderFields({ value, onChange, kinds }: FieldsProps) {
           </select>
         </label>
       </div>
+      )}
       {!isCli && (
         <label htmlFor={`${uid}-url`}>
           주소 {value.kind === 'openai_compat' ? '(필수)' : '(선택 — 비우면 공식 주소)'}
@@ -148,17 +294,14 @@ export function ProviderFields({ value, onChange, kinds }: FieldsProps) {
           />
         </label>
       )}
-      <label htmlFor={`${uid}-model`}>
-        모델 {isCli ? '(선택 — 비우면 CLI 기본)' : isApi ? '(필수)' : '(선택)'}
-        <input
-          id={`${uid}-model`}
-          value={value.model ?? ''}
-          onChange={(e) => set({ model: e.target.value })}
-          placeholder={MODEL_EXAMPLES[value.kind] ?? ''}
-          required={isApi}
-          spellCheck={false}
-        />
-      </label>
+      <ModelSelect
+        key={value.kind}
+        providerId={value.id}
+        kind={value.kind}
+        value={value.model ?? ''}
+        onChange={(model) => set({ model })}
+        keyPresent={keyPresent}
+      />
       {value.kind === 'openai_compat' && (
         <label className="check">
           <input
@@ -169,33 +312,10 @@ export function ProviderFields({ value, onChange, kinds }: FieldsProps) {
           생각 모드 끄기 (응답이 빨라집니다)
         </label>
       )}
-      {isCli && <p className="small muted">이 PC에 해당 CLI가 설치되고 구독 계정으로 로그인돼 있어야 합니다. 키를 따로 넣지 않습니다. [연결 시험]으로 설치·판 번호·로그인을 확인합니다.</p>}
+      {isCli && <p className="small muted">이 PC에 프로그램을 설치하고 구독 계정으로 로그인해 두면 됩니다. 키는 넣지 않습니다.</p>}
       {isApi && <p className="small muted">고급·옵션: API 키는 아래 키 칸에서 따로 저장합니다(설정 파일에는 남지 않습니다). 사용량만큼 요금이 듭니다.</p>}
       {value.kind === 'openai_compat' && <p className="small muted">고급·옵션: OpenAI 호환 API를 내는 주소라면 어디든 씁니다.</p>}
-      <div className="grid-2">
-        <label htmlFor={`${uid}-conc`}>
-          동시 실행 수
-          <input
-            id={`${uid}-conc`}
-            type="number"
-            min={1}
-            max={8}
-            value={value.concurrency}
-            onChange={(e) => set({ concurrency: Math.min(8, Math.max(1, Number(e.target.value) || 1)) })}
-          />
-        </label>
-        <label htmlFor={`${uid}-timeout`}>
-          제한 시간(초)
-          <input
-            id={`${uid}-timeout`}
-            type="number"
-            min={5}
-            step={5}
-            value={value.timeout_s}
-            onChange={(e) => set({ timeout_s: Math.max(5, Number(e.target.value) || defaultTimeoutFor(value.kind)) })}
-          />
-        </label>
-      </div>
+      <ProviderLimits value={value} onChange={onChange} />
     </div>
   )
 }
@@ -364,6 +484,7 @@ export function ProviderCheckButton({
       const st = useSaved ? await api.checkProvider(provider.id) : await api.checkProviderConfig(normalizeProvider(provider))
       setStatus(st)
       onResult?.(st)
+      window.dispatchEvent(new Event(AI_STATUS_EVENT)) // 위쪽 막대 상태 칩을 다시 읽게
     } catch (e) {
       setErr(errorMessage(e))
     } finally {

@@ -12,6 +12,17 @@ export default function EventListPage() {
   const [restoring, setRestoring] = useState<string | null>(null)
   const [restoreErr, setRestoreErr] = useState<string | null>(null)
   const navigate = useNavigate()
+  const [folderErr, setFolderErr] = useState<string | null>(null)
+
+  const openFolder = async (folder: string) => {
+    setFolderErr(null)
+    try {
+      const r = await api.openFolder({ folder })
+      if (!r.ok) setFolderErr(r.error ?? '폴더를 열지 못했습니다.')
+    } catch (e) {
+      setFolderErr(errorMessage(e))
+    }
+  }
 
   const load = useCallback(() => {
     api
@@ -70,14 +81,23 @@ export default function EventListPage() {
       )}
       {broken.length > 0 && (
         <div className="notice notice-error" role="alert">
-          <strong>읽지 못한 행사 폴더 {broken.length}건:</strong> event.json을 확인하세요.
-          <ul>
+          <strong>읽지 못한 행사 {broken.length}건:</strong> 행사 정보 파일이 손상됐습니다. 폴더를 열어 확인하거나, 다른 PC의 사본으로 바꿔
+          넣으세요.
+          <ul className="plain-list">
             {broken.map((s) => (
-              <li key={s.folder}>
-                {s.folder} — {s.reason}
+              <li key={s.folder} className="row-gap wrap broken-row">
+                <span>{s.folder}</span>
+                <button type="button" className="secondary small-btn" onClick={() => void openFolder(s.folder)}>
+                  폴더 열기
+                </button>
+                <details className="small">
+                  <summary>자세히</summary>
+                  {s.reason}
+                </details>
               </li>
             ))}
           </ul>
+          {folderErr && <p className="small error-text">{folderErr}</p>}
         </div>
       )}
       {!error && !events && <p className="muted">불러오는 중…</p>}
@@ -105,9 +125,7 @@ export default function EventListPage() {
                 <tr key={ev.id} className={ev.d_day < 0 ? 'past' : undefined}>
                   <td className="stack-title" data-label="행사명">
                     <Link to={`/events/${encodeURIComponent(ev.id)}`}>{ev.title}</Link>
-                    <div className="small muted">
-                      {ev.kind} · {ev.folder}
-                    </div>
+                    <div className="small muted">{ev.kind}</div>
                     {ev.new_drafts && ev.new_drafts.length > 0 && (
                       <div className="small">
                         <Badge tone="info">새 초안 있음</Badge> {ev.new_drafts.join(', ')}
@@ -129,7 +147,7 @@ export default function EventListPage() {
         </div>
       )}
       {events && events.length > 0 && (
-        <p className="small muted">행사를 복제하거나 지우려면 행사를 열고 위쪽의 [복제해 새 행사]·[행사 지우기]를 누르세요.</p>
+        <p className="small muted">행사를 복제하려면 행사를 열고 위쪽의 [복제해 새 행사]를, 지우려면 맨 아래 '위험 구역'의 [행사 지우기]를 누르세요.</p>
       )}
       {trash.length > 0 && (
         <details className="card trash-list">

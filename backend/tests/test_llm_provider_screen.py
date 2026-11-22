@@ -38,7 +38,7 @@ def test_provider_kinds_order_matches_backend():
     assert _list_literal("CLI_PROVIDER_KINDS") == list(base.CLI_KINDS)
     assert _list_literal("API_PROVIDER_KINDS") == list(base.API_KINDS)
     assert "export const PROVIDER_KINDS = [...CLI_PROVIDER_KINDS, ...API_PROVIDER_KINDS]" in API
-    assert "cli_claude: '클로드 (기본 · 구독 CLI)'" in API
+    assert "cli_claude: '클로드 (기본 · 구독 계정)'" in API
     assert "openai_compat: 'OpenAI 호환 API 주소'" in API
     assert f"DEFAULT_TIMEOUT_CLI_S = {int(base.DEFAULT_TIMEOUT_CLI_S)}" in API
     assert f"DEFAULT_TIMEOUT_API_S = {int(base.DEFAULT_TIMEOUT_API_S)}" in API

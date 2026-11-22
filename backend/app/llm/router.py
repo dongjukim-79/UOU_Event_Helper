@@ -5,10 +5,12 @@
 """
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from typing import Any
 
 from app.contracts import Settings
+from app.llm import progress
 from app.llm.base import GenRequest, GenResult, ProviderConfig, ProviderError, ProviderStatus
 from app.llm.providers import make_provider
 from app.llm.queue import ProviderQueue, default_queue
@@ -43,8 +45,24 @@ async def generate(settings: Settings, module_id: str | None, req: GenRequest, *
     getter = secret_getter or _default_secret
     provider = make_provider(config, getter(config.id))
     q = queue or default_queue
+    # AI 작업 화면(app.llm.progress): CLI 공급자는 스스로 진행을 쓴다. API 공급자는 이번엔 스트리밍하지 않으므로
+    # '응답을 기다리는 중'과 받은 결과만 적는다.
+    w = None if config.kind.startswith("cli_") else progress.writer()
     async with q.slot(config):
-        result = await provider.generate(req)
+        if w is not None:
+            w.status("AI 서버에 요청을 보냈습니다 — 응답을 기다리는 중…")
+        started = time.monotonic()
+        try:
+            result = await provider.generate(req)
+        except ProviderError as e:
+            if w is not None:
+                w.line("멈춤: " + str(e)[:500])
+            raise
+    if w is not None:
+        u = result.usage
+        tok = (f" · 토큰 입력 {u.input_tokens or 0:,} · 출력 {u.output_tokens or 0:,}"
+               if (u.input_tokens or u.output_tokens) else "")
+        w.line(f"응답을 받았습니다 — {time.monotonic() - started:.0f}초{tok}")
     update: dict[str, Any] = {"provider_id": config.id}
     return result.model_copy(update=update)
 

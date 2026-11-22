@@ -105,6 +105,10 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1   # 윈도우
 
 예시 행사로 살펴보려면 [`examples/sample-event`](examples/sample-event) 폴더를 행사 루트에 복사한다([`examples/README.md`](examples/README.md)).
 
+## 새 행사 — 자료에서 가져오기
+
+'새 행사' 화면 맨 위 **자료에서 가져오기** 칸에 이미 만든 계획서·예산안, 지난 행사 폴더, 예전 문서(HWP·HWPX·DOCX·XLSX·PPTX·PDF·그림·zip)를 끌어다 놓거나 [파일 선택]·[폴더 선택]으로 고른 뒤 [분석해서 채우기]를 누른다. 고른 AI가 행사 이름·날짜·장소·프로그램·예산 등을 읽어 확인 판에 출처와 함께 보여 주고, 체크한 값만 칸에 들어간다. 자료에 없거나 직접 정해야 하는 것(날짜 등)은 '정해야 할 것'으로 남는다. 지난 행사 폴더의 명단·영수증은 읽지 않으며, 원하면 가져온 문서를 새 행사의 참고 자료로 남겨 계획서 초안 작성에 쓴다. 자세한 동작은 [`docs/event-import-design.md`](docs/event-import-design.md).
+
 ## 선택: Claude 데스크톱·Claude Code 커넥터
 
 Claude 데스크톱(또는 Claude Code) 대화창에서 "2차 공유회 계획서 초안 써서 저장해 줘"처럼 말하면, Claude가 행사도우미의 행사 사실·작성 지침을 읽고 계획서·협조 공문 초안을 **새 초안(생성본)** 으로 저장하게 하는 MCP 커넥터다. 설계는 [`docs/mcp-design.md`](docs/mcp-design.md).

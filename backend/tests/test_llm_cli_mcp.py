@@ -17,6 +17,7 @@ from app.llm import cli as cli_mod
 from app.llm.base import GenRequest, Message, ProviderConfig
 from app.llm.cli import GEMINI_NO_MCP_NAME, MCP_OFF_ARGS, CLIProvider, check_cmd_args, mcp_off_supported
 from app.modules.registry import ENV_MODULES
+from tests.cli_fake_support import FakeCliProc
 
 SCHEMA = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
 KINDS = ("cli_claude", "cli_codex", "cli_gemini")
@@ -155,19 +156,9 @@ def test_probe_help_missing_binary_returns_none():
 
 # ---- 생성 경로: 사용자 MCP 끄기 ----------------------------------------------------------
 
-class FakeProc:
+class FakeProc(FakeCliProc):
     def __init__(self, stdout=b"", code=0):
-        self._out, self.returncode, self.stdin_data = stdout, code, None
-
-    async def communicate(self, data=None):
-        self.stdin_data = data
-        return self._out, b""
-
-    def kill(self):
-        pass
-
-    async def wait(self):
-        return self.returncode
+        super().__init__(stdout, b"", code)
 
 
 OUT = {
@@ -362,3 +353,10 @@ async def test_fake_cli_control_without_mcp_off_starts_servers(kind, fake_cli_ho
 async def test_fake_cli_check_reports_supported(fake_cli_home):
     st = await CLIProvider(ProviderConfig(id="x", kind="cli_gemini")).check()
     assert st.ok and "사용자 MCP 서버 끔" in st.detail and _markers(fake_cli_home) == []
+
+
+async def test_fake_cli_check_first_line_is_plain(fake_cli_home):
+    """연결 시험 성공 첫 줄은 쉬운 말만 — 판 번호·MCP 원문은 화면이 접는 DETAIL_SEP 뒤에 둔다."""
+    st = await CLIProvider(ProviderConfig(id="x", kind="cli_gemini")).check()
+    head, _, rest = st.detail.partition(cli_mod.DETAIL_SEP)
+    assert st.ok and head == "바로 쓸 수 있습니다" and "MCP" not in head and "MCP" in rest
