@@ -13,8 +13,7 @@ import {
   DOC_MODULES,
   downloadFile,
   errorMessage,
-  isJobFinished,
-  jobStatusText,
+  jobBadgeText,
   type BundleDetail,
   type BundleOptions,
   type BundleUpdate,
@@ -28,6 +27,8 @@ import { Badge, ErrorBox, InfoBox } from '../components'
 import { MarkdownView } from '../components/MarkdownView'
 import { useJob } from '../hooks/useJob'
 import { AiConsole, AiElapsed } from '../components/AiConsole'
+import { BundlePreview, type PreviewDraft } from './bundles/BundlePreview'
+import { draftOfficial, draftOptions } from './bundles/previewLogic'
 
 // 공문 본문 문서 — 기안문 꼴 견본 대신 '공문 두문'(official.json)을 쓴다
 const OFFICIAL_MODULES: ReadonlySet<string> = new Set(['coop_letter', 'venue'])
@@ -211,6 +212,8 @@ export default function BundlesPage() {
   const [newFrom, setNewFrom] = useState('')
   // 편집 칸은 '고급 — 서식 바꾸기' 접이식 안. 주소로 묶음을 열어 왔으면 펼쳐 둔다
   const [advOpen, setAdvOpen] = useState(Boolean(bid))
+  // 미리보기(3.1): 열어 고치는 묶음의 저장 전 값
+  const [draft, setDraft] = useState<PreviewDraft | null>(null)
   useEffect(() => {
     if (bid) setAdvOpen(true)
   }, [bid])
@@ -297,6 +300,9 @@ export default function BundlesPage() {
     })
   }
 
+  // 미리보기는 열어 둔 묶음, 없으면 새 행사 기본 묶음
+  const previewId = selected ?? defaultBundle ?? 'example-default'
+
   return (
     <div className="page">
       <div className="page-head">
@@ -317,6 +323,8 @@ export default function BundlesPage() {
           파일로 주고받습니다. 내장 묶음은 고칠 수 없으니 복제해서 고치세요.
         </p>
       </details>
+      <div className="bundles-layout">
+      <div className="bundles-main">
       <div className="card bundle-current">
         <p>
           지금 새 행사에 쓰는 문서 서식:{' '}
@@ -444,10 +452,21 @@ export default function BundlesPage() {
           onClone={(b) => void clone(b)}
           onExport={(b) => void exportZip(b)}
           onDelete={remove}
+          onDraft={setDraft}
           busy={busy}
         />
       )}
       </details>
+      </div>
+      <aside className="bundles-side" aria-label="미리보기">
+        <BundlePreview
+          bundleId={previewId}
+          bundleName={bundles?.find((b) => b.id === previewId)?.name ?? '기본'}
+          revision={bundles?.find((b) => b.id === previewId)?.sha256 ?? ''}
+          draft={draft}
+        />
+      </aside>
+      </div>
     </div>
   )
 }
@@ -462,6 +481,7 @@ function BundleEditor({
   onClone,
   onExport,
   onDelete,
+  onDraft,
   busy: outerBusy,
 }: {
   bundleId: string
@@ -469,6 +489,8 @@ function BundleEditor({
   onClone: (b: BundleView) => void
   onExport: (b: BundleView) => void
   onDelete: (b: BundleView) => void
+  /** 미리보기에 넘길 저장 전 값(닫히면 null). */
+  onDraft?: (d: PreviewDraft | null) => void
   busy: boolean
 }) {
   const [detail, setDetail] = useState<BundleDetail | null>(null)
@@ -509,6 +531,22 @@ function BundleEditor({
     void load(false)
     onListChanged()
   }, [load, onListChanged])
+
+  // 편집 중인 서식 규칙·공문 두문을 미리보기로(저장 전 값, 서버에 저장하지 않음)
+  useEffect(() => {
+    if (!onDraft || !detail || !form || !base) return
+    const savedOrg = detail.official?.org ?? ''
+    const savedTo = detail.official?.to_default ?? '수신자 참조'
+    const dirty =
+      JSON.stringify(form) !== JSON.stringify(base) || official.org !== savedOrg || official.to_default !== savedTo
+    onDraft({
+      bundleId,
+      options: draftOptions(detail.bundle.options, form),
+      official: draftOfficial(official.org, official.to_default),
+      dirty,
+    })
+  }, [onDraft, bundleId, detail, form, base, official])
+  useEffect(() => () => onDraft?.(null), [onDraft])
 
   if (error && !detail) return <ErrorBox message={error} />
   if (!detail || !form || !base) return <p className="muted">묶음을 불러오는 중…</p>
@@ -1423,8 +1461,8 @@ function TrialPanel({ bundleId, module }: { bundleId: string; module: DocModuleI
       {job && (
         <p className="small" role="status" aria-live="polite">
           {job.state === 'done' ? <Badge tone="ok">끝</Badge> : job.state === 'failed' ? <Badge tone="danger">실패</Badge> : job.state === 'cancelled' ? <Badge>취소됨</Badge> : <Badge tone="info">진행 중</Badge>}{' '}
-          {/* 끝·취소는 배지로 충분하다(같은 말을 두 번 쓰지 않는다). 실패는 이유를 붙인다. */}
-          {(!isJobFinished(job) || job.state === 'failed') && jobStatusText(job)}
+          {/* 끝·실패·취소는 배지가 상태를 말한다(같은 말을 두 번 쓰지 않는다). 실패는 까닭만 붙인다. */}
+          {jobBadgeText(job)}
           <AiElapsed job={job} />
         </p>
       )}

@@ -172,3 +172,28 @@
   gap: var(--space-xs);
   align-items: center;
 }
+
+/* 1.8 [AI로 정리] 요청서·접힌 선택 칸, 요청함 판별 추천 */
+.s7fr-more {
+  margin: var(--space-sm) 0;
+}
+.s7fr-more > summary {
+  cursor: pointer;
+}
+.s7fr-organized {
+  margin-top: var(--space-sm);
+  border: 1px solid var(--color-hairline);
+  border-left: 3px solid var(--color-primary-light);
+  border-radius: 6px;
+  padding: var(--space-sm);
+}
+.s7fr-organized h3 {
+  margin: 0;
+}
+.s7fr-organized textarea,
+.s7fr-organized input[type='text'] {
+  width: 100%;
+}
+.s7ib-verdict {
+  margin: var(--space-xs) 0;
+}

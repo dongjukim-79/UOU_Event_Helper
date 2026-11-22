@@ -14,6 +14,7 @@ import {
   TONE_LABEL,
   TONE_MARK,
   toneCounts,
+  legendTones,
   toneOf,
   weekGroups,
   type Cluster,
@@ -26,13 +27,12 @@ const LANE_PX = 66
 /** 그림 좌우 여백 — 맨 끝 점의 제목이 잘리지 않게 제목 폭의 반. */
 const PLOT_SIDE = LABEL_PX / 2 + 4
 
-const TONES: Tone[] = ['late', 'doing', 'todo', 'done', 'skip']
-
 const BADGE_OF: Record<Tone, 'plain' | 'info' | 'ok' | 'danger'> = {
   done: 'ok',
   doing: 'info',
   todo: 'plain',
   late: 'danger',
+  past: 'plain',
   skip: 'plain',
 }
 
@@ -102,7 +102,7 @@ export default function ScheduleTimeline({
   return (
     <div className="tl">
       <ul className="tl-legend small" aria-label="점 모양 뜻">
-        {TONES.filter((t) => counts[t] > 0 || t !== 'skip').map((t) => (
+        {legendTones(counts).map((t) => (
           <li key={t}>
             <span className={`tl-mark tl-${t}`} aria-hidden="true">
               {TONE_MARK[t]}

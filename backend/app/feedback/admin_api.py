@@ -1,6 +1,6 @@
 """요청함(관리자) API(docs/stage7-design.md 6-2, 2-6·3-3-4~3-3-7, S9·S12~S16·S19). main.py 등록은 통합 갈래가 한다.
 
-| GET    /api/requests/admin/check                       | 관리 열쇠 유무·주소 형식·요청함 ping(판·code_sha)·'확인 전 — 고지로 운영' |
+| GET    /api/requests/admin/check                       | 관리 열쇠 유무·주소 형식·요청함 ping(판·code_sha)·'동의 여부 확인 전 — 미리 알리고 씀' |
 | GET    /api/requests/admin/script                      | 요청함 스크립트 원문(비밀 없음) |
 | POST   /api/requests/admin/key                         | 새 관리 열쇠 → frinbox:default, 응답에 한 번만(no-store). 있으면 {rotate:true} → op=rotate |
 | POST   /api/requests/admin/key/import                  | 기존 열쇠 넣기({key, replace}) → 형식 → (주소 있으면) ping으로 확인 → 저장. 응답에 열쇠 없음 |

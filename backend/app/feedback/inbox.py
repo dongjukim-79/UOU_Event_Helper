@@ -84,6 +84,9 @@ class AnalysisEntry(BaseModel):
     error: str = ""
     provider_id: str = ""
     kind_mismatch: bool = False     # AI 종류가 사람이 고른 종류와 다름(둘 다 보임)
+    # 1.8 판별 '추천'(관리자가 확정 — AI는 상태를 정하지 않는다). 옛 analysis.json에는 없다(None)
+    verdict: str | None = None      # fix · review · hold · out_of_scope
+    verdict_reason: str = ""
     text_sha: str = ""              # 분석한 원문의 해시(원문이 비거나 바뀌면 다시 분석 대상)
 
 
@@ -439,7 +442,7 @@ def import_file(store: InboxStore, content: str, label: str, module_ids: set[str
         data = json.loads(content)
     except ValueError as e:
         raise InboxError(422, "import_format", "기능 요청 파일(.uoufr.json)이 아닙니다.") from e
-    if (not isinstance(data, dict) or data.get("schema") != "uoufr" or data.get("schema_version") != 1
+    if (not isinstance(data, dict) or data.get("schema") != "uoufr" or data.get("schema_version") not in (1, 2)
             or not isinstance(data.get("requests"), list)):
         raise InboxError(422, "import_format", "기능 요청 파일(.uoufr.json) 형식이 아니거나 판이 다릅니다.")
     items = data["requests"]

@@ -2,6 +2,7 @@
 // 실행: node --experimental-strip-types --test frontend/tests/stage7fr.test.mjs (backend pytest가 대신 부른다)
 // 표본은 모두 지어낸 값이다.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as L from '../src/pages/stage7/frScreenLogic.ts'
 
@@ -98,4 +99,59 @@ test('요청 저장 본문: 바뀐 칸만, 상태·답은 함께, 이슈 번호 
   const ed = item('02', { summary_state: 'edited', summary: '고친 요약' })
   assert.equal(L.itemEditOf(ed).summary, '고친 요약')
   assert.deepEqual(L.itemPatchOf(ed, { ...L.itemEditOf(ed), summary: '' }), { summary_edit: '' })
+})
+
+// ---- 1.8 [AI로 정리]·판별 추천 ----
+
+test('요청서: 글 칸이 모두 비면 빈 것 — 보낼 때는 null(원문만)', () => {
+  assert.equal(L.isOrganizedEmpty(null), true)
+  assert.equal(L.isOrganizedEmpty({ ...L.EMPTY_ORGANIZED, kind_guess: 'bug' }), true)
+  assert.equal(L.isOrganizedEmpty({ ...L.EMPTY_ORGANIZED, wish: '  앞으로 옮기기 ' }), false)
+  assert.equal(L.organizedForSend({ ...L.EMPTY_ORGANIZED, title: '   ' }), null)
+  const o = { ...L.EMPTY_ORGANIZED, title: '명단 열 순서' }
+  assert.equal(L.organizedForSend(o), o)
+  // 칸 순서·이름은 서버 봉투(organize.FIELDS)와 같다
+  assert.deepEqual(L.ORGANIZED_FIELDS.map((f) => f.label), ['제목', '무엇이 불편한가', '바라는 것', '재현 순서', '관련 화면'])
+})
+
+test('판별 추천: 쉬운 이름·색·상태 넣기(추천일 뿐 저장은 관리자)', () => {
+  assert.deepEqual(Object.keys(L.VERDICT_LABELS), ['fix', 'review', 'hold', 'out_of_scope', 'duplicate'])
+  for (const label of Object.values(L.VERDICT_LABELS)) assert.doesNotMatch(label, /[A-Za-z]/)
+  assert.equal(L.statusForVerdict('fix'), '채택')
+  assert.equal(L.statusForVerdict('review'), '검토 중')
+  assert.equal(L.statusForVerdict('hold'), '보류')
+  assert.equal(L.statusForVerdict('out_of_scope'), '범위 밖')
+  assert.equal(L.statusForVerdict('duplicate'), '중복')
+  assert.equal(L.statusForVerdict(null), null)
+  assert.equal(L.statusForVerdict('adopt'), null)
+  assert.equal(L.verdictTone('fix'), 'ok')
+  assert.equal(L.verdictTone('duplicate'), 'warn')
+  assert.equal(L.verdictTone(undefined), 'plain')
+})
+
+
+test('쓰던 화면: 경로 틀 대신 쉬운 화면 이름', () => {
+  const nameOf = (id) => ({ plan: '계획서(안)', poster: '포스터' })[id] ?? null
+  assert.equal(L.screenLabel('/events/:id/docs/plan', nameOf), '계획서(안) 문서')
+  assert.equal(L.screenLabel('/events/:id/promo/poster', nameOf), '포스터 홍보')
+  assert.equal(L.screenLabel('/events/:id/docs/zzz', nameOf), '문서 화면')
+  assert.equal(L.screenLabel('/events/:id', nameOf), '행사 화면')
+  assert.equal(L.screenLabel('/settings/'), '설정')
+  assert.equal(L.screenLabel('/events/:id/roster'), '명단')
+  assert.equal(L.screenLabel('/bundles/:bid'), '양식 묶음')
+  assert.equal(L.screenLabel('/weird/path'), '그 밖의 화면')
+  assert.equal(L.screenLabel(null), '—')
+  for (const r of ['/', '/events/:id/retro', '/requests']) assert.ok(!/[/:a-z]/.test(L.screenLabel(r)), r)
+})
+
+test('기능 요청·요청함 화면에 개발자 말이 없다', () => {
+  const read = (f) => readFileSync(new URL(`../src/pages/stage7/${f}`, import.meta.url), 'utf8')
+  const req = read('RequestsPage.tsx')
+  for (const w of ['앱 판', '<dt>OS</dt>', '화면 경로 틀', '행사 이름·id', '<dt>모듈</dt>', '최근 오류 코드']) assert.ok(!req.includes(w), w)
+  assert.ok(req.includes('screenLabel(check.context.route, nameOfModule)'))
+  const setup = read('InboxSetup.tsx')
+  assert.ok(!setup.includes('고지로 운영') && !setup.includes('확인 전이라'))
+  const rep = read('InboxReport.tsx')
+  for (const w of ['<dt>앱 판</dt>', '<th>모듈</th>', '코드 표', 'AI 공급자', '>주입 표시<', '공급자 ${']) assert.ok(!rep.includes(w), w)
+  assert.ok(!read('InboxPage.tsx').includes('코드 표만'))
 })

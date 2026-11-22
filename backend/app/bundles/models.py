@@ -57,3 +57,30 @@ class KindUploadResult(BaseModel):
 class ImportResult(BaseModel):
     view: BundleView
     warnings: list[str] = Field(default_factory=list)
+
+
+class PreviewKind(BaseModel):
+    module_id: str
+    label: str
+
+
+class PreviewRequest(BaseModel):
+    """POST /api/bundles/{id}/preview — 저장 전 값. 보내지 않은 칸은 저장된 값."""
+    module_id: str = Field(min_length=1, max_length=40)
+    options: BundleOptions | None = None
+    official: OfficialHead | None = None
+    use_template: bool = True       # 저장된 견본으로 그릴지(False면 기본 서식)
+
+
+class PreviewPageView(BaseModel):
+    part: str                       # '본문' | '붙임'
+    svg: str
+
+
+class PreviewView(BaseModel):
+    module_id: str
+    pages: list[PreviewPageView]
+    total_pages: int                # 실제 쪽 수(화면에는 앞 몇 쪽만 보낼 수 있음)
+    template: bool                  # 견본으로 그렸는가
+    warnings: list[str] = Field(default_factory=list)
+    cached: bool = False

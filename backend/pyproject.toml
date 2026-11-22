@@ -71,6 +71,8 @@ app = [
     "promo/templates/*.css",
     # 4단계: 홍보물 측정 스크립트(window.__check — render.py가 page.evaluate로 넣는다)
     "promo/*.js",
+    # 내장 공휴일(매년 월력요항으로 갱신해 배포 — schedule/holidays.py)
+    "schedule/data/*.json",
 ]
 
 [tool.pytest.ini_options]

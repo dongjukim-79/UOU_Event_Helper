@@ -5,6 +5,8 @@
   요청함이 같은 `fr_id`를 돌려주므로(시간 초과 뒤 다시 보내기) `sent.json`에 두 번 넣지 않는다.
 - 상태 보기: 탭을 열 때·[새로 고침] 때만 `op=status`(그 토큰 라벨의 행만, 원문 없음)로 상태·관리자 답을 합친다.
 - 파일로 내보내기: 요청함이 없거나 학교망이 막힐 때. 같은 검사를 지난 글만 `기능요청_<YYYYMMDD>_<라벨>.uoufr.json`으로.
+- [AI로 정리](1.8): 보내는 글은 정리본 + 원문 봉투(organize.compose). 요청함 `text` 칸 하나에 담아 스크립트는 그대로.
+  파일은 정리본이 들면 schema_version 2(항목에 envelope 2), 아니면 1.
 """
 from __future__ import annotations
 
@@ -22,12 +24,14 @@ from app.attendee import gas_client as gc
 from app.contracts import FR_ID_RE, FRStatus, SentRequest, Settings
 from app.feedback import connect as code_mod
 from app.feedback import gas as frgas
+from app.feedback import organize as og
 from app.feedback import paths
 from app.feedback import precheck as pc
 
 SENT_FILE = "sent.json"
 FILE_SCHEMA = "uoufr"
-FILE_SCHEMA_VERSION = 1
+FILE_SCHEMA_VERSION = 1             # 정리본 없는 봉투. 정리본이 들면 organize.ENVELOPE_VERSION(2)
+FILE_SCHEMA_VERSIONS = (1, 2)       # 받는 쪽(inbox.import_file)이 읽는 판
 FILE_SUFFIX = ".uoufr.json"
 SENT_MAX = 500
 
@@ -147,7 +151,7 @@ def client(settings: Settings, transport=None) -> gc.GasClient:
 # ---- 보내기 -------------------------------------------------------------------------------------------
 
 def _req_payload(view: pc.CheckView, draft: pc.DraftIn) -> dict:
-    req: dict = {"kind_user": draft.kind_user, "text": view.text, "app_version": pc.app_version()}
+    req: dict = {"kind_user": pc.kind_of(draft), "text": view.text, "app_version": pc.app_version()}
     hint = pc.valid_module_hint(draft.module_hint)
     if hint:
         req["module_hint"] = hint
@@ -180,7 +184,7 @@ def submit(cfg: Path, settings: Settings, draft: pc.DraftIn, *, transport=None) 
     with paths.lock_for(paths.sent_dir(cfg)):
         items = read_sent(cfg)
         if not any(s.fr_id == fr_id for s in items):
-            items.append(SentRequest(fr_id=fr_id, at=at, text=view.text, kind_user=draft.kind_user))
+            items.append(SentRequest(fr_id=fr_id, at=at, text=view.text, kind_user=pc.kind_of(draft)))
             write_sent(cfg, items)
         items = read_sent(cfg)
     return SubmitResult(fr_id=fr_id, at=at, dup=bool(res.get("dup")), text=view.text, sent=items)
@@ -232,10 +236,14 @@ def export_file(settings: Settings, draft: pc.DraftIn, *, today: date, now: date
         raise PrecheckFailed(view)
     label = settings.feature_requests.label or "nolabel"
     item = {"fr_id": pysecrets.token_urlsafe(16)[:22], "at": (now or datetime.now(timezone.utc)).isoformat(),
-            "kind_user": draft.kind_user, "module_hint": pc.valid_module_hint(draft.module_hint), "text": view.text,
+            "kind_user": pc.kind_of(draft), "module_hint": pc.valid_module_hint(draft.module_hint), "text": view.text,
             "context": view.context.model_dump(mode="json") if view.context else None,
             "app_version": pc.app_version()}
-    body = {"schema": FILE_SCHEMA, "schema_version": FILE_SCHEMA_VERSION, "label": label, "requests": [item]}
+    # 정리본이 든 봉투만 판 2 — 정리 없이 보낸 파일은 옛 관리자 앱도 그대로 읽는다(판 1)
+    version = og.envelope_version(view.text)
+    if version >= og.ENVELOPE_VERSION:
+        item["envelope"] = og.ENVELOPE_VERSION
+    body = {"schema": FILE_SCHEMA, "schema_version": version, "label": label, "requests": [item]}
     name = f"기능요청_{today:%Y%m%d}_{label}{FILE_SUFFIX}"
     return FileExport(filename=name, content=json.dumps(body, ensure_ascii=False, indent=2))
 

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { docFileInlineUrl, docFileUrl, downloadFile, type DocView } from '../../api'
 import { Badge } from '../../components'
 import { exportFileName } from './docText'
+import { isExportStale } from './hwpEditorLogic'
 import { EXPORT_ROLE_LABELS, latestExports, shortStamp } from './util'
 
 export interface PdfPreviewProps {
@@ -32,8 +33,9 @@ export default function PdfPreview({ eventId, module, doc, docName, eventTitle, 
   const [dlError, setDlError] = useState<string | null>(null)
   if (pdfs.length === 0) return null
   const cur = pdfs.find((r) => r.file === pick) ?? pdfs[0]
-  // 기안 본문 PDF는 다른 part에서 나오므로 '바뀜' 비교는 본문·붙임만 한다
-  const stale = cur.role !== 'approval_body' && cur.from_sha256 !== doc.sha256
+  // 기안 본문 PDF는 다른 part에서 나오므로 '바뀜' 비교는 본문·붙임만 한다.
+  // 본문은 편집본(있으면)과, 붙임은 늘 AI 초안과 견준다(붙임은 편집본이 있어도 초안에서 만든다)
+  const stale = isExportStale(cur, doc, null)
   const roleLabel = (role: string) => EXPORT_ROLE_LABELS[role] ?? role
   // 같은 파일 이름으로 다시 내보내도 새로 읽게 기록 시각을 붙인다
   const src = `${docFileInlineUrl(eventId, module, cur.file)}&v=${encodeURIComponent(cur.at)}`

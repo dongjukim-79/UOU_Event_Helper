@@ -13,7 +13,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 SCHEMA_VERSION = 2
 # 2: BudgetItem.category·basis, ProgramItem.section·note·affiliation·topic 추가(docs/stage2-design.md 7-1)
 
-EventKind = Literal["세미나", "공유회", "경진대회", "설명회", "워크숍", "기타"]
+# 특강은 2026-11-22에 더했다(옛 저장 값은 그대로 읽힌다 — 새 값만 늘었다)
+EventKind = Literal["세미나", "특강", "공유회", "경진대회", "설명회", "워크숍", "기타"]
 VenueKind = Literal["강의실", "회의실", "강당", "해송홀", "학생회관", "체육관", "외부", "기타"]
 
 WEEKDAYS_KO = "월화수목금토일"

@@ -6,7 +6,7 @@
 | 문서별 입력 바뀜 | field_hashes['@inputs'], '@inputs:<모듈>'(reads_inputs) |
 | 앞선 산출물 바뀜 | artifact_hashes: reads_artifacts 모듈의 현재본 해시 |
 | 양식 묶음 바뀜 | 채택 생성본의 bundle_sha256 ≠ 지금 행사 양식 묶음 해시 |
-| 내보낸 파일 오래됨 | exports[].from_sha256 ≠ sha(현재본) |
+| 내보낸 파일 오래됨 | exports[].from_sha256 ≠ sha(현재본) — 본문(main)은 편집본이 있으면 편집본 해시, 붙임은 늘 초안 해시 |
 | 고정 블록 오래됨 | block_hashes ≠ 지금 원천 값 해시 |
 
 표시만 하고 자동으로 다시 만들지 않는다(결정 7).
@@ -108,12 +108,52 @@ def _artifacts_stale(folder: Path, meta: ArtifactMeta) -> list[str]:
     return out
 
 
+def edited_sha(folder: Path, module_id: str) -> str | None:
+    """화면 편집기 편집본(edited.hwpx) 해시. 없거나 읽지 못하면 None(docs/hwpx-edit-design.md)."""
+    from app.docs import hwpx_edit   # hwpx_edit가 docs.store를 쓰므로 늦게 부른다
+    try:
+        fn = getattr(hwpx_edit, "edited_sha", None)
+        if fn is not None:
+            return fn(folder, module_id)
+        st = hwpx_edit.read_state(folder, module_id)
+        return st.sha256 if st is not None else None
+    except Exception:   # 편집본 쪽 오류로 바뀜 판정이 깨지지 않게(초안 기준으로 본다)
+        return None
+
+
+def export_source_sha(folder: Path, module_id: str, role: str, edited: str | None,
+                      rec: ExportRecord | None = None) -> str | None:
+    """내보내기 기록(role)을 비교할 지금 원천 해시. 내보내기 기록 쪽(pipeline/export.py _export_sync)과 같은 규칙:
+
+    - 본문(main): 편집본이 있으면 편집본 해시(편집본을 그대로 복사·그린 파일), 없으면 초안(document.md) 해시
+    - 붙임(attachment): 늘 초안 해시(붙임 1은 초안 MD에서 만든다)
+    - approval_body·summary: 그 part 원고 해시(그대로)
+    - 예외: 편집본에서 전자결재 본문을 찾지 못해 초안 평문으로 대신 만든 본문 txt(경고
+      EDITED_PLAIN_FALLBACK이 붙은 기록)는 초안에서 만들었으므로 초안 해시와 견준다
+
+    DocNotFound는 부르는 쪽이 받는다.
+    """
+    part = ROLE_PARTS.get(role, ds.MAIN)
+    cur = ds.current_sha(folder, module_id, part)
+    if part == ds.MAIN and role == "main" and edited is not None and not draft_plain_fallback(rec):
+        return edited
+    return cur
+
+
+def draft_plain_fallback(rec: ExportRecord | None) -> bool:
+    """편집본이 있었는데 초안 평문으로 대신 만든 본문 txt 기록인가(내보내기 때 붙인 경고로 안다)."""
+    if rec is None or rec.format != "txt" or rec.role != "main":
+        return False
+    from app.exporter.service import EDITED_PLAIN_FALLBACK   # 내보내기 모듈을 늦게 부른다
+    return EDITED_PLAIN_FALLBACK in rec.warnings
+
+
 def _exports_stale(folder: Path, meta: ArtifactMeta) -> list[ExportRecord]:
     out: list[ExportRecord] = []
+    edited = edited_sha(folder, meta.module_id) if meta.exports else None
     for e in meta.exports:
-        part = ROLE_PARTS.get(e.role, ds.MAIN)
         try:
-            cur = ds.current_sha(folder, meta.module_id, part)
+            cur = export_source_sha(folder, meta.module_id, e.role, edited, e)
         except ds.DocNotFound:
             continue
         if cur != e.from_sha256:
@@ -291,8 +331,20 @@ def doc_flags(event: Event, folder: Path, meta: ArtifactMeta) -> dict:
         disk = ds.read_part(folder, meta.module_id)
     except ValueError:
         disk = ds.DiskDoc(text="", sha256=None)
+    # 편집본이 있으면 검사는 편집본을 다시 읽은 글로 한다 — 문서 화면(docs.api.build_view)과 같은 판정(결정 42).
+    # 사용자 수정·새 생성본 표시는 지금처럼 초안(disk) 기준이다
+    check_meta: ds.DocMeta | None = dm
+    check_disk = disk
     try:
-        counts = finding_counts(current_findings(event, folder, meta.module_id, dm, disk)) if disk.sha256 else {}
+        from app.docs import hwpx_edit   # hwpx_edit가 docs.store를 쓰므로 늦게 부른다
+        ed = hwpx_edit.edited_view(folder, meta.module_id)
+        if ed is not None:
+            check_meta, check_disk = None, ds.DiskDoc(ed.markdown, ds.sha256_text(ed.markdown))
+    except Exception:   # 편집본 쪽 오류로 카드가 사라지지 않게(초안으로 센다)
+        check_meta, check_disk = dm, disk
+    try:
+        counts = (finding_counts(current_findings(event, folder, meta.module_id, check_meta, check_disk))
+                  if disk.sha256 else {})
     except Exception:   # 검사 오류로 행사 화면 카드가 사라지지 않게
         counts = {}
     return {"user_edited": ds.user_edited(dm, disk.sha256),

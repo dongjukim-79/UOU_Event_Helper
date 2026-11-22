@@ -11,7 +11,7 @@ import {
   errorMessage,
   isJobFinished,
   isModuleClosed,
-  jobStatusText,
+  jobBadgeText,
   type Finding,
   type JobView,
   type ModuleView,
@@ -335,7 +335,8 @@ export function JobLine({
             <Badge tone="info">진행</Badge>
           )}
           <span className={`small${job.state === 'failed' ? ' error-text' : ''}`}>
-            {jobStatusText(job)}
+            {/* 끝남·실패·취소됨은 배지가 이미 말하므로 같은 뜻의 상태 이름('끝'·'실패:' 등)은 겹쳐 쓰지 않는다 */}
+            {jobBadgeText(job)}
             <AiElapsed job={job} />
           </span>
         </>

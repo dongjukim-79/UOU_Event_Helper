@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ApiError,
@@ -14,13 +14,25 @@ import {
   type EventKind,
   type ImportApply,
   type ImportDecision,
+  type KindDefaults,
   type ModuleView,
   type VenueKind,
   eventModules,
 } from '../api'
 import { Badge, ErrorBox } from '../components'
 import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
-import { bundleLine, foldOpen, groupModules, type FoldKey } from './eventFormLogic'
+import {
+  bundleLine,
+  foldOpen,
+  groupModules,
+  guessedModules,
+  hasKindKit,
+  kindDefaultModules,
+  resolveModules,
+  sameModules,
+  toggleUserChoice,
+  type FoldKey,
+} from './eventFormLogic'
 import { EMPTY, EMPTY_PROGRAM_ROW, programHasExtra, type BudgetRow, type Draft, type ProgramRow } from './event/draftTypes'
 import { ImportCard, type FilledImport } from './event/ImportCard'
 import { BUDGET_TARGET, PROGRAM_TARGET, fieldIdOf, firstDecisionTarget, importApplyBody, markFor, openDecisions, type ImportMark } from './event/importLogic'
@@ -215,6 +227,8 @@ export default function EventFormPage() {
   const [revision, setRevision] = useState<number | null>(null)
   const [loading, setLoading] = useState(isEdit)
   const [modules, setModules] = useState<ModuleView[]>([])
+  // 종류별 기본 문서 표(서버 등록부 하나에서 받는다). 받기 전·실패면 null — 기본 문서만 미리 고른다
+  const [kindTable, setKindTable] = useState<KindDefaults | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [problems, setProblems] = useState<Problem[]>([])
   const problemBox = useRef<HTMLDivElement>(null)
@@ -237,6 +251,20 @@ export default function EventFormPage() {
   // 행사는 저장했는데 참고 자료 저장이 실패한 경우 — 행사 id를 들고 이 화면에 머문다
   const [savedId, setSavedId] = useState<string | null>(null)
   const [applyError, setApplyError] = useState<string | null>(null)
+  // '만들 문서 고르기' 미리 체크(2026-11-22): 새 행사는 종류별 기본 구성, 수정·복제는 불러온 구성(presetBase).
+  // 가져온 자료의 문서 종류·모듈은 importAdded로 더한다. 사용자가 직접 켠·끈 체크(choice)는 늘 이긴다.
+  const [kindChosen, setKindChosen] = useState(false)
+  const [presetBase, setPresetBase] = useState<string[] | null>(null)
+  const [importAdded, setImportAdded] = useState<string[]>([])
+  const [guessedDocs, setGuessedDocs] = useState<string[]>([])
+  const [choice, setChoice] = useState<{ on: string[]; off: string[] }>({ on: [], off: [] })
+  const resetPreset = (base: string[] | null) => {
+    setKindChosen(false)
+    setPresetBase(base)
+    setImportAdded([])
+    setGuessedDocs([])
+    setChoice({ on: [], off: [] })
+  }
 
   const load = useCallback(async () => {
     if (!id && !copyFrom) {
@@ -254,6 +282,7 @@ export default function EventFormPage() {
       setApplyBody(null)
       setSavedId(null)
       setApplyError(null)
+      resetPreset(null)
       return
     }
     setLoading(true)
@@ -265,6 +294,7 @@ export default function EventFormPage() {
         const d = fromEvent(detail.event)
         setDraft(d)
         setBaseline(d)
+        resetPreset(d.modules)
         setProgramExtra(d.program.some(programHasExtra))
         setFold(foldOpen(d, ''))
         setRevision(detail.event.revision)
@@ -274,6 +304,7 @@ export default function EventFormPage() {
         const d = copyDraft(detail.event)
         setDraft(d)
         setBaseline(d)
+        resetPreset(d.modules)
         setProgramExtra(d.program.some(programHasExtra))
         setFold(foldOpen(d, ''))
         setCopiedTitle(detail.event.title)
@@ -294,6 +325,10 @@ export default function EventFormPage() {
       .getModules()
       .then((ms) => setModules(eventModules(ms))) // 7단계: 앱 전역(scope 'app') 모듈은 행사 화면에서 뺀다
       .catch(() => setModules([]))
+    api
+      .getKindDefaults()
+      .then(setKindTable)
+      .catch(() => setKindTable(null))
     api
       .listBundles()
       .then(setBundles)
@@ -328,6 +363,25 @@ export default function EventFormPage() {
   }, [bundleId])
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
+
+  // 미리 고른 문서 = (불러온 구성 또는 종류별 기본 구성) ∪ 가져온 자료의 문서. 수정·복제는 불러온 뒤에만 계산한다
+  const presetReady = !loading && (presetBase !== null || (!isEdit && !copyFrom))
+  const presetKey = useMemo(
+    () => [...(presetBase ?? kindDefaultModules(kindChosen ? draft.kind : null, modules, kindTable)), ...importAdded].join(','),
+    [presetBase, kindChosen, draft.kind, modules, kindTable, importAdded],
+  )
+  useEffect(() => {
+    if (!presetReady) return
+    const next = resolveModules(presetKey ? presetKey.split(',') : [], choice.on, choice.off)
+    setDraft((d) => (sameModules(d.modules, next) ? d : { ...d, modules: next }))
+  }, [presetReady, presetKey, choice])
+  const openIds = new Set(modules.filter((m) => m.implemented && !m.preview).map((m) => m.id))
+  // 새 행사에서 종류를 아직 고르지 않음(수정·복제는 불러온 종류가 있다)
+  const kindUnset = !isEdit && !copyFrom && !kindChosen
+  const pickKind = (k: EventKind) => {
+    set({ kind: k })
+    setKindChosen(true)
+  }
   // 한 번 [만들기]·[저장]에 걸린 뒤에는 고치는 대로 다시 검사해, 고친 칸의 빨간 문구가 바로 사라지게 한다
   const hasProblems = problems.length > 0
   useEffect(() => {
@@ -345,7 +399,10 @@ export default function EventFormPage() {
   }
   const overCount = draft.budget.filter((r) => overLimit(r)).length
   const knownBundle = bundles.some((b) => b.id === draft.templateBundle)
-  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  // 사용자가 체크를 건드리지 않았으면 문서 체크는 저절로 정해진 값이라 '저장 안 됨'으로 치지 않는다
+  const autoOnly = choice.on.length === 0 && choice.off.length === 0 && importAdded.length === 0
+  const cmp = (d: Draft) => JSON.stringify(autoOnly ? { ...d, modules: [] } : d)
+  const dirty = cmp(draft) !== cmp(baseline)
   const guard = useLeaveGuard(dirty && !busy)
   const problemOf = (field: string) => problems.find((p) => p.field === field)?.msg
   // 칸 옆 문구와 aria 속성. 고치면(값이 바뀌면) 다음 [만들기]·[저장] 때 다시 검사한다
@@ -428,6 +485,14 @@ export default function EventFormPage() {
   const onImportFilled = ({ outcome, result, checks }: FilledImport) => {
     const next = outcome.draft
     setDraft(next)
+    // 가져온 '만들 문서'(지난 행사)와 자료의 문서 종류(계획서·예산안 등)를 미리 체크한다.
+    // 공개된 문서만 고르고, 사용자가 직접 끈 문서는 자료 종류만으로는 다시 켜지 않는다(가져오기에서 고른 '만들 문서'는 켠다)
+    const pickedMods = next.modules.filter((m) => !draft.modules.includes(m))
+    const guesses = guessedModules(result.sources).filter((m) => modules.length === 0 || openIds.has(m))
+    setGuessedDocs(guesses)
+    setImportAdded((cur) => [...cur, ...[...pickedMods, ...guesses].filter((m) => !cur.includes(m))])
+    if (pickedMods.length > 0) setChoice((c) => ({ on: c.on, off: c.off.filter((m) => !pickedMods.includes(m)) }))
+    if (outcome.marks.some((m) => m.id === 'f-kind')) setKindChosen(true)
     setMarks((cur) => [...cur.filter((m) => !outcome.marks.some((n) => n.id === m.id)), ...outcome.marks])
     setDecisions(result.decisions)
     setApplyBody(importApplyBody(result, checks))
@@ -502,7 +567,12 @@ export default function EventFormPage() {
           type="checkbox"
           checked={checked}
           disabled={locked}
-          onChange={(e) => set({ modules: e.target.checked ? [...draft.modules, m.id] : draft.modules.filter((x) => x !== m.id) })}
+          onChange={(e) => {
+            const on = e.target.checked
+            // 체크 표시는 바로 바꾸고(한 박자 늦게 바뀌지 않게), 사용자 선택은 따로 적어 둔다
+            set({ modules: on ? [...draft.modules.filter((x) => x !== m.id), m.id] : draft.modules.filter((x) => x !== m.id) })
+            setChoice((c) => toggleUserChoice(m.id, on, c))
+          }}
         />
         {m.name}
         {kind === 'preview' && (
@@ -669,7 +739,17 @@ export default function EventFormPage() {
         <div className="grid-2">
           <label htmlFor="f-kind">
             종류 {importedTag('f-kind')}
-            <select id="f-kind" value={draft.kind} onChange={(e) => set({ kind: e.target.value as EventKind })}>
+            {/* 새 행사에서 종류를 아직 고르지 않았으면 '고르지 않음'을 보인다. 저장 값은 예전처럼 '세미나'(옛 기본값)이지만,
+                화면에 '세미나'가 미리 보이면 그것을 다시 골라도 바뀜이 없어 세미나 문서 구성이 적용되지 않는다 */}
+            <select
+              id="f-kind"
+              value={kindUnset ? '' : draft.kind}
+              onChange={(e) => {
+                if (!e.target.value) return
+                pickKind(e.target.value as EventKind)
+              }}
+            >
+              {kindUnset && <option value="">고르지 않음</option>}
               {EVENT_KINDS.map((k) => (
                 <option key={k}>{k}</option>
               ))}
@@ -996,6 +1076,45 @@ export default function EventFormPage() {
           <fieldset>
             <legend className="sr-only">만들 문서 고르기</legend>
             <p className="small muted">고른 문서·기능의 업무만 일정표에 들어가고, [문서 한꺼번에 만들기]도 고른 문서만 만듭니다.</p>
+            {!isEdit && !copyFrom && (
+              <p className="small preset-note" role="status">
+                {kindChosen && hasKindKit(draft.kind, kindTable)
+                  ? `'${draft.kind}' 행사에 흔히 쓰는 문서를 미리 골라 두었습니다.`
+                  : kindChosen
+                    ? `'${draft.kind}' 행사라 기본 문서(계획서(안)·행사 예산표·D-day 일정표)를 미리 골라 두었습니다.`
+                    : '기본 문서(계획서(안)·행사 예산표·D-day 일정표)를 미리 골라 두었습니다. 아래에서 행사 종류를 누르면 그 종류에 맞게 다시 골라 둡니다.'}{' '}
+                필요 없는 것은 체크를 빼세요.
+              </p>
+            )}
+            {!isEdit && !copyFrom && (
+              <div className="kind-chips row-gap wrap" role="group" aria-label="행사 종류로 미리 고르기">
+                <span className="small muted">행사 종류:</span>
+                {EVENT_KINDS.map((k) => {
+                  const on = !kindUnset && draft.kind === k
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`small-btn${on ? '' : ' secondary'}`}
+                      aria-pressed={on}
+                      onClick={() => pickKind(k)}
+                    >
+                      {k}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {guessedDocs.length > 0 && (
+              <p className="small preset-note">
+                가져온 자료에 있던 문서({guessedDocs.map((g) => modules.find((m) => m.id === g)?.name ?? g).join('·')})도 골랐습니다.
+              </p>
+            )}
+            {(choice.on.length > 0 || choice.off.length > 0) && (
+              <button type="button" className="secondary small-btn" onClick={() => setChoice({ on: [], off: [] })}>
+                {isEdit || copyFrom ? '처음 불러온 대로 되돌리기' : '미리 고른 대로 되돌리기'}
+              </button>
+            )}
             <div className="check-list">
               {moduleGroups.open.map((m) => moduleCheck(m))}
             </div>

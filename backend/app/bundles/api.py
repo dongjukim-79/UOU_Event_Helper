@@ -14,11 +14,12 @@ from fastapi import APIRouter, Request, Response
 from starlette.datastructures import UploadFile
 
 from app.api.deps import ApiError, config_dir, load_settings
+from app.bundles import preview as preview_mod
 from app.bundles import skeleton as skeleton_mod
 from app.bundles.models import (BundleCreate, BundleDetail, BundleUpdate, ImportResult, KindUploadResult,
-                                SkeletonView, TextBody)
+                                PreviewKind, PreviewRequest, PreviewView, SkeletonView, TextBody)
 from app.bundles.store import TEMPLATE_MAX_BYTES, ZIP_MAX_BYTES, BundleError, BundleStore
-from app.contracts import BundleView
+from app.contracts import BundleView, OfficialHead
 
 router = APIRouter(prefix="/api/bundles", tags=["bundles"])
 
@@ -40,6 +41,12 @@ def _detail(store: BundleStore, bundle_id: str) -> BundleDetail:
 
 async def _read_upload(request: Request, limit: int, label: str) -> tuple[bytes, str]:
     """multipart 요청에서 파일 하나(필드 이름 file)를 읽는다. 본문을 읽으면서 상한을 넘으면 413으로 끊는다."""
+    data, name, _ = await _read_upload_form(request, limit, label)
+    return data, name
+
+
+async def _read_upload_form(request: Request, limit: int, label: str) -> tuple[bytes, str, dict[str, str]]:
+    """_read_upload + 같이 온 글 칸(미리보기의 module_id·options 등)."""
     cap = limit + _MULTIPART_OVERHEAD
     length = request.headers.get("content-length")
     if length and length.isdigit() and int(length) > cap:
@@ -74,11 +81,12 @@ async def _read_upload(request: Request, limit: int, label: str) -> tuple[bytes,
             raise ApiError(422, "invalid", "올린 파일이 없습니다(필드 이름: file).")
         data = await up.read()
         name = up.filename or ""
+        fields = {k: v for k, v in form.items() if isinstance(v, str)}
     finally:
         await form.close()
     if len(data) > limit:
         raise ApiError(413, "too_large", f"{label}이 {limit // (1024 * 1024)}MB를 넘습니다.")
-    return data, name
+    return data, name, fields
 
 
 # ---- 목록·만들기 ----------------------------------------------------------------
@@ -89,6 +97,12 @@ def list_bundles(request: Request) -> list[BundleView]:
         return _store(request).list()
     except BundleError as e:
         raise _err(e) from e
+
+
+@router.get("/preview-kinds", response_model=list[PreviewKind])
+def preview_kinds() -> list[PreviewKind]:
+    """미리보기 탭(예시 원고가 있는 문서 종류). /{bundle_id}보다 먼저 등록해야 한다."""
+    return [PreviewKind(module_id=m, label=label) for m, label in preview_mod.PREVIEW_KINDS]
 
 
 @router.post("", response_model=BundleDetail, status_code=201)
@@ -243,3 +257,67 @@ def delete_skeleton(bundle_id: str, module: str, request: Request) -> SkeletonVi
         return _skeleton_view(store, bundle_id, module)
     except BundleError as e:
         raise _err(e) from e
+
+
+# ---- 미리보기(대표 피드백 3.1) — 저장하지 않는다 ------------------------------------------
+
+def _preview_target(store: BundleStore, bundle_id: str, module: str):
+    if module not in preview_mod.PREVIEW_MODULES:
+        raise ApiError(422, "invalid", "이 문서 종류는 아직 미리보기를 준비하지 않았습니다.")
+    try:
+        b = store.get(bundle_id)
+        saved_official = store.official(bundle_id)
+        tpl = store.template_path(bundle_id, module)
+    except BundleError as e:
+        raise _err(e) from e
+    return b, saved_official, tpl
+
+
+async def _run_preview(request: Request, module: str, options, official, template: bytes | None,
+                       extra_warnings: list[str] | None = None) -> PreviewView:
+    ticket = preview_mod.next_ticket()      # 도착 순서대로 번호 — 더 새 요청이 오면 앞 요청은 그리지 않는다
+    node_path = load_settings(request).exporter.node_path
+    try:
+        r = await anyio.to_thread.run_sync(lambda: preview_mod.render_preview(
+            module, options, official=official, template=template, node_path=node_path, ticket=ticket))
+    except preview_mod.Superseded as e:
+        raise ApiError(409, "superseded", "새 미리보기를 그리느라 이 요청은 멈췄습니다.") from e
+    except preview_mod.PreviewError as e:
+        raise ApiError(422, "preview", str(e)) from e
+    data = preview_mod.result_json(r)
+    data["warnings"] = [*(extra_warnings or []), *data["warnings"]]
+    return PreviewView(**data)
+
+
+@router.post("/{bundle_id}/preview", response_model=PreviewView)
+async def preview_bundle(bundle_id: str, body: PreviewRequest, request: Request) -> PreviewView:
+    """저장 전 값(options·공문 두문)으로 예시 원고를 그린다. 보내지 않은 값은 저장된 값을 쓴다."""
+    store = _store(request)
+    b, saved_official, tpl = _preview_target(store, bundle_id, body.module_id)
+    options = body.options or b.options
+    official = body.official if body.official is not None else saved_official
+    template = tpl.read_bytes() if (tpl is not None and body.use_template) else None
+    return await _run_preview(request, body.module_id, options, official, template)
+
+
+@router.post("/{bundle_id}/preview/upload", response_model=PreviewView)
+async def preview_upload(bundle_id: str, request: Request) -> PreviewView:
+    """올린 견본(정제만 하고 저장하지 않음)으로 바로 그린다. 칸: file, module_id, options(JSON), official(JSON)."""
+    store = _store(request)
+    data, filename, fields = await _read_upload_form(request, TEMPLATE_MAX_BYTES, "견본 파일")
+    module = fields.get("module_id", "")
+    b, saved_official, _ = _preview_target(store, bundle_id, module)
+    try:
+        options = preview_mod.parse_options(fields.get("options"), b.options)
+        official = saved_official
+        if fields.get("official"):
+            official = OfficialHead.model_validate_json(fields["official"])
+    except (preview_mod.PreviewError, ValueError) as e:
+        raise ApiError(422, "invalid", "서식 규칙 값을 읽지 못했습니다.") from e
+    try:
+        result, warnings = await anyio.to_thread.run_sync(lambda: store.prepare_template(data, filename))
+    except BundleError as e:
+        raise _err(e) from e
+    warnings = [w.replace("바꿔 저장했습니다", "바꿨습니다") for w in warnings]
+    warnings.append("올린 견본은 아직 저장하지 않았습니다. 마음에 들면 아래 문서 종류별 설정에서 [견본 올리기]로 저장하세요.")
+    return await _run_preview(request, module, options, official, result.data, warnings)

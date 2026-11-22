@@ -42,7 +42,7 @@ from app.events.schema import BudgetItem, Event, ProgramItem, format_date_ko
 from app.pipeline import ext as _ext
 
 CHECK = "[확인 필요]"
-TALK_KINDS = {"세미나", "워크숍", "공유회"}
+TALK_KINDS = {"세미나", "특강", "워크숍", "공유회"}
 AWARD_KINDS = {"경진대회"}
 DEFAULT_FACILITY_DEPT = "시설관리팀"
 VENUE_LETTER_INCLUDED = "장소 사용 공문에 포함"

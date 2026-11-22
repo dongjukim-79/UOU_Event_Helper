@@ -9,6 +9,11 @@
 - exports/(HWPX·PDF·평문)는 고치지 않고 **이름이 든 것을 지운다**. 판정: 그 내보내기의 원천 원고
   (ExportRecord.from_sha256)에 이름이 있었거나, 원천을 모르면 같은 모듈 글에 이름이 있었거나, 파일을 열어
   (글·HWPX 안 XML) 이름이 보이면 지운다. PDF 안 글자는 열어 보지 않는다.
+- 화면 편집기 편집본(outputs/<모듈>/edited.hwpx, docs/hwpx-edit-design.md)도 HWPX라 고쳐 쓸 수 없으므로 지운다:
+  편집본 안이나 그 다시 읽은 글(edited.md)에 이름이 있으면 edited.hwpx·edited.md·edited.json을 함께 지운다.
+  그러면 편집본이 없어지고 문서는 이름을 표식으로 바꾼 초안(document.md)으로 돌아간다(다음 내보내기도 초안).
+  보관된 예전 편집본(edited_old/*.hwpx)은 이름이 보이면 지우고, 편집 시작용 사본(editor_cache/*.hwpx)은 초안에서
+  다시 만들 수 있으므로 그 모듈에 이름이 있었으면 검사 결과와 관계없이 지운다.
 
 **2단계 사용자 수정본 보호와의 관계**: 사용자 수정 여부는 sha(document.md) ≠ meta.generated_sha256으로 판정하고
 (docs/store.py 머리말), 생성 기록·사용자판 기록도 원고 해시를 들고 있다. 원고를 다시 쓰면 해시가 바뀌므로,
@@ -141,7 +146,27 @@ def names_in_outputs(folder: Path, names: list[str]) -> list[str]:
         return []
     found: set[str] = set()
     for p in outputs.rglob("*"):
-        if not p.is_file() or p.suffix.lower() not in TEXT_EXT | JSON_EXT:
+        if not p.is_file():
+            continue
+        if p.suffix.lower() in ZIP_EXT:
+            # 화면 편집기 편집본(edited.hwpx 등) 안 글도 본다 — 고쳐 쓸 수 없어 나중 삭제에서 지울 근거가 된다
+            try:
+                with zipfile.ZipFile(p) as z:
+                    for info in z.infolist():
+                        if info.is_dir() or info.file_size > 50 * 1024 * 1024:
+                            continue
+                        if not info.filename.lower().endswith((".xml", ".txt", ".hpf", ".html", ".md")):
+                            continue
+                        raw = z.read(info).decode("utf-8", errors="ignore")
+                        for t in (raw, re.sub(r"<[^>]+>", "", raw)):
+                            for m in pat.finditer(t):
+                                key = _norm(m.group(0))
+                                if key is not None:
+                                    found.add(key)
+            except (zipfile.BadZipFile, OSError, ValueError):
+                pass
+            continue
+        if p.suffix.lower() not in TEXT_EXT | JSON_EXT:
             continue
         try:
             text = p.read_bytes().decode("utf-8")
@@ -287,6 +312,26 @@ def _zip_hits(data: bytes, pat: re.Pattern[str]) -> int | None:
         return None
 
 
+def _edited_names() -> tuple[str, str, str, str, str]:
+    # docs.hwpx_edit가 docs.store를 부르므로 늦게 부른다(이름만 쓴다)
+    from app.docs import hwpx_edit as he
+    return he.EDITED_HWPX, he.EDITED_MD, he.EDITED_STATE, he.EDITED_OLD_DIR, he.EDITOR_CACHE_DIR
+
+
+def _edited_kind(outputs: Path, path: Path) -> str | None:
+    """exports/ 밖 zip 파일이 편집본 쪽 파일인지. 'edited'(outputs/<모듈>/edited.hwpx) · 'old'(edited_old/ 아래)
+    · 'cache'(editor_cache/ 아래) · None(그 밖)."""
+    hwpx, _md, _st, old_dir, cache_dir = _edited_names()
+    rel = path.relative_to(outputs).parts
+    if len(rel) == 2 and rel[1] == hwpx:
+        return "edited"
+    if len(rel) >= 3 and rel[1] == old_dir:
+        return "old"
+    if len(rel) >= 3 and rel[1] == cache_dir:
+        return "cache"
+    return None
+
+
 def plan(folder: Path, book: NameBook | None = None) -> RedactPlan:
     """outputs/ 아래에서 다시 쓸 파일과 지울 내보내기를 고른다(아무것도 바꾸지 않음)."""
     book = book if book is not None else load_names(folder)
@@ -299,11 +344,18 @@ def plan(folder: Path, book: NameBook | None = None) -> RedactPlan:
     named_sha: dict[str, set[str]] = {}       # 모듈 → 이름이 든 글의 옛 해시
     clean_sha: dict[str, set[str]] = {}
     exports: list[Path] = []
+    edited_zips: list[Path] = []              # exports/ 밖 편집본·보관본·편집 시작용 사본(HWPX)
+    edited_md_named: set[str] = set()         # 편집본을 다시 읽은 글(edited.md)에 이름이 있던 모듈
+    _hwpx_name, edited_md_name, _st, _old, _cache = _edited_names()
     for p in files:
         if _in_exports(outputs, p):
             exports.append(p)
             continue
         ext = p.suffix.lower()
+        if ext in ZIP_EXT:
+            if _edited_kind(outputs, p) is not None:
+                edited_zips.append(p)
+            continue
         if ext not in TEXT_EXT and ext not in JSON_EXT:
             continue
         try:
@@ -325,8 +377,11 @@ def plan(folder: Path, book: NameBook | None = None) -> RedactPlan:
             out.names_found += hits
             out.modules.add(mod)
             named_sha.setdefault(mod, set()).add(_sha(data))
+            if mod and p.parent == outputs / mod and p.name == edited_md_name:
+                edited_md_named.add(mod)
         else:
             clean_sha.setdefault(mod, set()).add(_sha(data))
+    _plan_edited(outputs, pat, edited_zips, edited_md_named, named_sha, out)
     # 내보내기: 원천 원고 해시 → 이름 여부
     sources = _export_sources(outputs)
     for p in exports:
@@ -360,6 +415,53 @@ def plan(folder: Path, book: NameBook | None = None) -> RedactPlan:
             out.names_found += hits
             out.modules.add(mod)
     return out
+
+
+def _plan_edited(outputs: Path, pat: re.Pattern[str], zips: list[Path], md_named: set[str],
+                 named_sha: dict[str, set[str]], out: RedactPlan) -> None:
+    """편집본 쪽 HWPX를 계획에 넣는다(HWPX 안 글은 고쳐 쓸 수 없으므로 지운다).
+
+    - edited.hwpx: 안에 이름이 보이거나, 다시 읽은 글(edited.md)에 이름이 있었거나, 열어 보지 못했는데 그 모듈
+      글에 이름이 있었으면 지운다. 지울 때는 같은 폴더 edited.md·edited.json도 함께 지운다(다시 쓰기 대상에서
+      빼고) — 편집본 상태가 없어져 문서는 이름을 바꾼 초안으로 돌아간다.
+    - edited_old/*.hwpx: 이름이 보이거나, 열어 보지 못했는데 그 모듈 글에 이름이 있었으면 지운다.
+    - editor_cache/*.hwpx: 초안에서 다시 만드는 사본이다. 이름이 보이거나 그 모듈 글에 이름이 있었으면 지운다.
+    """
+    _hwpx, md_name, state_name, _old, _cache = _edited_names()
+    drop_with_edited: set[Path] = set()
+    for p in zips:
+        mod = _module_of(outputs, p)
+        kind = _edited_kind(outputs, p)
+        try:
+            z = _zip_hits(p.read_bytes(), pat)
+        except OSError:
+            continue
+        if z is None:
+            out.unscanned += 1
+        hits = z or 0
+        module_named = mod in named_sha
+        if kind == "edited":
+            remove = bool(hits) or mod in md_named or (z is None and module_named)
+        elif kind == "old":
+            remove = bool(hits) or (z is None and module_named)
+        else:   # cache
+            remove = bool(hits) or module_named
+        if not remove:
+            continue
+        out.delete.append(FilePlan(p, "export", hits))
+        out.names_found += hits
+        out.modules.add(mod)
+        if kind == "edited":
+            for name in (md_name, state_name):
+                sib = p.parent / name
+                if sib.is_file():
+                    drop_with_edited.add(sib)
+    if drop_with_edited:
+        out.rewrite = [fp for fp in out.rewrite if fp.path not in drop_with_edited]
+        listed = {fp.path for fp in out.delete}
+        for sib in sorted(drop_with_edited):
+            if sib not in listed:
+                out.delete.append(FilePlan(sib, "edited", 0))
 
 
 def _json_hits(text: str, pat: re.Pattern[str]) -> int:
@@ -493,7 +595,7 @@ def _prune_empty(d: Path, stop: Path) -> None:
 
 
 def remaining_hits(folder: Path, book: NameBook) -> int:
-    """outputs/ 아래 글(텍스트로 읽히는 파일)에 남은 이름 수 — 삭제 뒤 확인·시험용."""
+    """outputs/ 아래 글(텍스트로 읽히는 파일)과 HWPX 같은 zip 안 글에 남은 이름 수 — 삭제 뒤 확인·시험용."""
     pat = book.pattern
     outputs = Path(folder) / OUTPUTS_DIR
     if pat is None or not outputs.is_dir():
@@ -501,6 +603,12 @@ def remaining_hits(folder: Path, book: NameBook) -> int:
     n = 0
     for p in outputs.rglob("*"):
         if not p.is_file():
+            continue
+        if p.suffix.lower() in ZIP_EXT:
+            try:
+                n += _zip_hits(p.read_bytes(), pat) or 0     # 편집본(edited.hwpx)·보관본·내보낸 HWPX
+            except OSError:
+                pass
             continue
         try:
             text = p.read_bytes().decode("utf-8")

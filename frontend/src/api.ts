@@ -3,7 +3,7 @@
 
 // ---- 행사 (events/schema.py) -------------------------------------------------
 
-export const EVENT_KINDS = ['세미나', '공유회', '경진대회', '설명회', '워크숍', '기타'] as const
+export const EVENT_KINDS = ['세미나', '특강', '공유회', '경진대회', '설명회', '워크숍', '기타'] as const
 export type EventKind = (typeof EVENT_KINDS)[number]
 
 export const VENUE_KINDS = ['강의실', '회의실', '강당', '해송홀', '학생회관', '체육관', '외부', '기타'] as const
@@ -667,6 +667,25 @@ export function jobStatusText(job: JobView): string {
   return text
 }
 
+/** 행사 종류별 기본 문서 구성(GET /api/modules/kind-defaults). */
+export interface KindDefaults {
+  base: string[]
+  kinds: Record<string, string[]>
+}
+
+/**
+ * 상태 배지(끝남·실패·취소됨·진행) 옆에 붙이는 글. 끝난 작업은 배지가 이미 상태를 말하므로
+ * 상태 이름('끝'·'실패'·'취소됨')을 다시 쓰지 않는다 — 실패면 까닭만, 끝남·취소됨이면 빈 글자.
+ */
+export function jobBadgeText(job: JobView): string {
+  if (job.state === 'failed') return (job.error ?? '').split(' — 자세히: ')[0].trim()
+  if (job.state === 'done' || job.state === 'cancelled') {
+    const t = jobStatusText(job)
+    return t === JOB_STATE_LABELS[job.state] ? '' : t
+  }
+  return jobStatusText(job)
+}
+
 // ---- 문서 ----------------------------------------------------------------------
 
 export interface DocView {
@@ -686,6 +705,30 @@ export interface DocView {
   // 장소 사용 신청 기한 주의(오늘 날짜 기준, 저장값 아님). 백엔드는 장소 확보(venue) 문서에만
   // Finding({level:'주의', kind:'장소 기한', message})을 싣고 그 밖에는 null. 문자열도 받는다(venueDeadlineText).
   venue_deadline_notice?: string | VenueDeadlineNotice | null
+  // 화면 편집기(rhwp)에서 고친 편집본(HWPX, 결정 42). 있으면 findings는 편집본을 다시 읽은 글을 검사한 결과
+  edited?: EditedDoc | null
+}
+
+/** 편집본(HWPX) 상태. markdown은 편집본을 다시 읽은 글(검사 위치 찾기·[읽은 글 보기]용). */
+export interface EditedDoc {
+  sha256: string
+  from_md_sha256: string | null
+  saved_at: string
+  draft_changed: boolean // 편집을 시작한 뒤 AI 초안이 바뀜(새로 만들기·채택·표 다시 채우기)
+  markdown: string
+}
+
+/** 편집기에 띄울 HWPX. source: 'edited'(편집본) | 'draft'(초안에서 만든 것). sha: 편집본 해시 또는 초안 해시 */
+export interface EditorFile {
+  data: ArrayBuffer
+  source: 'edited' | 'draft'
+  sha: string
+  fromMdSha: string | null
+}
+
+/** 문서가 지금 어느 판인지(내보낸 파일이 지금 것과 같은지 견줄 때). 편집본이 있으면 편집본 해시. */
+export function currentDocSha(doc: Pick<DocView, 'sha256' | 'edited'>): string {
+  return doc.edited?.sha256 || doc.sha256
 }
 
 export interface VenueDeadlineNotice {
@@ -3452,9 +3495,10 @@ export interface FRModuleOption {
 export interface RequestsView {
   connection: FRConnectionView
   notice: string
-  consent_state: string // '확인 전 — 고지로 운영'
+  consent_state: string // '동의 여부 확인 전 — 미리 알리고 씀'
   modules: FRModuleOption[]
   sent: SentRequest[]
+  ai_available: boolean // [AI로 정리]를 보일까(기본 AI가 정해져 있음). 아니면 원문만 보낸다(1.8)
   refreshed: boolean
   refresh_error: string | null
   refresh_error_code: string | null
@@ -3462,9 +3506,10 @@ export interface RequestsView {
 
 /** 쓰기 칸(feedback/precheck.DraftIn). route는 화면이 아는 지금 경로 — 서버가 틀로 바꾼다. */
 export interface FRDraftIn {
-  kind_user: FRKind
+  kind_user: FRKind | null // 고르지 않아도 된다(1.8) — 서버가 요청서 종류 추정 → 기능 추가 순으로 정한다
   module_hint?: string | null
-  text: string
+  text: string // 사람이 쓴 원문
+  organized?: FROrganized | null // [AI로 정리] 뒤 사람이 고친 요청서 — 원문과 함께 보낸다
   include_context?: boolean
   route?: string | null
   module?: string | null
@@ -3494,6 +3539,27 @@ export interface FRCheckView {
   context: FRContext | null
   notice: string
   consent_state: string
+}
+
+/** 요청서(정리본, feedback/organize.Organized). AI가 만들고 사람이 고친다. */
+export interface FROrganized {
+  title: string
+  problem: string
+  wish: string
+  steps: string
+  screen: string
+  kind_guess: FRKind | null
+}
+
+export interface FROrganizeRequest {
+  text: string
+  kind_user?: FRKind | null
+  module_hint?: string | null
+}
+
+export interface FROrganizeResult {
+  organized: FROrganized
+  provider_id: string
 }
 
 export interface FRSubmitResult {
@@ -3662,6 +3728,10 @@ export interface InboxItemRow {
   needs_clarification: boolean
   clarification_question: string
   scope_note: string
+  verdict: string | null // 판별 추천 fix · review · hold · out_of_scope · duplicate — 관리자가 확정(1.8)
+  verdict_reason: string
+  verdict_by: string // 'ai' · 'code'(중복 추정) · ''
+  has_organized: boolean // 보낸 사람이 AI로 정리한 요청서가 함께 옴
   status: string
   reply: string
   reply_pushed: boolean
@@ -3986,6 +4056,8 @@ export const api = {
   // 산출물·모듈
   getArtifacts: (id: string) => request<ArtifactView[]>('GET', `/api/events/${enc(id)}/artifacts`),
   getModules: () => request<ModuleView[]>('GET', '/api/modules'),
+  /** 행사 종류별 기본 문서 구성(표는 backend registry.KIND_DEFAULT_MODULES 하나뿐). */
+  getKindDefaults: () => request<KindDefaults>('GET', '/api/modules/kind-defaults'),
 
   // ---- 2단계: 문서 (docs/api.py) ----
   // 저장은 읽을 때 받은 sha256을 base_sha256으로 보낸다. 다르면 409 doc_conflict.
@@ -4518,6 +4590,9 @@ export const api = {
   // 422 precheck(막음) / 409 precheck_confirm(경고 미확인) — precheckOf(e)로 위치를 꺼낸다
   submitRequest: (body: FRDraftIn) => request<FRSubmitResult>('POST', REQUESTS_PATH, body),
   exportRequestFile: (body: FRDraftIn) => request<FRFileExport>('POST', `${REQUESTS_PATH}/export-file`, body),
+  organizeRequest: (body: FROrganizeRequest) => request<JobView>('POST', `${REQUESTS_PATH}/organize`, body),
+  getOrganizedRequest: (jobId: string) =>
+    request<FROrganizeResult>('GET', `${REQUESTS_PATH}/organize/${encodeURIComponent(jobId)}`),
   // 요청 받는 곳 코드 넣기. 응답에는 저장 여부만(코드·토큰 원문 없음)
   connectRequests: (code: string) =>
     request<FRConnectionView>('PUT', `${REQUESTS_PATH}/connection`, { code } satisfies FRConnectionBody),
@@ -4977,6 +5052,51 @@ async function requestBinary<T>(method: string, path: string, blob: Blob): Promi
   return data as T
 }
 
+/** 편집기에 띄울 HWPX를 받는다(편집본이 있으면 편집본, source='draft'면 늘 초안에서 만든 것). */
+export async function getEditorFile(id: string, module: string, source: 'auto' | 'draft' = 'auto'): Promise<EditorFile> {
+  const res = await fetchOk(`${docPath(id, module)}/editor/file?source=${source}`)
+  const data = await res.arrayBuffer()
+  const src = res.headers.get('X-Doc-Source') === 'edited' ? 'edited' : 'draft'
+  return { data, source: src, sha: res.headers.get('X-Doc-Sha') || '', fromMdSha: res.headers.get('X-From-Md-Sha') || null }
+}
+
+/** 편집본 저장. base: 연 편집본 해시(처음 저장이면 ''), fromMd: 편집을 시작한 초안 해시. 409 doc_conflict 가능 */
+export async function putEditorFile(id: string, module: string, bytes: Uint8Array, base: string, fromMd: string | null): Promise<DocView> {
+  const q = `base=${enc(base)}&from_md=${enc(fromMd ?? '')}`
+  let res: Response
+  try {
+    res = await fetch(`${docPath(id, module)}/editor/file?${q}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
+      body: new Blob([bytes as BlobPart], { type: 'application/octet-stream' }),
+    })
+  } catch {
+    throw new ApiError('앱 서버에 연결하지 못했습니다. 실행 창이 켜져 있는지 확인하세요.', 0, 'network')
+  }
+  const text = await res.text()
+  let data: unknown = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = null
+    }
+  }
+  if (!res.ok) throw errorFromBody(res.status, data)
+  return data as DocView
+}
+
+/** [편집본 계속 쓰기]: 초안이 바뀌었다는 알림을 끈다. */
+export function keepEdited(id: string, module: string, base: string): Promise<DocView> {
+  return request<DocView>('POST', `${docPath(id, module)}/editor/keep`, { base_sha256: base })
+}
+
+/** [AI 초안으로 다시 시작]: 편집본을 보관함으로 치운다(지우지 않음). */
+export function discardEdited(id: string, module: string, base: string): Promise<DocView> {
+  return request<DocView>('POST', `${docPath(id, module)}/editor/discard`, { base_sha256: base })
+}
+
 /** 결과보고 사진 미리보기 주소(no-store, nosniff). img src로 쓴다. */
 export function reportPhotoUrl(id: string, pid: string): string {
   return `${reportPath(id)}/photos/${enc(pid)}`
@@ -5321,4 +5441,23 @@ function importForm(items: ImportUploadItem[]): FormData {
     fd.append('paths', it.path)
   }
   return fd
+}
+
+// ---- settings 갈래: 설정 > 글꼴(<설정 폴더>/fonts, 피드백 1.6) · 내장 공휴일 ----
+export interface UserFont {
+  name: string; size: number; families: string[]; weight: number; italic: boolean; brand_weight: number | null
+}
+export interface UserFontList {
+  fonts: UserFont[]; brand_ready: boolean; brand_source: 'fonts' | 'legacy' | 'repo' | 'none'
+  legacy_brand_dir: string | null; legacy_font_dirs: string[]; max_bytes: number; max_fonts: number
+}
+export interface UserFontSaved { name: string; status: 'added' | 'same' | 'renamed' | 'replaced'; state: UserFontList }
+export interface HolidayList { covered_years: number[]; items: { date: string; name: string }[] }
+
+export const fontsApi = {
+  list: () => request<UserFontList>('GET', '/api/fonts'),
+  /** 글꼴 하나(서버는 'file' 하나만 읽는다 — 여러 개는 화면이 하나씩 보낸다). */
+  add: (file: Blob, name: string) => request<UserFontSaved>('POST', '/api/fonts', fileForm(file, name)),
+  remove: (name: string) => request<void>('DELETE', `/api/fonts/${enc(name)}`),
+  holidays: () => request<HolidayList>('GET', '/api/holidays'),
 }

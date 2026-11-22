@@ -1,8 +1,8 @@
 // 새 행사·기본정보 수정 화면의 '자료에서 가져오기' 카드(docs/event-import-design.md 1-1·1-2).
-// 끌어다 놓기(폴더는 webkitGetAsEntry로 안까지 훑음)·[파일 선택]·[폴더 선택] → 고른 것 목록 → [분석해서 채우기]
+// 끌어다 놓기·붙여넣기·[파일 선택]·[폴더 선택](공용 부품 DropZone — 폴더는 안까지 훑음) → 고른 것 목록 → [분석해서 채우기]
 // → 진행 상자(getJob 1초 폴링, [그만두기]) → 확인 판(ImportReview) → [채우기] 뒤 접힌 요약 한 줄.
 // 서버는 브라우저가 보낸 바이트만 읽는다. 브라우저 거르기(prefilterPaths)는 편의이고, 서버가 다시 거른다.
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   EVENT_KINDS,
   VENUE_KINDS,
@@ -15,6 +15,8 @@ import {
   type ReferenceDoc,
 } from '../../api'
 import { AiConsole, AiElapsed } from '../../components/AiConsole'
+import { DropZone, type DropItem } from '../../components/DropZone'
+import { pasteKeyLabel } from '../../components/dropLogic'
 import { makeRecogDerivative } from '../stage6/receiptUtil'
 import type { Draft } from './draftTypes'
 import { ImportReview } from './ImportReview'
@@ -27,14 +29,11 @@ import {
   isImagePath,
   jpgName,
   mergePicked,
-  normPath,
   prefilterPaths,
-  readAllEntries,
   removeGroup,
   sourceCounts,
   usesImages,
   type ApplyOutcome,
-  type EntryLike,
   type ImportChecks,
 } from './importLogic'
 
@@ -64,14 +63,13 @@ export interface ImportCardProps {
 
 type Phase = 'pick' | 'upload' | 'run' | 'review' | 'filled'
 
-function toPicked(files: FileList | File[]): Picked[] {
-  return Array.from(files).map((f) => ({ file: f, path: normPath(f.webkitRelativePath || f.name), size: f.size }))
+function toPicked(items: DropItem[]): Picked[] {
+  return items.map((g) => ({ file: g.file, path: g.path, size: g.file.size }))
 }
 
 export function ImportCard({ draft, onFilled, onDiscard, eventId }: ImportCardProps) {
   const [phase, setPhase] = useState<Phase>('pick')
   const [items, setItems] = useState<Picked[]>([])
-  const [over, setOver] = useState(false)
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [importId, setImportId] = useState<string | null>(null)
@@ -80,8 +78,6 @@ export function ImportCard({ draft, onFilled, onDiscard, eventId }: ImportCardPr
   const [checks, setChecks] = useState<ImportChecks | null>(null)
   const [filledLine, setFilledLine] = useState('')
   const [refs, setRefs] = useState<ReferenceDoc[]>([])
-  const fileInput = useRef<HTMLInputElement>(null)
-  const dirInput = useRef<HTMLInputElement>(null)
   const draftRef = useRef(draft)
   draftRef.current = draft
 
@@ -147,40 +143,6 @@ export function ImportCard({ draft, onFilled, onDiscard, eventId }: ImportCardPr
   const add = (more: Picked[]) => {
     setError(null)
     setItems((cur) => mergePicked(cur, more))
-  }
-
-  const onPickFiles = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) add(toPicked(e.target.files))
-    e.target.value = '' // 같은 것을 다시 고를 수 있게
-  }
-
-  function onDragOver(e: DragEvent) {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = 'copy'
-    setOver(true)
-  }
-
-  function onDrop(e: DragEvent) {
-    e.preventDefault()
-    setOver(false)
-    if (phase !== 'pick') return
-    const dt = e.dataTransfer
-    // 항목은 놓은 그 순간에만 읽을 수 있다 — 기다리기 전에 모두 꺼낸다
-    const entries: EntryLike[] = []
-    for (const it of Array.from(dt.items ?? [])) {
-      if (it.kind !== 'file') continue
-      const entry = typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null
-      if (entry) entries.push(entry as unknown as EntryLike)
-    }
-    if (entries.length === 0) {
-      if (dt.files?.length) add(toPicked(dt.files))
-      return
-    }
-    setReading(true)
-    readAllEntries<File>(entries)
-      .then((got) => add(got.map((g) => ({ file: g.file, path: g.path, size: g.file.size }))))
-      .catch((err) => setError(errorMessage(err)))
-      .finally(() => setReading(false))
   }
 
   async function start() {
@@ -276,30 +238,16 @@ export function ImportCard({ draft, onFilled, onDiscard, eventId }: ImportCardPr
       {phase !== 'review' && phase !== 'filled' && (
         <>
           <p className="small">지난 행사 폴더나 계획서·예산안 파일을 넣으면 칸을 미리 채워 드립니다. 바뀌는 것만 고르면 됩니다.</p>
-          <div
-            className={`import-drop${over ? ' is-over' : ''}${busy ? ' is-disabled' : ''}`}
-            onDragOver={onDragOver}
-            onDragEnter={onDragOver}
-            onDragLeave={() => setOver(false)}
-            onDrop={onDrop}
-          >
-            <p className="hint">파일·폴더·압축(zip) 파일을 여기로 끌어다 놓으세요</p>
-            <div className="row-gap wrap">
-              <button type="button" className="secondary" disabled={busy} onClick={() => fileInput.current?.click()}>
-                파일 선택
-              </button>
-              <button type="button" className="secondary" disabled={busy} onClick={() => dirInput.current?.click()}>
-                폴더 선택
-              </button>
-              {reading && (
-                <span className="small muted" role="status">
-                  폴더 안 파일을 살피는 중…
-                </span>
-              )}
-            </div>
-            <input ref={fileInput} type="file" multiple hidden onChange={onPickFiles} />
-            <input ref={dirInput} type="file" multiple hidden onChange={onPickFiles} {...{ webkitdirectory: '', directory: '' }} />
-          </div>
+          <DropZone
+            className="import-drop"
+            folders
+            paste
+            skipHidden={false}
+            disabled={busy}
+            hint={`파일·폴더·압축(zip) 파일을 여기로 끌어다 놓거나 붙여 넣으세요(${pasteKeyLabel(typeof navigator === 'undefined' ? '' : navigator.platform)})`}
+            onFiles={(got) => add(toPicked(got))}
+            onReadingChange={setReading}
+          />
 
           {groups.length > 0 && (
             <div className="import-picked">

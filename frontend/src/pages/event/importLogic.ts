@@ -14,6 +14,7 @@ import type {
   VenueKind,
 } from '../../api'
 import type { BudgetRow, Draft, ProgramRow } from './draftTypes'
+import { normPath } from '../../components/dropLogic.ts'
 
 // ---------------------------------------------------------------------------------------------
 // 칸 대응표(5-4)
@@ -395,9 +396,7 @@ export const DROP_REASON = {
   prior: '지난 행사 폴더에서 쓰지 않는 파일입니다',
 } as const
 
-export function normPath(p: string): string {
-  return p.replace(/\\/g, '/').replace(/^\/+/, '')
-}
+export { normPath }
 
 /** 지난 행사 폴더(그 안에 event.json이 있는 폴더, 깊이 2단계까지)의 경로들. 낱개로 고른 event.json은 폴더가 아니라 뺀다. */
 export function priorRoots(paths: string[]): string[] {
@@ -510,61 +509,7 @@ export function jpgName(name: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 끌어다 놓은 폴더 훑기(webkitGetAsEntry)
+// 끌어다 놓은 폴더 훑기 — 공용 부품(components/dropLogic.ts)으로 옮겼다. 옛 이름으로도 쓸 수 있게 다시 내보낸다.
 
-export interface EntryLike {
-  isFile: boolean
-  isDirectory: boolean
-  name: string
-  fullPath: string
-}
-
-export interface FileEntryLike<F> extends EntryLike {
-  file: (ok: (f: F) => void, fail?: (e: unknown) => void) => void
-}
-
-export interface DirEntryLike extends EntryLike {
-  createReader: () => { readEntries: (ok: (es: EntryLike[]) => void, fail?: (e: unknown) => void) => void }
-}
-
-export interface Collected<F> {
-  file: F
-  path: string
-}
-
-/** 폴더 하나의 항목을 다 읽는다 — readEntries는 한 번에 일부(크롬 100개)만 주므로 빈 배열이 올 때까지 다시 부른다. */
-export async function readDir(dir: DirEntryLike): Promise<EntryLike[]> {
-  const reader = dir.createReader()
-  const all: EntryLike[] = []
-  for (;;) {
-    const batch = await new Promise<EntryLike[]>((ok, fail) => reader.readEntries(ok, fail))
-    if (batch.length === 0) return all
-    all.push(...batch)
-  }
-}
-
-/** 끌어다 놓은 항목들을 파일 목록(상대 경로 보존)으로 편다. limit을 넘으면 거기서 멈춘다(너무 큰 폴더). */
-export async function readAllEntries<F>(entries: EntryLike[], limit = 5000): Promise<Collected<F>[]> {
-  const out: Collected<F>[] = []
-  const walk = async (e: EntryLike): Promise<void> => {
-    if (out.length >= limit) return
-    if (e.isFile) {
-      try {
-        const f = await new Promise<F>((ok, fail) => (e as FileEntryLike<F>).file(ok, fail))
-        out.push({ file: f, path: normPath(e.fullPath || e.name) })
-      } catch {
-        // 읽지 못한 파일은 건너뛴다(권한 등)
-      }
-    } else if (e.isDirectory) {
-      let kids: EntryLike[] = []
-      try {
-        kids = await readDir(e as DirEntryLike)
-      } catch {
-        return
-      }
-      for (const k of kids) await walk(k)
-    }
-  }
-  for (const e of entries) await walk(e)
-  return out
-}
+export { readAllEntries, readDir } from '../../components/dropLogic.ts'
+export type { Collected, DirEntryLike, EntryLike, FileEntryLike } from '../../components/dropLogic.ts'

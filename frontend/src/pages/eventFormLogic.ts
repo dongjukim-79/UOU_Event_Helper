@@ -87,3 +87,82 @@ export function bundleLine(templateBundle: string, defaultBundle: string, nameOf
   if (!templateBundle || templateBundle === defaultBundle) return '기본'
   return nameOf(templateBundle) ?? '목록에 없는 서식'
 }
+
+// ---- 행사 종류별 기본 문서 구성(docs/decisions.md 41, 2026-11-22) ----
+// 표는 backend app/modules/registry.py KIND_DEFAULT_MODULES 하나뿐이다 — 화면은 GET /api/modules/kind-defaults로 받는다.
+// 받기 전·못 받았을 때는 아래 안전한 기본(1·2단계라 늘 열려 있는 문서)만 미리 고른다.
+
+/** 표를 못 받았을 때의 기본: D-day 일정표·계획서(안)·행사 예산표. */
+export const BASE_DEFAULT_MODULES: readonly string[] = ['schedule', 'plan', 'budget_table']
+
+export interface KindDefaultsLike {
+  base: readonly string[]
+  kinds: Readonly<Record<string, readonly string[]>>
+}
+
+/** 이 종류에 따로 정한 구성이 있는가(받은 표 기준). */
+export function hasKindKit(kind: string | null, table: KindDefaultsLike | null): boolean {
+  return !!(kind && table && table.kinds[kind])
+}
+
+/** 가져온 자료의 문서 종류(ImportSource.doc_guess) → 체크할 문서 모듈. 'other'는 없음. */
+export const DOC_GUESS_MODULE: Readonly<Record<string, string>> = {
+  plan: 'plan',
+  budget: 'budget_table',
+  coop_letter: 'coop_letter',
+  venue: 'venue',
+  scenario: 'scenario',
+  press: 'press',
+  notice: 'notice',
+  report: 'report',
+}
+
+/** 읽은 자료(실패·건너뜀 제외)의 문서 종류에서 고를 모듈. 순서는 자료 순서, 겹침 없음. */
+export function guessedModules(sources: { status: string; doc_guess: string | null }[]): string[] {
+  const out: string[] = []
+  for (const s of sources) {
+    if (s.status === 'failed' || s.status === 'skipped' || !s.doc_guess) continue
+    const mid = DOC_GUESS_MODULE[s.doc_guess]
+    if (mid && !out.includes(mid)) out.push(mid)
+  }
+  return out
+}
+
+/**
+ * 종류별 기본 구성 가운데 지금 고를 수 있는(공개된) 모듈만. 미리 써 보기·공개 전 모듈은 미리 체크하지 않는다.
+ * 모듈 목록을 못 읽었으면(빈 목록) 기본 구성(일정표·계획서·예산표 — 1·2단계라 늘 열려 있음)을 그대로 쓴다.
+ * kind가 null이면 종류를 고르지 않은 것(기본 구성). table은 서버에서 받은 종류별 표(받기 전·실패면 null → 기본 구성).
+ */
+export function kindDefaultModules(kind: string | null, modules: ModuleLike[], table: KindDefaultsLike | null = null): string[] {
+  const base = table?.base?.length ? table.base : BASE_DEFAULT_MODULES
+  const kit = (kind && table?.kinds[kind]) || base
+  if (modules.length === 0) return [...BASE_DEFAULT_MODULES]
+  const open = new Set(modules.filter((m) => m.implemented && !m.preview).map((m) => m.id))
+  return kit.filter((id) => open.has(id))
+}
+
+/**
+ * '만들 문서 고르기'의 체크 = (미리 고른 것 ∪ 사용자가 켠 것) − 사용자가 끈 것.
+ * 미리 고른 것(preset)은 종류 기본 구성·가져온 자료에서 바뀌지만, 사용자가 직접 바꾼 체크는 그대로 이긴다.
+ */
+export function resolveModules(preset: readonly string[], userOn: readonly string[], userOff: readonly string[]): string[] {
+  const out: string[] = []
+  for (const id of [...preset, ...userOn]) if (!userOff.includes(id) && !out.includes(id)) out.push(id)
+  return out
+}
+
+/** 체크 하나를 바꿨을 때 사용자 선택(켠 것·끈 것)을 고친다. */
+export function toggleUserChoice(
+  id: string,
+  checked: boolean,
+  choice: { on: readonly string[]; off: readonly string[] },
+): { on: string[]; off: string[] } {
+  const on = choice.on.filter((x) => x !== id)
+  const off = choice.off.filter((x) => x !== id)
+  return checked ? { on: [...on, id], off } : { on, off: [...off, id] }
+}
+
+/** 두 목록이 같은 모듈 집합인가(순서 무시). */
+export function sameModules(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x) => b.includes(x))
+}

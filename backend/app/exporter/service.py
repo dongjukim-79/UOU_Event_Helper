@@ -64,6 +64,18 @@ class ExportOptions:
     image_dir: Path | None = None               # 7단계: Markdown 그림(![…](파일))을 찾을 폴더 — kordoc --image-dir(P-1)
     title: str | None = None                    # 문서 이름(행사명 + 문서 종류). PDF 제목(탭 제목)에 쓴다.
                                                 # None이면 원고 첫 제목, 그것도 없으면 stem
+    allow_markers: bool = False                 # 원고 전체 표식 검사를 건너뛴다. 편집 시작용 HWPX(편집기에서 채운다)와
+                                                # 편집본 내보내기(본문은 편집본, 표식 검사는 호출자가 편집본·붙임으로)에서.
+                                                # 붙임 1·초안 평문처럼 원고에서 실제로 만드는 부분은 그래도 검사한다
+    final_markdown: str | None = None           # 편집본을 MD로 다시 읽은 글 — 전자결재 본문 평문을 여기서 만든다
+    final_hwpx: Path | None = None              # 화면 편집기에서 고친 편집본(결정 42). 있으면 본문 HWPX는 이 파일을
+                                                # 그대로 복사하고 PDF도 이 파일로 그린다. 붙임·평문은 원고에서 만든다
+
+
+Source = Literal["final", "draft"]
+
+# 편집본에서 전자결재 본문을 뽑지 못해 초안 평문으로 대신 만들었을 때 본문 txt에 붙이는 경고
+EDITED_PLAIN_FALLBACK = "고친 문서에서 전자결재 본문을 찾지 못해 AI 초안 문장으로 만들었습니다 — 복사한 글을 확인하세요"
 
 
 @dataclass
@@ -72,6 +84,9 @@ class ExportedFile:
     role: Role
     path: Path
     warnings: list[str] = field(default_factory=list)
+    # 무엇에서 만들었나: final=편집본(final_hwpx·final_markdown), draft=원고 MD. None이면 정하지 않음
+    # (내보내기 기록의 from_sha256을 편집본 해시로 할지 초안 해시로 할지 이것으로 가른다)
+    source: Source | None = None
 
 
 @dataclass
@@ -180,6 +195,73 @@ def _drop_letter_box_warnings(warnings: list[str], letter: str | None, rest: str
     return out
 
 
+_HEAD_LINE = re.compile(r"^\s*(?:#+\s*)?(수신|제목|\(경유\)|경유)\s*(.*)$")
+_SUB_ITEM = re.compile(r"^[가-하]\.\s")
+_NUM_ITEM = re.compile(r"^\d+\.\s")
+_ATTACH = re.compile(r"^붙임\s*(\d+\.\s.*)?$")
+
+
+def reread_plain(lines: list[str]) -> str:
+    """편집본을 다시 읽은 글(문단마다 빈 줄, 들여쓰기 없음)을 전자결재 평문 모양으로: 빈 줄을 빼고
+    가.·나. 항목은 세 칸, 붙임 뒤 번호 줄은 붙임 번호 자리에 맞춰 들여 쓴다. '붙임' 앞에는 빈 줄 하나."""
+    out: list[str] = []
+    in_attach = False
+    for raw in lines:
+        line = mdprep.to_plaintext(raw).strip() if raw.strip() else ""
+        if not line:
+            continue
+        m = _ATTACH.match(line)
+        if m:
+            in_attach = True
+            if out and out[-1] != "":
+                out.append("")
+            out.append(f"붙임  {m.group(1)}" if m.group(1) else "붙임")
+            continue
+        if in_attach and _NUM_ITEM.match(line):
+            out.append("      " + line)
+            continue
+        out.append(("   " + line) if _SUB_ITEM.match(line) else line)
+    text = "\n".join(out).strip("\n")
+    return re.sub(r"\.\s*끝\.$", ".  끝.", text, flags=re.M) + "\n"   # 공문 규칙: '끝.' 앞 두 칸
+
+
+def edited_letter_plaintext(md: str) -> str | None:
+    """공문 편집본(기안문 미리보기 HWPX)을 다시 읽은 글 → 전자결재 본문 평문(초안 평문과 같은 모양).
+    기관명 줄은 빼고 '수신  …'·'제목  …' 두 줄 뒤에 빈 줄, 그다음 본문. '제목' 줄이 없으면 None."""
+    lines = md.split("\n")
+    head: dict[str, str] = {}
+    start = None
+    for i, line in enumerate(lines):
+        m = _HEAD_LINE.match(line)
+        if m:
+            key = "경유" if "경유" in m.group(1) else m.group(1)
+            head[key] = m.group(2).strip()
+            if key == "제목":
+                start = i + 1
+                break
+    if start is None:
+        return None
+    if not any(x.strip() for x in lines[start:]):
+        return None
+    body = reread_plain(lines[start:])
+    top = [f"수신  {head['수신']}"] if head.get("수신") else []
+    if head.get("경유"):
+        top.append(f"(경유)  {head['경유']}")
+    top.append(f"제목  {head['제목']}")
+    return "\n".join(top) + "\n\n" + body
+
+
+def edited_plaintext(module_id: str, doc_kind: str | None, final_markdown: str) -> str | None:
+    """편집본을 다시 읽은 글 → 전자결재 본문 평문. 공문은 '제목' 줄부터, 공문 구획 문서(venue)는 '공문'이 든
+    제목 아래 구획에서. 찾지 못하면 None(그때는 초안 평문으로 대신 만들고 경고를 붙인다)."""
+    if module_id in OFFICIAL_MODULES or doc_kind == "official":
+        return edited_letter_plaintext(final_markdown)
+    sec = _letter_section(final_markdown)
+    if not sec or not sec.strip():
+        return None
+    return reread_plain(sec.split("\n"))
+
+
 def _hwpx(k: Kordoc, md_text: str, out: Path, *, preset: str | None, template: Path | None,
           total_row: str, font: str, doc_head: dict[str, str] | None = None,
           end_mark: bool | None = None, image_dir: Path | None = None) -> list[str]:
@@ -225,7 +307,8 @@ def export_document(markdown: str, out_dir: Path, opts: ExportOptions, *,
     """
     # 표식 검사를 가장 먼저 — 하나라도 남았으면 어떤 파일도 만들지 않는다(5-1)
     _check_stem(opts.stem)
-    mdprep.ensure_no_markers(markdown)
+    if not opts.allow_markers:
+        mdprep.ensure_no_markers(markdown)
     if opts.approval_body is not None:
         mdprep.ensure_no_markers(opts.approval_body)
     want = set(opts.formats)
@@ -257,7 +340,7 @@ def _commit(files: list[ExportedFile], pages_dir: Path | None, tmp: Path, out_di
     for f in files:
         dst = out_dir / f.path.relative_to(tmp)
         os.replace(f.path, dst)
-        out.append(ExportedFile(f.format, f.role, dst, f.warnings))
+        out.append(ExportedFile(f.format, f.role, dst, f.warnings, f.source))
     if pages_dir is not None:
         dst = out_dir / pages_dir.name
         if dst.exists():
@@ -285,14 +368,27 @@ def _build(markdown: str, work: Path, opts: ExportOptions, k: Kordoc | None, wan
     want_txt = opts.plaintext if opts.plaintext is not None else has_letter
     if want_txt:
         letter = split.body if is_official else _letter_section(split.body)
-        if letter is not None:
+        plain: str | None = None
+        txt_source: Source = "draft"
+        txt_warn: list[str] = []
+        if opts.final_markdown is not None:
+            # 화면에서 고친 편집본이 있으면 전자결재 본문도 편집본 글에서(고친 내용과 복사 내용이 같게)
+            plain = edited_plaintext(opts.module_id, opts.doc_kind, opts.final_markdown)
+            if plain is not None:
+                txt_source = "final"
+            elif letter is not None:
+                txt_warn.append(EDITED_PLAIN_FALLBACK)
+        if plain is None and letter is not None:
+            # 초안 평문(편집본이 있으면 대신 쓰는 것). to_plaintext가 남은 〔…〕 표식이면 막는다
+            plain = mdprep.to_plaintext(letter)
+        if plain is not None:
             p = work / f"{opts.stem}_본문.txt"
-            p.write_text(mdprep.to_plaintext(letter), encoding="utf-8")
-            files.append(ExportedFile("txt", "main", p))
+            p.write_text(plain, encoding="utf-8")
+            files.append(ExportedFile("txt", "main", p, txt_warn, txt_source))
     if opts.approval_body is not None:
         p = work / f"{opts.stem}_내부결재_본문.txt"
         p.write_text(mdprep.to_plaintext(opts.approval_body), encoding="utf-8")
-        files.append(ExportedFile("txt", "approval_body", p))
+        files.append(ExportedFile("txt", "approval_body", p, [], "draft"))
 
     if k is None:
         return files, None
@@ -304,12 +400,19 @@ def _build(markdown: str, work: Path, opts: ExportOptions, k: Kordoc | None, wan
         p = work / f"{opts.stem}_붙임1.hwpx"
         w = _hwpx(k, att_md, p, preset=ATTACHMENT_PRESET, template=opts.attachment_template,
                   total_row=opts.total_row, font=opts.font)
-        files.append(ExportedFile("hwpx", "attachment", p, w))
+        files.append(ExportedFile("hwpx", "attachment", p, w, "draft"))   # 붙임 1은 원고(초안 MD)에서
 
     # ---- 3) 본문 HWPX(공문은 기안문 미리보기) + PDF ----------------------------------------
     if want & {"hwpx", "pdf"}:
         main = work / f"{opts.stem}.hwpx"
-        if is_official:
+        if opts.final_hwpx is not None:
+            shutil.copyfile(opts.final_hwpx, main)
+            issues = k.validate(main)
+            if issues:
+                raise ExporterError("편집본 HWPX가 구조 검증을 통과하지 못했습니다: " + "; ".join(issues[:3])
+                                    + " — 편집 화면에서 다시 저장해 보세요")
+            w = []
+        elif is_official:
             parts = mdprep.split_official_head(mdprep.strip_comments(split.body))
             title = parts.title or mdprep.first_title(split.body) or "제목 없음"
             body_md = f"# {title}\n\n{parts.body.strip()}\n"
@@ -329,13 +432,14 @@ def _build(markdown: str, work: Path, opts: ExportOptions, k: Kordoc | None, wan
             w = _hwpx(k, body, main, preset=preset, template=opts.template,
                       total_row=opts.total_row, font=opts.font, image_dir=opts.image_dir)
             w = _drop_letter_box_warnings(w, letter, _outside_letter(markdown) if letter else None)
+        main_source: Source = "final" if opts.final_hwpx is not None else "draft"
         if "hwpx" in want:
-            files.append(ExportedFile("hwpx", "main", main, w))
+            files.append(ExportedFile("hwpx", "main", main, w, main_source))
         if "pdf" in want:
             pages_dir = work / f"{opts.stem}_pages"
             pdf = work / f"{opts.stem}.pdf"
             _pdf(k, main, pdf, pages_dir, browser, title=doc_title(markdown, opts))
-            files.append(ExportedFile("pdf", "main", pdf))
+            files.append(ExportedFile("pdf", "main", pdf, [], main_source))
     return files, pages_dir
 
 

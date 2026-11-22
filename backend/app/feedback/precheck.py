@@ -21,6 +21,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from app.contracts import FRContext, FRKind, Settings
+from app.feedback import organize as og
 from app.feedback import textcheck as tc
 from app.privacy.patterns import CAR, CARD, EMAIL, PHONE, RRN
 
@@ -32,16 +33,17 @@ NOTICE = ("요청은 요청자 구분 번호와 함께 관리자의 구글 시�
           "관리자가 가져가면 지워지고 상태 행은 최종 처리 90일 뒤 지워집니다. 관리자 PC의 원문은 최종 처리 1년 뒤 지워집니다. "
           "채택된 내용만 요약해 개발 이슈로 옮깁니다. 사람 이름·연락처·실제 행사명은 적지 마세요 — '○○ 설명회'처럼 현상만 "
           "적어 주세요.")
-CONSENT_STATE = "확인 전 — 고지로 운영"      # 동의가 필요한지는 부서 확인(Q-R3·Q-R4) 전까지(3-3-3)
+CONSENT_STATE = "동의 여부 확인 전 — 미리 알리고 씀"      # 동의가 필요한지는 부서 확인(Q-R3·Q-R4) 전까지(3-3-3)
 
 _SHAPE_NAMES = {RRN: "주민번호", CARD: "카드번호", EMAIL: "메일 주소", PHONE: "전화번호", CAR: "차량번호"}
 
 
 class DraftIn(BaseModel):
     """요청 탭 입력. 모델 제약은 느슨하게 두고 검사가 위치와 함께 알린다(검증 오류 문구로 값이 새지 않게)."""
-    kind_user: FRKind
+    kind_user: FRKind | None = None                               # 고르지 않아도 된다(1.8) — kind_of()
     module_hint: str | None = None
-    text: str = Field(default="", max_length=20_000)
+    text: str = Field(default="", max_length=20_000)              # 사람이 쓴 원문
+    organized: og.Organized | None = None                          # [AI로 정리] 뒤 사람이 고친 요청서 — 원문과 함께 보낸다
     include_context: bool = False
     route: str | None = Field(default=None, max_length=500)       # 화면이 아는 지금 경로(서버가 틀로 바꾼다)
     module: str | None = Field(default=None, max_length=80)
@@ -222,12 +224,32 @@ def scan(text: str, names: list[str]) -> list[tc.Hit]:
     return sorted(hits, key=lambda h: (h.start, h.end))
 
 
+def kind_of(draft: DraftIn) -> FRKind:
+    """보낼 종류: 사람이 고른 것 → 요청서의 종류 추정 → 기능 추가."""
+    if draft.kind_user:
+        return draft.kind_user
+    if draft.organized is not None and draft.organized.kind_guess:
+        return draft.organized.kind_guess
+    return "feature"
+
+
+def final_text(draft: DraftIn) -> str:
+    """보낼 최종 글(정규화 전): 요청서가 있으면 정리본 + 원문(봉투 판 2), 없으면 원문."""
+    if draft.organized is None or og.is_empty(draft.organized):
+        return draft.text
+    return og.compose(draft.organized, tc.clean_for_send(draft.text))
+
+
 def check(draft: DraftIn, settings: Settings) -> CheckView:
-    """미리보기. `text`가 보낼 글이다. module_hint가 등록부 id가 아니면 ValueError."""
+    """미리보기. `text`가 보낼 글이다. module_hint가 등록부 id가 아니면 ValueError.
+    검사는 최종 글(정리본 + 원문)에 돌린다 — AI가 만든 글에도 개인정보가 없어야 보낸다."""
     valid_module_hint(draft.module_hint)
     # 요청함(Code.gs cleanText_)이 저장 전에 하는 정규화를 먼저 한다 — 검사한 글 = 보내는 글 = 시트에 남는 글(S8)
-    text = tc.clean_for_send(draft.text)
+    text = tc.clean_for_send(final_text(draft))
     hits = scan(text, pc_names(settings))
+    if text and not tc.clean_for_send(draft.text):
+        hits.insert(0, tc.Hit(kind="빈 원문", level="block", start=0, end=0,
+                              excerpt="원문 칸이 비었습니다 — 정리본만 보낼 수는 없습니다"))
     blocked = any(h.level == "block" for h in hits)
     warns = [h for h in hits if h.level == "warn"]
     out = tc.apply_replacements(text, warns)

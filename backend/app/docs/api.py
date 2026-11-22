@@ -32,7 +32,8 @@ from pydantic import BaseModel, ValidationError
 from app.api.deps import ApiError, today
 from app.api.events import _store
 from app import changes as changes_mod
-from app.contracts import DocSave, DocView
+from app.contracts import DocSave, DocView, EditedDoc
+from app.docs import hwpx_edit
 from app.docs import stale as doc_stale
 from app.docs import store as ds
 from app.events.schema import Event
@@ -86,13 +87,20 @@ def build_view(request: Request | None, event: Event, folder: Path, module_id: s
     if lookup is not None:
         job = lookup(event.id, module_id)
     inputs = ds.inputs_dict(folder, module_id)
+    edited = hwpx_edit.edited_view(folder, module_id, part)
+    check_text = disk.text
+    if edited is not None:
+        # 편집본이 최종본이다 — 검사는 편집본을 MD로 다시 읽은 글로(결정 42)
+        check_text = edited.markdown
+        findings = doc_stale.current_findings(
+            event, folder, module_id, None, ds.DiskDoc(edited.markdown, ds.sha256_text(edited.markdown)), part)
     if part == ds.MAIN and disk.sha256 is not None:
         # 회신 기한이 지났는지는 오늘에 따라 바뀌므로 저장·캐시된 검사에 넣지 않고 여기서 덧붙인다
         from app.checks.fact_dates import due_findings
         when = today(request) if request is not None else None
         if when is not None:
             try:
-                findings = due_findings(module_id, event, inputs, disk.text, when) + list(findings)
+                findings = due_findings(module_id, event, inputs, check_text, when) + list(findings)
             except Exception:   # noqa: BLE001 — 덧붙이는 주의가 화면을 막지 않게
                 log.exception("회신 기한 검사 실패")
     return DocView(
@@ -111,6 +119,7 @@ def build_view(request: Request | None, event: Event, folder: Path, module_id: s
         running_job=job,
         venue_deadline_notice=doc_stale.venue_deadline_notice(
             event, folder, module_id, today(request) if request is not None else None),
+        edited=EditedDoc(**edited.model_dump()) if edited is not None else None,
     )
 
 

@@ -217,7 +217,8 @@ def _files_sha(faces: list[tuple[Path, int]]) -> str:
 
 
 def brand_dir(settings: Settings) -> Path | None:
-    """학교 서체 폴더(2단계 api/brand.py와 같은 규칙: 설정값이 있으면 그것만, 없으면 저장소 기본 폴더)."""
+    """학교 서체 폴더(2단계 api/brand.py와 같은 규칙: 예전 설정값이 있으면 그것만, 없으면 설정 > 글꼴에서 넣은
+    글꼴 폴더에 윤고딕이 있을 때 그 폴더, 그다음 저장소 기본 폴더)."""
     from app.api.brand import font_dir
     return font_dir(settings)
 
@@ -236,7 +237,11 @@ def resolve(settings: Settings, *, include_brand: bool = True) -> FontChoice:
         if got is not None:
             return got
     user_dirs = []
-    for raw in settings.exporter.font_dirs:
+    from app.printing import userfonts
+    up = userfonts.fonts_dir()
+    if up is not None:
+        user_dirs.append(up)       # 설정 > 글꼴에서 넣은 글꼴(<설정 폴더>/fonts, 피드백 1.6)
+    for raw in settings.exporter.font_dirs:   # 예전에 경로로 지정한 글꼴 폴더(옛 값 호환)
         try:
             user_dirs.append(Path(raw).expanduser())
         except (RuntimeError, ValueError):
@@ -249,8 +254,8 @@ def resolve(settings: Settings, *, include_brand: bool = True) -> FontChoice:
     if got is not None:
         return got
     raise FontNotFound(
-        "인쇄에 쓸 글꼴 파일을 찾지 못했습니다. 학교 서체(윤고딕) 폴더를 설정하거나 Pretendard를 설치하세요"
-        "(설정 > 내보내기 > 글꼴 폴더에 Pretendard가 든 폴더를 더해도 됩니다).")
+        "인쇄에 쓸 글꼴 파일을 찾지 못했습니다. 설정 > 고급 설정 > 글꼴에 학교 서체(윤고딕)나 Pretendard 글꼴 파일을"
+        " 끌어다 놓으세요.")
 
 
 def resolve_vendor(settings: Settings) -> FontChoice:

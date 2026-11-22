@@ -1,0 +1,1 @@
+{"rhwp": "0.9.1", "wasm": "@rhwp/core@0.9.1", "flags": ["RHWP_WITHOUT_AI", "RHWP_DISABLE_EXTERNAL_WEBFONTS", "RHWP_WITHOUT_HWPCTRL"], "base": "/rhwp/"}

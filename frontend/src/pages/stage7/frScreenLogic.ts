@@ -1,7 +1,7 @@
 // 화면 갈래 A(기능 요청 탭·요청함)의 순수 계산. React·화면 부품에 기대지 않아 node로 바로 시험한다
 // (backend/tests/test_stage7_screens_a.py → frontend/tests/stage7fr.test.mjs). 값 import는 하지 않는다(타입만).
 // 요청 글·답은 화면 상태에서만 다루고 여기서 저장하거나 기록하지 않는다.
-import type { FRCheckView, InboxItemPatch, InboxItemRow, SentRequest } from '../../api'
+import type { FRCheckView, FROrganized, FRStatus, InboxItemPatch, InboxItemRow, SentRequest } from '../../api'
 
 // ---- 요청 탭으로 본문 초안 넘기기 -----------------------------------------------------------
 
@@ -25,6 +25,42 @@ export function moduleFromRoute(route: string | null, ids: Set<string>): string 
   if (!route) return null
   const m = /^\/events\/:id\/(?:docs\/|print\/)?([a-z0-9_]+)/.exec(route)
   return m && ids.has(m[1]) ? m[1] : null
+}
+
+/** 경로 틀 → 쉬운 화면 이름(미리보기·요청함에 보인다). nameOf는 모듈 id → 화면 이름(모르면 null). */
+const FIXED_SCREENS: Record<string, string> = {
+  '/': '행사 목록',
+  '/setup': '처음 설정',
+  '/events/new': '새 행사 만들기',
+  '/events/:id': '행사 화면',
+  '/events/:id/edit': '행사 기본정보 고치기',
+  '/events/:id/roster': '명단',
+  '/events/:id/seating': '자리 배치',
+  '/events/:id/parking': '주차 등록',
+  '/events/:id/notice': '안내문',
+  '/events/:id/privacy': '개인정보 점검',
+  '/events/:id/retro': '회고',
+  '/bundles': '양식 묶음',
+  '/settings': '설정',
+  '/settings/parking': '주차 설정',
+  '/settings/attendee-pages': '참석자 페이지 설정',
+  '/requests': '기능 요청',
+  '/requests/admin': '요청함',
+}
+
+export function screenLabel(route: string | null | undefined, nameOf: (id: string) => string | null = () => null): string {
+  if (!route) return '—'
+  const r = route.length > 1 ? route.replace(/\/+$/, '') : route
+  if (FIXED_SCREENS[r]) return FIXED_SCREENS[r]
+  if (/^\/bundles\/[^/]+$/.test(r)) return '양식 묶음'
+  const m = /^\/events\/:id\/(docs|print|promo|pages|accounting)\/([a-z0-9_]+)$/.exec(r)
+  if (m) {
+    const name = nameOf(m[2])
+    const what = { docs: '문서', print: '인쇄', promo: '홍보', pages: '참석자 페이지', accounting: '회계' }[m[1]] ?? '화면'
+    return name ? `${name} ${what}` : `${what} 화면`
+  }
+  if (r.startsWith('/events/:id/')) return '행사 안의 화면'
+  return '그 밖의 화면'
 }
 
 // ---- 요청 탭 ----------------------------------------------------------------------------------
@@ -129,4 +165,64 @@ export function itemPatchOf(i: InboxItemRow, e: ItemEdit): InboxItemPatch | null
   }
   if (e.blocksRelease !== orig.blocksRelease) p.blocks_release = e.blocksRelease
   return p
+}
+
+// ---- 1.8 보내는 쪽 [AI로 정리] ------------------------------------------------------------------
+
+export type OrganizedTextKey = 'title' | 'problem' | 'wish' | 'steps' | 'screen'
+
+/** 요청서 칸(화면 순서). 여러 줄 칸은 글 상자, 나머지는 한 줄 칸. 봉투 이름은 서버(organize.FIELDS)와 같다. */
+export const ORGANIZED_FIELDS: { key: OrganizedTextKey; label: string; multiline: boolean }[] = [
+  { key: 'title', label: '제목', multiline: false },
+  { key: 'problem', label: '무엇이 불편한가', multiline: true },
+  { key: 'wish', label: '바라는 것', multiline: true },
+  { key: 'steps', label: '재현 순서', multiline: true },
+  { key: 'screen', label: '관련 화면', multiline: false },
+]
+
+export const EMPTY_ORGANIZED: FROrganized = { title: '', problem: '', wish: '', steps: '', screen: '', kind_guess: null }
+
+/** 글 칸이 모두 비었는가(종류 추정만 있으면 빈 것으로 본다 — 서버 organize.is_empty와 같다). */
+export function isOrganizedEmpty(o: FROrganized | null | undefined): boolean {
+  return !o || ORGANIZED_FIELDS.every((f) => !(o[f.key] ?? '').trim())
+}
+
+/** 보낼 때 넘길 요청서. 비었으면 null(원문만 보냄). */
+export function organizedForSend(o: FROrganized | null | undefined): FROrganized | null {
+  return o && !isOrganizedEmpty(o) ? o : null
+}
+
+// ---- 1.8 받는 쪽 판별 추천 -----------------------------------------------------------------------
+
+export const VERDICT_LABELS: Record<string, string> = {
+  fix: '고칠 만함',
+  review: '검토 필요',
+  hold: '보류',
+  out_of_scope: '범위 밖',
+  duplicate: '중복 추정',
+}
+
+export function verdictTone(v: string | null | undefined): 'ok' | 'warn' | 'plain' | 'info' {
+  if (v === 'fix') return 'ok'
+  if (v === 'review') return 'info'
+  if (v === 'duplicate') return 'warn'
+  return 'plain'
+}
+
+/** [추천대로 고르기] — 추천을 상태 칸에 넣기만 한다(저장은 관리자가 누른다). 모르는 추천이면 null. */
+export function statusForVerdict(v: string | null | undefined): FRStatus | null {
+  switch (v) {
+    case 'fix':
+      return '채택'
+    case 'review':
+      return '검토 중'
+    case 'hold':
+      return '보류'
+    case 'out_of_scope':
+      return '범위 밖'
+    case 'duplicate':
+      return '중복'
+    default:
+      return null
+  }
 }

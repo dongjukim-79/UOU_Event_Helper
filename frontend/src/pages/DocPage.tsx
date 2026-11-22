@@ -8,7 +8,9 @@ import {
   ApiError,
   api,
   copyText,
+  discardEdited,
   DOC_MODULE_LABELS,
+  keepEdited,
   errorMessage,
   jobStatusText,
   venueDeadlineText,
@@ -31,6 +33,8 @@ import BudgetSuggest from './doc/BudgetSuggest'
 import ExportPanel from './doc/ExportPanel'
 import InputsForm from './doc/InputsForm'
 import PdfPreview from './doc/PdfPreview'
+import HwpEditor, { studioAvailable } from './doc/HwpEditor'
+import { draftChangedNotice, editorReloadKey, goToLinePlan } from './doc/hwpEditorLogic'
 import { fieldLabels, findingKindLabel, pointsToSettings, splitErrorDetail } from './doc/docText'
 import { externalSourceLabel, generationLabel, isDiscardedRewrite, isDocModule, latestAiGeneration, refillKeyLabel, seconds, shortStamp } from './doc/util'
 import './doc/doc.css'
@@ -103,6 +107,20 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   // 방금 끝난 작업 알림(진행 표시는 끝나면 사라지므로). 어떤 작업을 시작했는지 기억해 둔다
   const jobKindRef = useRef<'generate' | 'export' | null>(null)
   const [doneMsg, setDoneMsg] = useState<{ kind: 'generate' | 'export'; text: string } | null>(null)
+  // 한글 편집기(rhwp, 결정 42): 앱에 들어 있으면 문서를 화면에서 바로 고친다. 없으면 예전 원고(MD) 편집
+  const [studioOk, setStudioOk] = useState<boolean | null>(null)
+  const [editorDirty, setEditorDirty] = useState(false)
+  const [mdOpen, setMdOpen] = useState(false)
+  const editorSaveRef = useRef<(() => Promise<boolean>) | null>(null)
+  // 'N번째 줄로 가기'를 눌렀는데 고급(원고 MD) 칸이 닫혀 있었으면, 펼쳐서 그려진 뒤 그 줄로 간다
+  const [pendingLine, setPendingLine] = useState<number | null>(null)
+  useEffect(() => {
+    let alive = true
+    void studioAvailable().then((ok) => alive && setStudioOk(ok))
+    return () => {
+      alive = false
+    }
+  }, [])
 
   /** 받은 DocView를 반영한다. 고치던 원고가 없을 때만 편집 칸도 새 원고로 바꾼다. */
   const applyDoc = useCallback((v: DocView, force = false) => {
@@ -161,7 +179,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   })
 
   // 저장하지 않은 원고·문서별 입력이 있으면 창을 닫거나 앱 안 링크로 떠날 때 묻는다
-  const guard = useLeaveGuard(dirty || inputsDirty)
+  const guard = useLeaveGuard(dirty || inputsDirty || editorDirty)
   const onInputsDirty = useCallback((d: boolean) => setInputsDirty(d), [])
 
   // 문서 생성에 AI를 쓰는가. 예산표는 매니페스트상 uses_llm(항목 제안용)이지만 문서는 코드가 만든다
@@ -304,9 +322,29 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
       ta.scrollTop = Math.max(0, (line - 3) * lh)
       return
     }
+    // 편집기 화면에서는 원고 미리보기가 고급 칸 안에 있다 — 닫혀 있으면 먼저 펼친다
+    const editorMode = studioOk === true && !!doc && doc.markdown.trim() !== ''
+    const plan = goToLinePlan({ editorMode, edited: !!doc?.edited, mdOpen })
+    if (!plan) return
     setTab('preview')
+    if (plan.openMd) {
+      setMdOpen(true)
+      setPendingLine(line)
+      return
+    }
     requestAnimationFrame(() => scrollToLine(previewRef.current, line))
   }
+
+  // 펼친 고급 칸의 미리보기가 그려진 뒤 기다리던 줄로 간다
+  useEffect(() => {
+    if (pendingLine === null || !mdOpen || tab !== 'preview') return
+    const line = pendingLine
+    const t = requestAnimationFrame(() => {
+      scrollToLine(previewRef.current, line)
+      setPendingLine(null)
+    })
+    return () => cancelAnimationFrame(t)
+  }, [pendingLine, mdOpen, tab])
 
   // ---- 그리기 ----
 
@@ -337,6 +375,216 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
   // 문서별 입력 칸: 원고가 없으면 펼치고, 있으면 접는다(누르면 바뀜). 저장하지 않은 입력이 있으면 늘 펼친다
   const inputsShown = inputsDirty || (inputsOpen ?? !hasDoc)
 
+  const editedNotice = draftChangedNotice(doc.edited)
+  const mdPanel = (
+            <section className="card" aria-label="원고">
+              <div className="doc-tabs" role="tablist" aria-label="원고 보기">
+                <button type="button" role="tab" aria-selected={tab === 'preview'} aria-controls="doc-panel" onClick={() => setTab('preview')}>
+                  미리보기
+                </button>
+                <button type="button" role="tab" aria-selected={tab === 'edit'} aria-controls="doc-panel" onClick={() => setTab('edit')}>
+                  편집{dirty ? ' •' : ''}
+                </button>
+                {dirty && <span className="small warn-text doc-tab-note">저장하지 않은 수정</span>}
+              </div>
+
+              {conflict && (
+                <div className="notice notice-error" role="alert">
+                  <strong>다른 곳에서 원고가 바뀌었습니다.</strong> 내 수정은 아직 저장되지 않았습니다.
+                  <div className="notice-actions row-gap wrap">
+                    <button
+                      type="button"
+                      className="secondary small-btn"
+                      onClick={() => {
+                        void copyText(draft).then((ok) => setSaveMsg(ok ? '내 내용을 복사했습니다.' : '복사하지 못했습니다.'))
+                      }}
+                    >
+                      내 내용 복사
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary small-btn"
+                      onClick={() => {
+                        if (window.confirm('내 수정을 버리고 지금 저장된 원고를 불러올까요?')) {
+                          void api.getDoc(eventId, module).then((v) => applyDoc(v, true))
+                        }
+                      }}
+                    >
+                      다시 불러오기 (내 수정 버림)
+                    </button>
+                    <button
+                      type="button"
+                      className="danger small-btn"
+                      disabled={saving}
+                      onClick={() => {
+                        if (window.confirm('지금 저장된 원고 대신 내 내용으로 덮어쓸까요?')) void save(doc.sha256)
+                      }}
+                    >
+                      내 내용으로 덮어쓰기
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div id="doc-panel" role="tabpanel">
+                {tab === 'preview' ? (
+                  <>
+                    {dirty && <p className="small muted">저장하지 않은 수정을 그린 미리보기입니다. 검사 표시는 저장된 원고 기준입니다.</p>}
+                    <MarkdownView
+                      ref={previewRef}
+                      markdown={draft}
+                      // 편집본이 있으면 검사 결과의 줄 번호는 편집본 기준이라 초안 원고 위에 그리지 않는다
+                      findings={dirty || doc.edited ? undefined : doc.findings}
+                      emptyText={jobActive ? '만드는 중입니다…' : "아직 원고가 없습니다. 위의 [만들기]를 누르세요."}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <label htmlFor="doc-md" className="sr-only">
+                      원고 고치기
+                    </label>
+                    <textarea
+                      id="doc-md"
+                      ref={editorRef}
+                      className="doc-editor"
+                      value={draft}
+                      spellCheck={false}
+                      onChange={(e) => {
+                        setDraft(e.target.value)
+                        setSaveMsg(null)
+                      }}
+                    />
+                    <p className="hint">
+                      줄 앞의 #은 제목, |로 나눈 줄은 표, - 는 항목을 뜻합니다. {'<!-- … -->'}로 시작하는 줄은 자동으로 채우는 표의 자리
+                      표시라 미리보기와 파일에는 나오지 않습니다 — 지우지 마세요([표 다시 채우기]가 그 사이를 다시 씁니다). 〔…〕 자리는 내보내기
+                      전에 채워야 합니다.
+                    </p>
+                  </>
+                )}
+                <div className="row-gap wrap doc-edit-actions">
+                  <button type="button" disabled={!dirty || saving || conflict} onClick={() => void save(draftSha)}>
+                    {saving ? '저장 중…' : '원고 저장'}
+                  </button>
+                  {dirty && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={saving}
+                      onClick={() => {
+                        if (window.confirm('저장하지 않은 수정을 버릴까요?')) {
+                          setDraft(draftBase)
+                          setConflict(false)
+                        }
+                      }}
+                    >
+                      수정 버리기
+                    </button>
+                  )}
+                  {saveMsg && (
+                    <span className="small muted" role="status">
+                      {saveMsg}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </section>
+  )
+  // 편집본 계속 쓰기·치우기. 편집본이 다른 곳(다른 탭 저장 등)에서 바뀌어 409가 오면 원고(MD) 충돌로 다루지 않는다
+  // — 원고는 건드리지 않았다. 화면을 새로 받으면 편집기 열쇠도 바뀌어 편집기도 새 편집본으로 다시 열린다.
+  const editedAct = (call: (base: string) => Promise<DocView>, confirmText?: string) =>
+    act(async () => {
+      if (!doc.edited) return
+      if (confirmText && !window.confirm(confirmText)) return
+      try {
+        applyDoc(await call(doc.edited.sha256))
+      } catch (e) {
+        if (e instanceof ApiError && (e.code === 'doc_conflict' || e.status === 409)) {
+          setActionError('화면 편집본이 다른 곳에서 바뀌어 새로 불러왔습니다. 확인한 뒤 다시 누르세요.')
+          await reload()
+          return
+        }
+        throw e
+      }
+    })
+  const keep = () => editedAct((b) => keepEdited(eventId, module, b))
+  const restart = () =>
+    editedAct(
+      (b) => discardEdited(eventId, module, b),
+      '지금 편집본을 보관함으로 치우고, 새 AI 초안으로 다시 시작할까요? (편집본은 행사 폴더에 남습니다)',
+    )
+  // 편집기를 못 띄우는 PC(편집기 없음·불러오기 실패)에서 예전에 저장한 편집본 치우기
+  const dropEdited = () =>
+    editedAct(
+      (b) => discardEdited(eventId, module, b),
+      '화면 편집본을 보관함으로 치우고, 내보내기를 원고(MD)로 만들까요? (편집본은 행사 폴더에 남습니다)',
+    )
+  const useEditor = studioOk === true && hasDoc
+  const docEditArea = useEditor ? (
+    <>
+      <section className="card" aria-labelledby="hwp-h">
+        <div className="page-head">
+          <h2 id="hwp-h">문서 고치기</h2>
+          {doc.edited && <Badge tone="info">화면에서 고침 · {shortStamp(doc.edited.saved_at)}</Badge>}
+        </div>
+        <p className="small" role="status">
+          검사 결과: {errors.length === 0 && cautions.length === 0 ? '오류·주의 없음' : `오류 ${errors.length} · 주의 ${cautions.length}`} — 자세한 내용은 아래 오른쪽 [검사 결과]
+        </p>
+        <p className="hint">한글 문서 그대로 보면서 고칩니다. 다 고치면 [저장]을 누르세요 — 저장하면 행사 기본정보와 맞는지 다시 검사하고, 내보내기도 이 문서 그대로 만듭니다.</p>
+        {editedNotice && (
+          <div className="notice notice-caution" role="note">
+            {editedNotice}
+            <div className="notice-actions row-gap wrap">
+              <button type="button" className="small-btn" disabled={busy || editorDirty} onClick={() => void restart()}>
+                새 초안으로 다시 시작
+              </button>
+              <button type="button" className="secondary small-btn" disabled={busy} onClick={() => void keep()}>
+                지금 편집본 계속 쓰기
+              </button>
+            </div>
+          </div>
+        )}
+        <HwpEditor
+          eventId={eventId}
+          module={module}
+          doc={doc}
+          reloadKey={editorReloadKey(doc)}
+          fileName={[event?.title, label].filter(Boolean).join('_') || module}
+          onSaved={(v) => applyDoc(v)}
+          onDirtyChange={setEditorDirty}
+          saveRef={editorSaveRef}
+          onReloaded={() => void reload()}
+        />
+      </section>
+      <section className="card">
+        <details open={mdOpen} onToggle={(e) => setMdOpen((e.target as HTMLDetailsElement).open)}>
+          <summary>고급: 원고(MD) 보기·고치기</summary>
+          <p className="hint">
+            AI가 쓴 초안 글입니다. 보통은 위 편집기에서 고치면 됩니다.
+            {doc.edited ? ' 편집본이 있어 내보내기에는 위 편집본이 쓰입니다. 여기서 고치면 "AI 초안이 바뀜" 알림이 뜹니다.' : ' 여기서 고쳐 저장하면 위 편집기도 고친 글로 다시 열립니다.'}
+          </p>
+          {mdOpen && mdPanel}
+        </details>
+      </section>
+    </>
+  ) : (
+    <>
+      {studioOk === false && doc.edited && (
+        <div className="notice notice-caution" role="note">
+          <strong>화면 편집기에서 저장한 편집본이 있습니다({shortStamp(doc.edited.saved_at)}).</strong> 이 PC에서는 편집기를 열 수 없어
+          아래 원고(MD)로 보여 주지만, 내보내기(HWPX·PDF)에는 그 편집본이 쓰입니다. 여기서 원고를 고쳐도 내보내기 본문에는 들어가지
+          않습니다.
+          {editedNotice && <> {editedNotice}</>}
+          <div className="notice-actions row-gap wrap">
+            <button type="button" className="small-btn" disabled={busy || dirty} onClick={() => void dropEdited()}>
+              화면 편집본 버리기
+            </button>
+          </div>
+        </div>
+      )}
+      {mdPanel}
+    </>
+  )
+
   return (
     <div className="page doc-page">
       <div className="page-head">
@@ -347,7 +595,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
           <h1>{label}</h1>
           <div className="doc-badges">
             {!hasDoc && <Badge tone="plain">아직 없음</Badge>}
-            {hasDoc && doc.user_edited && <Badge tone="info">직접 고침</Badge>}
+            {hasDoc && (doc.user_edited || doc.edited) && <Badge tone="info">직접 고침</Badge>}
             {doc.changes.items.length > 0 && <Badge tone="warn">바뀜</Badge>}
             {errors.length > 0 && <Badge tone="danger">오류 {errors.length}</Badge>}
             {cautions.length > 0 && <Badge tone="warn">주의 {cautions.length}</Badge>}
@@ -370,7 +618,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
         <ChangeBand
           changes={doc.changes}
           busy={busy}
-          blocked={{ refill: dirty ? '원고를 먼저 저장하세요' : null, reexport: dirty ? '원고를 먼저 저장하세요' : null }}
+          blocked={{ refill: dirty || editorDirty ? '고친 문서를 먼저 저장하세요' : null, reexport: dirty || editorDirty ? '고친 문서를 먼저 저장하세요' : null }}
           actions={{
             regenerate: () => void generate(),
             refill: () => void refill(),
@@ -491,6 +739,8 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
         </section>
       )}
 
+      {useEditor && docEditArea}
+
       <div className="event-layout">
         <div className="event-main">
           <section className="card" aria-labelledby="in-h">
@@ -524,122 +774,13 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
 
           {module === 'budget_table' && <BudgetSuggest eventId={eventId} onInserted={() => void reload()} />}
 
-          <section className="card" aria-label="원고">
-            <div className="doc-tabs" role="tablist" aria-label="원고 보기">
-              <button type="button" role="tab" aria-selected={tab === 'preview'} aria-controls="doc-panel" onClick={() => setTab('preview')}>
-                미리보기
-              </button>
-              <button type="button" role="tab" aria-selected={tab === 'edit'} aria-controls="doc-panel" onClick={() => setTab('edit')}>
-                편집{dirty ? ' •' : ''}
-              </button>
-              {dirty && <span className="small warn-text doc-tab-note">저장하지 않은 수정</span>}
-            </div>
-
-            {conflict && (
-              <div className="notice notice-error" role="alert">
-                <strong>다른 곳에서 원고가 바뀌었습니다.</strong> 내 수정은 아직 저장되지 않았습니다.
-                <div className="notice-actions row-gap wrap">
-                  <button
-                    type="button"
-                    className="secondary small-btn"
-                    onClick={() => {
-                      void copyText(draft).then((ok) => setSaveMsg(ok ? '내 내용을 복사했습니다.' : '복사하지 못했습니다.'))
-                    }}
-                  >
-                    내 내용 복사
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary small-btn"
-                    onClick={() => {
-                      if (window.confirm('내 수정을 버리고 지금 저장된 원고를 불러올까요?')) {
-                        void api.getDoc(eventId, module).then((v) => applyDoc(v, true))
-                      }
-                    }}
-                  >
-                    다시 불러오기 (내 수정 버림)
-                  </button>
-                  <button
-                    type="button"
-                    className="danger small-btn"
-                    disabled={saving}
-                    onClick={() => {
-                      if (window.confirm('지금 저장된 원고 대신 내 내용으로 덮어쓸까요?')) void save(doc.sha256)
-                    }}
-                  >
-                    내 내용으로 덮어쓰기
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div id="doc-panel" role="tabpanel">
-              {tab === 'preview' ? (
-                <>
-                  {dirty && <p className="small muted">저장하지 않은 수정을 그린 미리보기입니다. 검사 표시는 저장된 원고 기준입니다.</p>}
-                  <MarkdownView
-                    ref={previewRef}
-                    markdown={draft}
-                    findings={dirty ? undefined : doc.findings}
-                    emptyText={jobActive ? '만드는 중입니다…' : "아직 원고가 없습니다. 위의 [만들기]를 누르세요."}
-                  />
-                </>
-              ) : (
-                <>
-                  <label htmlFor="doc-md" className="sr-only">
-                    원고 고치기
-                  </label>
-                  <textarea
-                    id="doc-md"
-                    ref={editorRef}
-                    className="doc-editor"
-                    value={draft}
-                    spellCheck={false}
-                    onChange={(e) => {
-                      setDraft(e.target.value)
-                      setSaveMsg(null)
-                    }}
-                  />
-                  <p className="hint">
-                    줄 앞의 #은 제목, |로 나눈 줄은 표, - 는 항목을 뜻합니다. {'<!-- … -->'}로 시작하는 줄은 자동으로 채우는 표의 자리
-                    표시라 미리보기와 파일에는 나오지 않습니다 — 지우지 마세요([표 다시 채우기]가 그 사이를 다시 씁니다). 〔…〕 자리는 내보내기
-                    전에 채워야 합니다.
-                  </p>
-                </>
-              )}
-              <div className="row-gap wrap doc-edit-actions">
-                <button type="button" disabled={!dirty || saving || conflict} onClick={() => void save(draftSha)}>
-                  {saving ? '저장 중…' : '원고 저장'}
-                </button>
-                {dirty && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={saving}
-                    onClick={() => {
-                      if (window.confirm('저장하지 않은 수정을 버릴까요?')) {
-                        setDraft(draftBase)
-                        setConflict(false)
-                      }
-                    }}
-                  >
-                    수정 버리기
-                  </button>
-                )}
-                {saveMsg && (
-                  <span className="small muted" role="status">
-                    {saveMsg}
-                  </span>
-                )}
-              </div>
-            </div>
-          </section>
+          {!useEditor && docEditArea}
 
           <PdfPreview eventId={eventId} module={module} doc={doc} docName={[event?.title, label].filter(Boolean).join(' ')} eventTitle={event?.title} docLabel={label} />
         </div>
 
         <aside className="event-side" aria-label="검사·내보내기">
-          <FindingsPanel findings={doc.findings} hasDoc={hasDoc} onGo={goToLine} />
+          <FindingsPanel findings={doc.findings} hasDoc={hasDoc} onGo={doc.edited ? undefined : goToLine} edited={!!doc.edited} />
           {doc.review.length > 0 && (
             <section className="card" aria-labelledby="rv-h">
               <h2 id="rv-h">AI 검토 의견</h2>
@@ -660,7 +801,7 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
             doc={doc}
             jobActive={busy}
             onExport={exportDoc}
-            dirty={dirty}
+            dirty={dirty || editorDirty}
             inputsDirty={inputsDirty}
             eventTitle={event?.title}
             docLabel={label}
@@ -672,8 +813,8 @@ function DocScreen({ eventId, module }: { eventId: string; module: DocModuleId }
       </div>
       <LeaveGuardDialog
         guard={guard}
-        saveLabel={dirty && inputsDirty ? ['원고 저장', '입력 저장'] : dirty ? '원고 저장' : '입력 저장'}
-        what={dirty && inputsDirty ? '고친 원고와 문서별 입력' : dirty ? '고친 원고 내용' : '고친 문서별 입력'}
+        saveLabel={[editorDirty && '저장', dirty && '원고 저장', inputsDirty && '입력 저장'].filter((x): x is string => !!x)}
+        what={[editorDirty && '고친 문서', dirty && '고친 원고', inputsDirty && '문서별 입력'].filter(Boolean).join('와 ') || '고친 내용'}
       />
     </div>
   )
@@ -711,12 +852,13 @@ function JobLine({ job, active, cancelling, onCancel }: { job: JobView; active: 
 
 // ---- 검사 결과 ----
 
-function FindingsPanel({ findings, hasDoc, onGo }: { findings: Finding[]; hasDoc: boolean; onGo: (line: number) => void }) {
+function FindingsPanel({ findings, hasDoc, onGo, edited }: { findings: Finding[]; hasDoc: boolean; onGo?: (line: number) => void; edited?: boolean }) {
   const sorted = [...findings].sort((a, b) => (a.level === b.level ? (a.line ?? 1e9) - (b.line ?? 1e9) : a.level === '오류' ? -1 : 1))
   return (
     <section className="card" aria-labelledby="fd-h">
       <h2 id="fd-h">검사 결과</h2>
       {!hasDoc && <p className="small muted">원고가 생기면 사실 대조·서식 검사를 보여 줍니다.</p>}
+      {edited && <p className="small muted">화면에서 고쳐 저장한 문서를 검사한 결과입니다.</p>}
       {hasDoc && findings.length === 0 && <p className="small muted">오류·주의가 없습니다.</p>}
       {sorted.length > 0 && (
         <ul className="doc-findings">
@@ -725,7 +867,7 @@ function FindingsPanel({ findings, hasDoc, onGo }: { findings: Finding[]; hasDoc
               <Badge tone={f.level === '오류' ? 'danger' : 'warn'}>{f.level}</Badge> <strong className="small">{findingKindLabel(f.kind)}</strong>
               <p className="small">{f.message}</p>
               {f.excerpt && <p className="small muted doc-excerpt">“{f.excerpt}”</p>}
-              {f.line != null && (
+              {f.line != null && onGo && (
                 <button type="button" className="doc-linkbtn" onClick={() => onGo(f.line as number)}>
                   {f.line}번째 줄로 가기
                 </button>

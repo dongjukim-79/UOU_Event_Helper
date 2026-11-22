@@ -435,10 +435,8 @@ class BundleStore:
             return None
         return _clean_roles(data)
 
-    def put_kind(self, bundle_id: str, module: str, data: bytes, filename: str = "") -> KindResult:
-        """견본 올리기: (.hwp면 HWPX로 변환) → 기안문 꼴 판정 → 정제 → 역할 표 → 정제본만 저장."""
-        path = self._writable(bundle_id)
-        self._module(module)
+    def prepare_template(self, data: bytes, filename: str = "") -> tuple[sanitize.SanitizeResult, list[str]]:
+        """견본 바이트 → 정제본(저장하지 않음). put_kind와 미리보기(올린 견본으로 바로 그리기)가 같이 쓴다."""
         if len(data) > TEMPLATE_MAX_BYTES:
             raise BundleError(413, "too_large", "견본 파일이 20MB를 넘습니다.")
         warnings: list[str] = []
@@ -460,12 +458,18 @@ class BundleStore:
             result = sanitize.sanitize_hwpx(data)
         except sanitize.SanitizeError as e:
             raise BundleError(422, "invalid", str(e)) from e
-        finally:
-            del data   # 원본 바이트를 더 들고 있지 않는다
         left = sanitize.leftover_texts(result.data)
         if left:
             # 정제가 덜 됐으면 저장하지 않는다(안전 쪽으로 실패)
             raise BundleError(422, "invalid", "견본에서 본문 글을 모두 지우지 못해 저장하지 않았습니다.")
+        return result, warnings
+
+    def put_kind(self, bundle_id: str, module: str, data: bytes, filename: str = "") -> KindResult:
+        """견본 올리기: (.hwp면 HWPX로 변환) → 기안문 꼴 판정 → 정제 → 역할 표 → 정제본만 저장."""
+        path = self._writable(bundle_id)
+        self._module(module)
+        result, warnings = self.prepare_template(data, filename)
+        del data   # 원본 바이트를 더 들고 있지 않는다
         roles: dict | None = None
         if kordoc_adapter.available(self.node_path):
             try:

@@ -2,16 +2,19 @@
 // node --test로 바로 시험한다(tests/timeline.test.mjs). 화면은 ScheduleTimeline.tsx.
 import type { PlannedTask } from '../../api'
 
-export type TaskLike = Pick<PlannedTask, 'key' | 'title' | 'due' | 'status' | 'overdue' | 'is_today' | 'depends_on'>
+export type TaskLike = Pick<PlannedTask, 'key' | 'title' | 'due' | 'status' | 'overdue' | 'is_today' | 'depends_on'> &
+  Partial<Pick<PlannedTask, 'before_created'>>
 
 /** 타임라인 점의 상태 — 색만으로 가르지 않게 모양 글자와 이름을 함께 쓴다. */
-export type Tone = 'done' | 'doing' | 'todo' | 'late' | 'skip'
+// past: 행사를 만들기 전에 이미 날짜가 지난 업무 — '기한 지남'으로 세지 않고 따로 센다(서버 before_created)
+export type Tone = 'done' | 'doing' | 'todo' | 'late' | 'past' | 'skip'
 
 export const TONE_LABEL: Record<Tone, string> = {
   done: '완료',
   doing: '진행 중',
   todo: '예정',
   late: '기한 지남',
+  past: '만들기 전 지난 업무',
   skip: '건너뜀',
 }
 
@@ -21,20 +24,22 @@ export const TONE_MARK: Record<Tone, string> = {
   doing: '▶',
   todo: '○',
   late: '!',
+  past: '◇',
   skip: '–',
 }
 
 /** 업무 상태 → 점 상태. 기한 지남 판정은 서버(overdue)를 그대로 쓴다. */
-export function toneOf(t: Pick<TaskLike, 'status' | 'overdue'>): Tone {
+export function toneOf(t: Pick<TaskLike, 'status' | 'overdue' | 'before_created'>): Tone {
   if (t.status === '완료') return 'done'
   if (t.status === '건너뜀') return 'skip'
   if (t.overdue) return 'late'
+  if (t.before_created) return 'past'
   if (t.status === '진행 중') return 'doing'
   return 'todo'
 }
 
 /** 같은 날 여럿이면 가장 급한 상태로 묶음 점을 칠한다. */
-const TONE_RANK: Record<Tone, number> = { late: 0, doing: 1, todo: 2, done: 3, skip: 4 }
+const TONE_RANK: Record<Tone, number> = { late: 0, past: 1, doing: 2, todo: 3, done: 4, skip: 5 }
 
 export function worstTone(tones: Tone[]): Tone {
   return tones.reduce<Tone>((w, t) => (TONE_RANK[t] < TONE_RANK[w] ? t : w), tones[0] ?? 'todo')
@@ -307,8 +312,23 @@ export function weekGroups<T extends TaskLike>(tasks: T[], eventDate: string, to
 }
 
 /** 상태별 개수(범례에 함께 보인다). */
-export function toneCounts(tasks: Pick<TaskLike, 'status' | 'overdue'>[]): Record<Tone, number> {
-  const c: Record<Tone, number> = { done: 0, doing: 0, todo: 0, late: 0, skip: 0 }
+export function toneCounts(tasks: Pick<TaskLike, 'status' | 'overdue' | 'before_created'>[]): Record<Tone, number> {
+  const c: Record<Tone, number> = { done: 0, doing: 0, todo: 0, late: 0, past: 0, skip: 0 }
   for (const t of tasks) c[toneOf(t)] += 1
   return c
+}
+
+/** 범례에 보일 상태 — 건너뜀·만들기 전 지난 업무는 있을 때만. */
+export function legendTones(counts: Record<Tone, number>): Tone[] {
+  const order: Tone[] = ['late', 'past', 'doing', 'todo', 'done', 'skip']
+  return order.filter((t) => counts[t] > 0 || (t !== 'skip' && t !== 'past'))
+}
+
+/**
+ * '오늘 할 일·기한 지남' 칸이 비었을 때의 문구. 만들기 전 지난 업무는 '기한 지남'으로 세지 않지만
+ * 아래 안내·범례와 어긋나 보이지 않게 따로 짚는다.
+ */
+export function focusEmptyText(pastCount: number): string {
+  if (pastCount <= 0) return '오늘 할 일과 기한이 지난 일이 없습니다.'
+  return `오늘 할 일과 기한이 지난 일은 없습니다. 행사를 만들기 전에 이미 날짜가 지난 업무 ${pastCount}건은 아래 D-day 일정표에서 한꺼번에 정리할 수 있습니다.`
 }

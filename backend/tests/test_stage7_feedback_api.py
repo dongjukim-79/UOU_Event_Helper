@@ -127,7 +127,7 @@ async def connect_colleague(env, name="가상동료") -> str:
 
 async def test_admin_routes_need_inbox_key(env):
     chk = await env.j("GET", "/api/requests/admin/check")
-    assert chk["key_saved"] is False and chk["consent_state"] == "확인 전 — 고지로 운영"
+    assert chk["key_saved"] is False and chk["consent_state"] == "동의 여부 확인 전 — 미리 알리고 씀"
     # '관리자 화면 보기'를 켜도 경계가 아니다
     await env.j("PUT", "/api/requests/admin/settings", json={"show_admin": True})
     for method, url, body in [("GET", "/api/requests/admin/report", None), ("POST", "/api/requests/admin/pull", None),
@@ -371,3 +371,10 @@ async def test_file_only_colleague_without_inbox(env, mem_keyring):
     assert out["imported"] == 1 and out["label"] == "c01"
     cut = await env.j("DELETE", "/api/requests/admin/colleagues/c01")    # 요청함 호출 없이 이 PC 기록만 끊는다
     assert cut["revoked_at"]
+
+
+def test_consent_state_badge_is_plain_korean():
+    """요청 화면 4곳 배지에 그대로 보이는 글 — 행정 용어('고지로 운영')를 쓰지 않는다(decisions.md 41)."""
+    from app.feedback import precheck as pc
+    assert "고지" not in pc.CONSENT_STATE and "운영" not in pc.CONSENT_STATE
+    assert pc.CONSENT_STATE == "동의 여부 확인 전 — 미리 알리고 씀"

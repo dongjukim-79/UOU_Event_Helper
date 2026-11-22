@@ -11,6 +11,7 @@ import json
 import os
 import secrets
 import socket
+import re
 import sys
 import threading
 import webbrowser
@@ -27,6 +28,8 @@ from app import mcp_access
 from app import secrets as secret_store
 from app import settings as settings_mod
 from app.api import brand as brand_api
+from app.api import fonts as fonts_api
+from app.api import holidays as holidays_api
 from app.api import mcp as mcp_api
 from app.api import events as events_api
 from app.api import system as system_api
@@ -43,6 +46,7 @@ from app.attendee import survey_api as attendee_survey_api
 from app.blocks import api as blocks_api
 from app.bundles import api as bundles_api
 from app.docs import api as docs_api
+from app.docs import hwpx_api as docs_editor_api
 from app.exporter import api as exporter_api
 from app.jobs import api as jobs_api
 from app.pipeline import api as pipeline_api
@@ -79,6 +83,11 @@ ENV_NO_BROWSER = "UOU_EVENT_HELPER_NO_BROWSER"
 SESSION_FILE = "session.json"
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+# 한글 편집기(rhwp-studio, 결정 42). scripts/build_rhwp_studio.sh가 만든 것을 /rhwp/로 내준다(외부 주소 금지)
+RHWP_STUDIO_DIR = Path(__file__).resolve().parents[2] / "vendor" / "rhwp-studio"
+_RHWP_TYPES = {".wasm": "application/wasm", ".js": "text/javascript", ".mjs": "text/javascript",
+               ".css": "text/css", ".html": "text/html; charset=utf-8", ".woff2": "font/woff2",
+               ".json": "application/json", ".svg": "image/svg+xml", ".ttf": "font/ttf", ".otf": "font/otf"}
 
 _NOT_BUILT = """<!doctype html><html lang="ko"><meta charset="utf-8"><title>행사도우미</title>
 <body style="font-family:sans-serif;padding:2rem"><h1>화면이 빌드되지 않았습니다</h1>
@@ -122,11 +131,47 @@ def _same_origin(request: Request, dev: bool) -> bool:
     return site == "same-origin"
 
 
-def _validation_message(exc: RequestValidationError) -> str:
+# pydantic 검증 오류 종류 → 쉬운 말(영어 원문을 화면에 내보내지 않는다, decisions.md 41)
+_KO_ERROR: dict[str, str] = {
+    "missing": "꼭 넣어야 하는 값이 빠졌습니다",
+    "int_parsing": "정수를 넣어야 합니다", "int_type": "정수를 넣어야 합니다", "int_from_float": "정수를 넣어야 합니다",
+    "float_parsing": "숫자를 넣어야 합니다", "float_type": "숫자를 넣어야 합니다", "decimal_parsing": "숫자를 넣어야 합니다",
+    "string_type": "글자를 넣어야 합니다", "bool_parsing": "예·아니오 값이어야 합니다", "bool_type": "예·아니오 값이어야 합니다",
+    "literal_error": "고를 수 있는 값이 아닙니다", "enum": "고를 수 있는 값이 아닙니다",
+    "greater_than": "값이 너무 작습니다", "greater_than_equal": "값이 너무 작습니다",
+    "less_than": "값이 너무 큽니다", "less_than_equal": "값이 너무 큽니다",
+    "string_too_long": "글이 너무 깁니다", "string_too_short": "글이 너무 짧거나 비어 있습니다",
+    "too_long": "항목이 너무 많습니다", "too_short": "항목이 모자랍니다",
+    "extra_forbidden": "받을 수 없는 칸이 들어 있습니다",
+    "json_invalid": "보낸 내용을 읽지 못했습니다", "json_type": "보낸 내용을 읽지 못했습니다",
+    "dict_type": "값의 모양이 맞지 않습니다", "model_type": "값의 모양이 맞지 않습니다",
+    "model_attributes_type": "값의 모양이 맞지 않습니다", "list_type": "목록이어야 합니다",
+    "date_parsing": "날짜 꼴이 맞지 않습니다", "date_type": "날짜 꼴이 맞지 않습니다",
+    "date_from_datetime_parsing": "날짜 꼴이 맞지 않습니다", "datetime_parsing": "날짜·시각 꼴이 맞지 않습니다",
+    "datetime_type": "날짜·시각 꼴이 맞지 않습니다", "time_parsing": "시각 꼴이 맞지 않습니다",
+    "string_pattern_mismatch": "꼴이 맞지 않습니다", "url_parsing": "주소 꼴이 맞지 않습니다",
+}
+
+
+def _ko_error(err: dict) -> str:
+    t = str(err.get("type", ""))
+    if t == "value_error":
+        # 직접 만든 검사(validator)의 한국어 문구는 그대로 쓴다('Value error, ' 머리만 뗀다)
+        msg = str(err.get("msg", "")).removeprefix("Value error, ").strip()
+        return msg if re.search(r"[가-힣]", msg) else "값이 올바르지 않습니다"
+    return _KO_ERROR.get(t, "값이 올바르지 않습니다")
+
+
+def _validation_message(exc: RequestValidationError, path: str = "") -> str:
+    errs = exc.errors()
+    # 양식 미리보기: 저장 전 서식 규칙 값(options)이 틀린 것 — 칸 이름(영어) 없이 쉬운 말로
+    if re.fullmatch(r"/api/bundles/[^/]+/preview(?:/upload)?", path):
+        first = _ko_error(errs[0]) if errs else "값이 올바르지 않습니다"
+        return f"서식 규칙 값을 읽지 못했습니다({first}). 고친 칸을 확인하거나 화면을 새로 고친 뒤 다시 해 보세요."
     parts = []
-    for err in exc.errors()[:5]:
+    for err in errs[:5]:
         loc = ".".join(str(x) for x in err.get("loc", ()) if x not in ("body", "query", "path"))
-        parts.append(f"{loc or '요청'}: {err.get('msg', '')}")
+        parts.append(f"{loc or '요청'}: {_ko_error(err)}")
     return "입력값이 올바르지 않습니다 — " + "; ".join(parts)
 
 
@@ -141,7 +186,7 @@ def _load_preview_modules(cfg: Path) -> None:
 
 
 def create_app(*, config_dir: Path | None = None, token: str | None = None,
-               port: int | None = None, frontend_dist: Path | None = None,
+               port: int | None = None, frontend_dist: Path | None = None, rhwp_dir: Path | None = None,
                mcp_token: str | None = None) -> FastAPI:
     """port를 주면 Host 헤더의 포트까지 확인한다(run()이 준다). mcp_token을 주면 MCP 토큰으로 그 값을 쓴다
     (시험용 — 수준은 설정 폴더의 mcp_access.json, 없으면 read)."""
@@ -182,6 +227,8 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     app.state.config_dir = Path(config_dir) if config_dir else settings_mod.config_dir()
     app.state.token = token or secrets.token_urlsafe(32)
     app.state.mcp = mcp_access.McpAccess.start(app.state.config_dir, token=mcp_token)
+    from app.printing import userfonts
+    userfonts.set_config_dir(app.state.config_dir)   # 설정 > 글꼴에서 넣은 글꼴(<설정 폴더>/fonts)을 인쇄·PDF가 찾게
     app.state.session_file = None       # run()이 session.json 위치·포트·pid를 넣는다(설정 화면이 토큰을 새로 쓸 때)
     app.state.session_info = None
     app.state.today = None  # 시험에서 날짜를 고정할 때 바꾼다
@@ -224,8 +271,8 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
         return _error(500, "settings", str(exc))
 
     @app.exception_handler(RequestValidationError)
-    async def _invalid(_: Request, exc: RequestValidationError):
-        return _error(422, "invalid", _validation_message(exc))
+    async def _invalid(request: Request, exc: RequestValidationError):
+        return _error(422, "invalid", _validation_message(exc, request.url.path))
 
     @app.exception_handler(StarletteHTTPException)
     async def _http(_: Request, exc: StarletteHTTPException):
@@ -284,8 +331,11 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     app.include_router(oslocal_api.router)      # 폴더 선택 창·폴더 열기(/api/system/*)
     app.include_router(mcp_api.router)          # MCP 커넥터 접근 설정(수준·토큰 발급, docs/mcp-design.md 5-5)
     app.include_router(brand_api.router)
+    app.include_router(fonts_api.router)        # 설정 > 글꼴: 글꼴 파일 넣기·빼기(<설정 폴더>/fonts)
+    app.include_router(holidays_api.router)     # 내장 공휴일 보기(설정 화면)
     # ---- 2단계 라우터 — 모두 SPA 폴백(아래 /{path:path})보다 먼저 등록한다 ----
     app.include_router(pipeline_api.router)     # 생성·이름 후보·다시 채우기·내보내기·예산 제안·견본 시험
+    app.include_router(docs_editor_api.router)  # 화면 편집기(rhwp) 편집본 HWPX 열기·저장
     app.include_router(docs_api.router)         # 문서 읽기·저장·입력·채택·이름
     app.include_router(jobs_api.router)         # 작업 조회·취소
     app.include_router(blocks_api.router)       # 장소 규칙 표
@@ -330,6 +380,24 @@ def create_app(*, config_dir: Path | None = None, token: str | None = None,
     # ---- 작업 관리자와 단위 사이 훅 ----
     jobs_api.manager_for(app)                   # app.state.jobs
     pipeline_hooks.install(app)
+
+    # ---- 한글 편집기(rhwp-studio) ----
+    studio = Path(rhwp_dir) if rhwp_dir else RHWP_STUDIO_DIR
+
+    @app.get("/rhwp/{path:path}", include_in_schema=False)
+    def rhwp_studio(path: str) -> Response:
+        base = studio.resolve()
+        if not (base / "index.html").is_file():
+            return _error(404, "not_found", "한글 편집기가 설치되지 않았습니다(scripts/build_rhwp_studio.sh)")
+        target = (base / (path or "index.html")).resolve()
+        if target.is_dir():
+            target = target / "index.html"
+        if not target.is_relative_to(base) or not target.is_file():
+            return _error(404, "not_found", "찾을 수 없습니다")
+        # 이름에 해시가 든 assets/는 오래 두고, 나머지(index.html 등)는 매번 확인한다
+        cache = "public, max-age=31536000, immutable" if "/assets/" in f"/{path}" else "no-cache"
+        return FileResponse(target, media_type=_RHWP_TYPES.get(target.suffix.lower()),
+                            headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
 
     # ---- 빌드된 화면 ----
     @app.get("/{path:path}", include_in_schema=False)

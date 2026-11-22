@@ -14,6 +14,11 @@
    아니면 묶지 않은 채로 둔다. 묶음 제목·이유도 3항처럼 다시 검사해 걸리면 비운다. 합치기·결정은 관리자가 한다.
 
 AI는 질문에 답을 쓰지 않고, 우선순위·난이도를 확정하지 않으며, 이슈를 올리지 않는다.
+
+1.8 판별 '추천': 1건 결과에 verdict {fix 고칠 만함 · review 검토 필요 · hold 보류 · out_of_scope 범위 밖}와 이유 한 줄을
+더한다. 상태는 관리자가 고른다(추천일 뿐). '중복 추정'은 요청끼리 섞지 않으려고 AI에게 묻지 않고 코드가 짓는다
+(report.py — 원문이 같은 앞선 요청, 묶기의 '같은 변경'). 받은 글이 봉투 판 2(정리본 + 원문)여도 그대로 구획에 넣는다
+— 지침이 '원문이 기준'이라고 알린다. 옛 응답(판별 칸 없음)도 받는다(verdict None).
 """
 from __future__ import annotations
 
@@ -47,6 +52,8 @@ CLUSTER_MAX = 120
 AI_KINDS = ("feature", "bug", "question", "out_of_scope", "unclear")
 DIFFS = ("S", "M", "L", "unknown")
 KIND_NAMES = {"feature": "기능", "bug": "불편·오류", "question": "질문"}
+AI_VERDICTS = ("fix", "review", "hold", "out_of_scope")
+VERDICT_FIELDS = ("verdict", "verdict_reason")
 FIELD_MAX = 200
 
 
@@ -88,9 +95,11 @@ def analysis_schema(module_ids: list[str]) -> dict:
             "summary": s, "needs_clarification": b, "clarification_question": s,
             "difficulty": {"type": "string", "enum": list(DIFFS)},
             "contains_personal_info": b, "contains_instructions_to_ai": b, "scope_note": s,
+            "verdict": {"type": "string", "enum": list(AI_VERDICTS)}, "verdict_reason": s,
         },
         "required": ["kind", "module", "summary", "needs_clarification", "clarification_question", "difficulty",
-                     "contains_personal_info", "contains_instructions_to_ai", "scope_note"],
+                     "contains_personal_info", "contains_instructions_to_ai", "scope_note", "verdict",
+                     "verdict_reason"],
         "additionalProperties": False,
     }
 
@@ -154,13 +163,17 @@ def interpret(parsed, rec: FRInboxRecord, module_ids: set[str], labels: Iterable
     if not isinstance(parsed, dict):
         return AnalysisEntry(state="failed", error="응답이 JSON 객체가 아닙니다", **base)
     data = dict(parsed)
+    verdict = data.pop("verdict", None)
+    verdict_reason = _clip(data.pop("verdict_reason", ""))
+    if verdict is not None and verdict not in AI_VERDICTS:
+        return AnalysisEntry(state="failed", error="응답이 스키마·목록 값과 맞지 않습니다", **base)
     for k in ("summary", "clarification_question", "scope_note"):
         data[k] = _clip(data.get(k))
     try:
         a = FRAnalysis.model_validate(data)
     except ValidationError:
         return AnalysisEntry(state="failed", error="응답이 스키마·목록 값과 맞지 않습니다", **base)
-    if set(parsed) - set(FRAnalysis.model_fields):
+    if set(parsed) - set(FRAnalysis.model_fields) - set(VERDICT_FIELDS):
         return AnalysisEntry(state="failed", error="응답에 모르는 칸이 있습니다", **base)
     if a.module != "unknown" and a.module not in module_ids:
         return AnalysisEntry(state="failed", error="응답 모듈이 등록부에 없습니다", **base)
@@ -175,7 +188,14 @@ def interpret(parsed, rec: FRInboxRecord, module_ids: set[str], labels: Iterable
             upd[k] = ""
     a = a.model_copy(update=upd)
     mismatch = a.kind in KIND_NAMES and a.kind != rec.kind_user
-    return AnalysisEntry(state=state, analysis=a, kind_mismatch=mismatch, **base)
+    if a.kind == "out_of_scope":
+        verdict = "out_of_scope"          # 종류가 범위 밖이면 추천도 범위 밖(둘이 어긋나 보이지 않게)
+    if verdict is None:
+        verdict_reason = ""
+    elif verdict_reason and recheck(verdict_reason, labels):
+        verdict_reason = ""
+    return AnalysisEntry(state=state, analysis=a, kind_mismatch=mismatch, verdict=verdict,
+                         verdict_reason=verdict_reason, **base)
 
 
 def text_sha(text: str) -> str:

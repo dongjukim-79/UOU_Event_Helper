@@ -550,7 +550,7 @@ def test_report_and_retro_manifests():
 def test_feature_modules_app_scope():
     fr, fi = registry.get("feature_request"), registry.get("feature_inbox")
     assert fr.scope == fi.scope == "app" and fr.stage == fi.stage == 7
-    assert not fr.uses_llm and not fr.handles_personal_data and not fr.schedule
+    assert fr.uses_llm and not fr.handles_personal_data and not fr.schedule   # 1.8 [AI로 정리]
     assert fi.uses_llm and fi.handles_personal_data and not fi.schedule
     with pytest.raises(ValidationError):
         ModuleManifest(id="x", name="x", stage=7, scope="app",

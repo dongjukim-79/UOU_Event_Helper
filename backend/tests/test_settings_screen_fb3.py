@@ -59,8 +59,12 @@ def test_exporter_shows_two_lines_and_hides_node_path():
     assert "Node.js 실행 파일 경로 (선택)" not in code
     assert "exportSummary(check)" in code and "자세히(문제를 물어볼 때 보여 주세요)" in code
     assert "{sum.nodeProblem && (" in code and "문제 해결 — Node.js" in code
-    # 글꼴 안내는 사실대로(명찰·좌석표 인쇄)
-    assert "PDF 모양이 HWPX와 더" not in code and "명찰·좌석표 인쇄에 쓰는 글꼴" in code
+    # 글꼴은 경로 대신 끌어다 놓기(1.6) — 안내는 사실대로(인쇄 + HWPX로 만든 PDF에도 쓴다: exporter/pdf.py @font-face)
+    assert "PDF 모양이 HWPX와 더" not in code and "<FontsSettingsCard" in code
+    assert 'id="s-fontdir"' not in code and 'id="s-font"' not in code
+    card = (FRONT / "pages" / "FontsSettingsCard.tsx").read_text(encoding="utf-8")
+    assert "명패·서명부·홍보물 인쇄와 한글 문서로 만든 PDF에 씁니다" in card and "<DropZone" in card
+    assert "accept={FONT_ACCEPT}" in card and "folders" in card
     assert 'className="fold card advanced-fold settings-advanced"' in code
 
 
@@ -85,3 +89,18 @@ def test_verifier_plain_words_and_folded_error_reveal():
     assert "el instanceof HTMLDetailsElement) el.open = true" in s
     assert 'id={`s-prov-${p.id}`}' in s and 'id="s-prov-main"' in s
     assert "'${bad.name || bad.id}'" not in s   # 내부 id를 화면에 보이지 않는다
+
+
+def test_settings_saves_each_group_on_change_or_blur():
+    """취향: 칸을 바꾸고 벗어나면 그 묶음만 저장하고 '저장됨'. [설정 저장] 막대는 저장 안 된 것이 남을 때만."""
+    code = _code(SETTINGS)
+    for g in ("root", "profile", "ai", "exporter", "bundle", "preview", "promo", "accounting", "retro", "holidays"):
+        assert f"{{...zone('{g}')}}" in code, g
+    assert "withGroup(base.settings, snapshot, group)" in code and "api.putSettings(next)" in code
+    assert "{(barDirty || mcpPending || (saveFailed && !!error)) && (" in code
+    assert "<McpConnectorCard onPendingChange={setMcpPending} />" in code   # [이 범위로 적용]은 그대로
+    # 없는 행사 폴더는 저절로 만들지 않고 [폴더 만들고 저장]으로 묻는다
+    assert "setRootMissing(code === 'folder_missing')" in code and "save({ createRoot: true })" in code
+    # 학교 휴일(이름 바꿈) — 법정 공휴일은 내장
+    assert "<h2 id=\"s-hol-h\">학교 휴일</h2>" in code and "fontsApi" in code
+    assert "공휴일 추가</h2>" not in code

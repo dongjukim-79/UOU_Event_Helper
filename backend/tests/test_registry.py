@@ -93,3 +93,44 @@ def test_requires_uses_are_valid_event_paths():
     for m in registry.all_modules():
         for p in [*m.requires, *m.uses]:
             assert p.split(".")[0] in top, (m.id, p)
+
+
+def test_kind_default_modules_table():
+    """행사 종류별 기본 구성: 모든 id가 등록된 행사 모듈이고, 종류는 EventKind 안에 있다(2026-11-22)."""
+    from typing import get_args
+
+    from app.events.schema import EventKind
+
+    kinds = set(get_args(EventKind))
+    ids = {m.id for m in registry.MODULES if m.scope == "event"}
+    assert set(registry.BASE_DEFAULT_MODULES) <= ids
+    assert registry.BASE_DEFAULT_MODULES == ("schedule", "plan", "budget_table")
+    for kind, mods in registry.KIND_DEFAULT_MODULES.items():
+        assert kind in kinds, kind
+        assert set(mods) <= ids, set(mods) - ids
+        assert len(mods) == len(set(mods))
+        assert mods[0] == "schedule" and "plan" in mods and "budget_table" in mods
+    assert registry.kind_default_modules("세미나") == registry.KIND_DEFAULT_MODULES["세미나"]
+    assert registry.kind_default_modules("기타") == registry.BASE_DEFAULT_MODULES
+    assert registry.kind_default_modules(None) == registry.BASE_DEFAULT_MODULES
+
+
+def test_kind_defaults_api_is_single_source(tmp_path):
+    """종류별 기본 문서 표는 등록부 하나 — 화면은 GET /api/modules/kind-defaults로 받는다. 특강도 있다."""
+    from fastapi.testclient import TestClient
+
+    from app.main import HEADER, create_app
+
+    token = "test-token-0123456789"
+    cfg = tmp_path / "config"
+    cfg.mkdir()
+    app = create_app(config_dir=cfg, token=token, port=8931, frontend_dist=cfg / "no-dist")
+    c = TestClient(app, base_url="http://127.0.0.1:8931", headers={HEADER: token})
+    r = c.get("/api/modules/kind-defaults")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["base"] == list(registry.BASE_DEFAULT_MODULES)
+    assert body["kinds"] == {k: list(v) for k, v in registry.KIND_DEFAULT_MODULES.items()}
+    assert "특강" in body["kinds"]
+    # 모듈 목록(/api/modules)과 길이 겹치지 않는다(그 경로가 이 경로를 가리지 않음)
+    assert isinstance(c.get("/api/modules").json(), list)

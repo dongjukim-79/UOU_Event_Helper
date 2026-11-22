@@ -5,7 +5,6 @@
 // - [열쇠 바꾸기(회전)]: 요청함 ADMIN_KEY도 op=rotate로 함께 바뀐다 — 확인 뒤
 // 열쇠 원문을 브라우저 저장소·주소·console에 두지 않는다.
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { api, ApiError, type InboxAdminCheck } from '../../api'
 import { Badge } from '../../components'
 import { CopyButton } from '../stage3/common'
@@ -53,9 +52,9 @@ export function InboxSetupGuide({ check, onChanged }: { check: InboxAdminCheck; 
           <KeyImport onDone={onChanged} />
         </li>
         <li>
-          <strong>배포 → 새 배포 → 웹 앱</strong>(실행: 나, 액세스: 모든 사용자)으로 배포하고 끝이 <code>/exec</code>인 주소를 <Link to="/settings">설정</Link>의 '요청함(관리자)' 칸에 넣은 뒤 [연결 시험]을 누릅니다.
+          <strong>배포 → 새 배포 → 웹 앱</strong>(실행: 나, 액세스: 모든 사용자)으로 배포합니다. 열쇠를 넣으면 이 화면에 '요청함 설정' 칸이 생깁니다 — 배포한 웹 앱 주소를 넣고 [연결 시험]을 누릅니다.
         </li>
-        <li>요청함의 시트 글은 가져오면 지워지고, 상태 행은 최종 처리 90일 뒤 지워집니다. 동의가 필요한지는 아직 확인 전이라 고지로 운영합니다.</li>
+        <li>요청함의 시트 글은 가져오면 지워지고, 상태 행은 최종 처리 90일 뒤 지워집니다. 따로 동의를 받아야 하는지는 아직 확인하지 않아, 지금은 보내는 사람에게 이 내용을 미리 알리는 방식으로 씁니다.</li>
       </ol>
     </section>
   )

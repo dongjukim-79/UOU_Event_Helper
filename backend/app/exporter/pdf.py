@@ -5,6 +5,9 @@
 - 브라우저: Playwright가 받은 Chromium(`playwright install chromium`)을 먼저 쓰고, 없으면 PC에 설치된
   Chrome·Edge 채널을 쓴다(다운로드하지 않는다). 셋 다 없으면 ExporterError.
 - 한컴 글꼴은 재배포하지 않는다. 글꼴이 없으면 SVG에 적힌 대체 글꼴로 그려진다(5-2).
+- 설정 > 글꼴에서 넣은 글꼴(<설정 폴더>/fonts, 피드백 1.6)은 글꼴 파일 안의 가족 이름으로 @font-face 선언한다.
+  kordoc SVG는 HWPX의 원래 글꼴 이름(예: '함초롬바탕')을 font-family 맨 앞에 적으므로, 같은 이름의 글꼴을
+  넣었으면 PC에 설치하지 않아도 그 파일로 그린다(printing/userfonts.py).
 """
 from __future__ import annotations
 
@@ -87,11 +90,15 @@ def find_browser() -> BrowserInfo:
     )
 
 
-def svg_pages_html(svgs: list[Path], title: str = "") -> str:
+def svg_pages_html(svgs: list[Path], title: str = "", font_css: str | None = None) -> str:
     """쪽별 SVG를 A4 한 쪽씩 쌓은 인쇄용 HTML.
 
     title은 <title>로 넣는다. Chromium은 이것을 PDF 문서 제목(/Title)으로 쓰고, 브라우저 PDF 보기 탭에
-    그 제목이 뜬다. 비우면 임시 파일 이름('pages.html')이 제목이 되므로 늘 문서 이름을 넘긴다."""
+    그 제목이 뜬다. 비우면 임시 파일 이름('pages.html')이 제목이 되므로 늘 문서 이름을 넘긴다.
+    font_css: 넣을 @font-face. None이면 설정 > 글꼴에서 넣은 글꼴을 모두 선언한다."""
+    if font_css is None:
+        from app.printing import userfonts
+        font_css = userfonts.font_face_css()
     pages = []
     for f in svgs:
         svg = f.read_text(encoding="utf-8")
@@ -99,7 +106,7 @@ def svg_pages_html(svgs: list[Path], title: str = "") -> str:
         pages.append(f'<div class="pg">{svg}</div>')
     return (
         "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">"
-        f"<title>{html.escape(_one_line(title) or '문서')}</title><style>"
+        f"<title>{html.escape(_one_line(title) or '문서')}</title><style>" + font_css +
         f"@page{{size:{A4_W_MM}mm {A4_H_MM}mm;margin:0}}html,body{{margin:0;padding:0;background:#fff}}"
         f".pg{{width:{A4_W_MM}mm;height:{A4_H_MM}mm;overflow:hidden;page-break-after:always;break-after:page}}"
         ".pg:last-child{page-break-after:auto;break-after:auto}"

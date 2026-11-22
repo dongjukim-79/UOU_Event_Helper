@@ -6,10 +6,13 @@ meta.exports에 기록한다(ds.record_export). 상태는 queued → exporting �
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from app.contracts import ExportRecord, ExportRequest
+from app.docs import hwpx_edit
 from app.docs import store as ds
 from app.exporter import ExportOptions, export_document, leftover_markers, to_export_records
 from app.jobs import JobContext
@@ -24,6 +27,7 @@ EXPORT_FN: Callable = export_document
 class ExportPrepared:
     ctx: DocContext
     request: ExportRequest
+    edited_sha256: str | None = None   # 준비할 때 본 편집본 해시(없으면 None) — 내보내는 사이 치워졌는지 본다
 
 
 def version_no(meta: ds.DocMeta | None) -> int:
@@ -54,18 +58,55 @@ def _image_dir(ctx: DocContext):
     return d if d.is_dir() else None
 
 
+def _uses_draft_parts(ctx: DocContext) -> bool:
+    """본문 밖에 원고(MD)에서 따로 만드는 파일(전자결재 본문 평문·붙임 1)이 있는 문서인가."""
+    from app.exporter.service import LETTER_SECTION_MODULES, OFFICIAL_MODULES
+    return (ctx.module_id in OFFICIAL_MODULES or ctx.module.doc_kind == "official"
+            or ctx.module_id in LETTER_SECTION_MODULES)
+
+
+def _draft_used(ctx: DocContext, draft_md: str, edited_md: str) -> str:
+    """편집본이 있을 때 초안 MD 가운데 실제로 내보내기에 쓰이는 부분: 붙임 1(별도 HWPX)과, 편집본에서
+    전자결재 본문을 찾지 못해 초안 평문으로 대신 만들 때의 초안 공문 본문. 본문 HWPX·PDF는 편집본이다."""
+    if not _uses_draft_parts(ctx):
+        return ""
+    from app.exporter import markdown as mdprep
+    from app.exporter.service import ATTACHMENT_BLOCK, OFFICIAL_MODULES, _letter_section, edited_plaintext
+    split = mdprep.split_attachment(draft_md, ATTACHMENT_BLOCK)
+    used = [split.attachment or ""]
+    if edited_plaintext(ctx.module_id, ctx.module.doc_kind, edited_md) is None:
+        is_official = ctx.module_id in OFFICIAL_MODULES or ctx.module.doc_kind == "official"
+        used.append((split.body if is_official else _letter_section(split.body)) or "")
+    return "\n".join(u for u in used if u)
+
+
+def _markers_error(left: list[str]) -> PipelineError:
+    return PipelineError("채워지지 않은 고정 블록 표식이 남아 있어 내보낼 수 없습니다: " + ", ".join(left)
+                         + " — [표 다시 채우기]를 하거나 원고에서 지우세요", code="exporter", detail=left)
+
+
 def prepare_export(ctx: DocContext, request: ExportRequest) -> ExportPrepared:
     parts = export_parts(ctx)
     texts = [ds.read_part(ctx.folder, ctx.module_id, p) for p in parts]
     if not texts or any(d.sha256 is None for d in texts):
         raise PipelineError("내보낼 원고가 없습니다 — 먼저 문서를 만들거나 저장하세요", code="exporter")
-    left = list(dict.fromkeys(m for d in texts for m in leftover_markers(d.text)))
+    check_texts = [d.text for d in texts]
+    gate_texts = list(texts)
+    ed = hwpx_edit.read_edited(ctx.folder, ctx.module_id) if ds.MAIN in parts else None
+    if ed is not None:
+        # 편집본이 있으면 본문은 편집본으로 낸다 — 남은 〔…〕 표시는 편집본과, 초안에서 실제로 쓰는 부분
+        # (붙임 1·대신 쓰는 평문)에서만 찾는다. 편집기에서 채운 본문 표식이 초안에 남아 있어도 막지 않는다
+        i = parts.index(ds.MAIN)
+        used = _draft_used(ctx, texts[i].text, ed.markdown)
+        check_texts[i] = ed.markdown + ("\n" + used if used else "")
+        gate_texts[i] = ds.DiskDoc(ed.markdown, ds.sha256_text(ed.markdown))
+    left = list(dict.fromkeys(m for t in check_texts for m in leftover_markers(t)))
     if left:
-        raise PipelineError("채워지지 않은 고정 블록 표식이 남아 있어 내보낼 수 없습니다: " + ", ".join(left)
-                            + " — [표 다시 채우기]를 하거나 원고에서 지우세요", code="exporter", detail=left)
+        raise _markers_error(left)
     if ctx.module_id == "report":
-        _report_gate(ctx, request, parts, texts)
-    return ExportPrepared(ctx=ctx, request=request)
+        # 이름 검사도 내보낼 글로: 편집본이 있으면 편집본을 다시 읽은 글
+        _report_gate(ctx, request, parts, gate_texts)
+    return ExportPrepared(ctx=ctx, request=request, edited_sha256=ed.state.sha256 if ed is not None else None)
 
 
 def _report_gate(ctx: DocContext, request: ExportRequest, parts: list[str], texts) -> None:
@@ -88,7 +129,45 @@ def _report_gate(ctx: DocContext, request: ExportRequest, parts: list[str], text
                             code="confirm", status=409, detail={"identifiable_photos": len(photos)})
 
 
+def export_options(ctx: DocContext, part: str, stem: str, formats: list[str], *,
+                   approval_body: str | None = None) -> ExportOptions:
+    """묶음 견본·두문·글꼴을 넣은 내보내기 옵션. 편집 시작용 HWPX(docs.hwpx_api)도 같은 옵션을 쓴다."""
+    mid = ctx.module_id
+    title = f"{ctx.event.title} {ctx.module.name}" + ("(요약)" if part == "summary" else "")
+    return ExportOptions(
+        module_id=mid, stem=stem, doc_kind=ctx.module.doc_kind,
+        formats=formats, template=ctx.bundle.template_path(mid),
+        official=ctx.bundle.official(), total_row=ctx.options.total_row, font=ctx.options.font_fallback,
+        approval_body=approval_body,
+        title=title,   # PDF 문서 제목(미리보기 탭 제목)
+        # 7단계 결과보고 현장 사진: 원고의 ![…](ph_….jpg)를 행사 폴더 photos/에서 찾는다(P-1)
+        image_dir=_image_dir(ctx),
+    )
+
+
 def _export_sync(prep: ExportPrepared) -> list[ExportRecord]:
+    with tempfile.TemporaryDirectory(prefix="export-edited-") as snap:
+        return _export_parts(prep, Path(snap))
+
+
+def _snapshot(prep: ExportPrepared, snap_dir: Path) -> hwpx_edit.EditedDoc | None:
+    """편집본을 잠금 안에서 한 판으로 고정해 snap_dir에 사본을 둔다(저장·되돌리기와 겹쳐도 같은 판)."""
+    ctx = prep.ctx
+    try:
+        ed = hwpx_edit.snapshot_edited(ctx.folder, ctx.module_id, snap_dir)
+    except ds.DocConflict as e:
+        raise PipelineError(str(e), code="exporter") from e
+    if ed is None and prep.edited_sha256 is not None:
+        raise PipelineError("내보내는 사이에 편집본이 치워졌습니다([AI 초안으로 다시 시작]) — 문서를 다시 열고 "
+                            "[HWPX·PDF 만들기]를 다시 누르세요", code="exporter")
+    if ed is not None:
+        left = list(dict.fromkeys(leftover_markers(ed.markdown)))
+        if left:   # 준비한 뒤 다른 곳에서 다시 저장한 편집본
+            raise _markers_error(left)
+    return ed
+
+
+def _export_parts(prep: ExportPrepared, snap_dir: Path) -> list[ExportRecord]:
     ctx = prep.ctx
     mid = ctx.module_id
     parts = export_parts(ctx)
@@ -108,20 +187,28 @@ def _export_sync(prep: ExportPrepared) -> list[ExportRecord]:
         if disk.sha256 is None:
             raise PipelineError("내보낼 원고가 없습니다", code="exporter")
         stem = f"{mid}_{version_no(meta)}" + ("" if part == ds.MAIN else f"_{part}")
-        title = f"{ctx.event.title} {ctx.module.name}" + ("(요약)" if part == "summary" else "")
-        opts = ExportOptions(
-            module_id=mid, stem=stem, doc_kind=ctx.module.doc_kind,
-            formats=list(prep.request.formats), template=ctx.bundle.template_path(mid),
-            official=ctx.bundle.official(), total_row=ctx.options.total_row, font=ctx.options.font_fallback,
-            approval_body=approval if i == 0 else None,   # 기안 본문 평문은 한 번만
-            title=title,   # PDF 문서 제목(미리보기 탭 제목)
-            # 7단계 결과보고 현장 사진: 원고의 ![…](ph_….jpg)를 행사 폴더 photos/에서 찾는다(P-1)
-            image_dir=_image_dir(ctx),
-        )
-        result = EXPORT_FN(disk.text, out_dir, opts, node_path=ctx.settings.exporter.node_path)
+        opts = export_options(ctx, part, stem, list(prep.request.formats),
+                              approval_body=approval if i == 0 else None)   # 기안 본문 평문은 한 번만
+        ed = _snapshot(prep, snap_dir) if part == ds.MAIN else None
+        text = disk.text
+        if ed is not None:
+            # 화면 편집기에서 고친 편집본이 있으면 본문 HWPX·PDF는 편집본 그대로(결정 42)
+            opts.final_hwpx = ed.hwpx
+            opts.final_markdown = ed.markdown
+            if _uses_draft_parts(ctx):
+                # 붙임 1·평문 대체에는 초안이 필요하다(text=초안). 초안 전체 표식 검사는 건너뛰고 — 표식은
+                # prepare_export가 편집본과 초안에서 실제로 쓰는 부분으로 이미 봤고, 붙임·대체 평문은 만들 때 또 본다
+                opts.allow_markers = True
+            else:
+                text = ed.markdown or disk.text   # 원고에서 따로 만드는 파일이 없으면 표식 검사도 편집본 기준
+        result = EXPORT_FN(text, out_dir, opts, node_path=ctx.settings.exporter.node_path)
         records = to_export_records(result, from_sha256=disk.sha256, bundle_id=ctx.bundle.id,
                                     bundle_sha256=ctx.bundle.sha256, relative_to=out_dir)
-        for r in records:
+        for f, r in zip(result.files, records):
+            if ed is not None and _from_final(f, opts):
+                # 편집본에서 만든 파일(본문 HWPX·PDF, 편집본 글에서 뽑은 평문)은 편집본 해시.
+                # 초안 MD에서 만든 파일(붙임 1, 대신 쓴 초안 평문)은 초안 해시 그대로
+                r = r.model_copy(update={"from_sha256": ed.state.sha256})
             if r.role == "approval_body" and approval_sha is not None:
                 r = r.model_copy(update={"from_sha256": approval_sha})
             if part != ds.MAIN:
@@ -138,6 +225,14 @@ def _export_sync(prep: ExportPrepared) -> list[ExportRecord]:
             ds.record_export(ctx.event, ctx.folder, mid, r)
             fixed.append(r)
     return fixed
+
+
+def _from_final(f, opts: ExportOptions) -> bool:
+    """내보낸 파일이 편집본에서 만들어졌나. source를 모르면(바꿔 끼운 내보내기) 본문 HWPX·PDF만 편집본으로 본다."""
+    src = getattr(f, "source", None)
+    if src is not None:
+        return src == "final"
+    return f.role == "main" and f.format in ("hwpx", "pdf") and opts.final_hwpx is not None
 
 
 async def run_export(prep: ExportPrepared, job: JobContext) -> list[ExportRecord]:

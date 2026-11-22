@@ -176,7 +176,7 @@ MODULES: list[ModuleManifest] = [
     ),
     ModuleManifest(
         id="budget_table", name="행사 예산표", stage=2,
-        description="항목·단가·수량·금액 표. 합계는 코드가 계산하고 AI는 항목 초안만 제안한다.",
+        description="항목·단가·수량·금액 표. 합계는 앱이 자동으로 계산하고 AI는 항목 초안만 제안한다.",
         # 항목이 비어 있어도 연다 — AI가 항목 초안을 제안한다(결정 24). 문서 자체는 코드가 만든다.
         requires=["title"], uses=["budget", "audience.capacity"],
         uses_llm=True,
@@ -247,7 +247,7 @@ MODULES: list[ModuleManifest] = [
     # ---- 3단계: 명단에서 나오는 것 ----------------------------------------------
     ModuleManifest(
         id="roster", name="참석자 명단", stage=3,
-        description="응답 파일(CSV·XLSX)이나 모집 페이지에서 명단을 가져와 정리한다.",
+        description="응답 파일(엑셀 등)이나 모집 페이지에서 명단을 가져와 정리한다.",
         requires=["title"], uses=["audience.capacity"],
         handles_personal_data=True, uses_llm=False,   # 열 대응은 동의어 규칙 + 사용자 확인(질문 7)
         screen="roster",
@@ -285,7 +285,7 @@ MODULES: list[ModuleManifest] = [
     ),
     ModuleManifest(
         id="parking", name="주차등록", stage=3,
-        description="수집한 차량번호를 주차 엔진으로 등록한다. AI를 쓰지 않는다.",
+        description="모은 차량번호를 주차 할인 사이트에 자동으로 등록한다. AI를 쓰지 않는다.",
         requires=["starts_at"], uses=["ends_at"],
         reads_artifacts=["roster"], handles_personal_data=True, uses_llm=False,
         screen="parking", roster_fields=_PARKING_FIELDS,
@@ -319,7 +319,7 @@ MODULES: list[ModuleManifest] = [
     # 넣을 때만, 표시판 program은 시간 줄을 쓸 때만 근거에 넣는다(app.promo.store.take_snapshot)
     ModuleManifest(
         id="poster", name="포스터", stage=4,
-        description="포스터 시안(HTML)을 여러 개 만들고, 대표 시안을 A4·A3·16:9 등으로 바꿔 출력한다.",
+        description="포스터 시안을 여러 개 만들고, 대표 시안을 A4·A3·16:9 등으로 바꿔 출력한다.",
         requires=["title", "starts_at", "venue.name"],
         uses=["ends_at", "summary", "program", "audience", "organizer"],
         reads_artifacts=["plan"], uses_llm=True,
@@ -378,7 +378,7 @@ MODULES: list[ModuleManifest] = [
     # 화면은 /events/:id/pages/:module(screen 'attendee', docs/stage5-design.md 7-3)
     ModuleManifest(
         id="recruit_page", name="모집 페이지", stage=5,
-        description="참석자 모집(참가 신청) 웹 페이지(Apps Script)를 올리고 응답을 명단으로 가져온다. AI를 쓰지 않는다.",
+        description="참석자 모집(참가 신청) 웹 페이지를 구글에 올리고 응답을 명단으로 가져온다. AI를 쓰지 않는다.",
         requires=["title", "starts_at", "venue.name"],
         uses=["ends_at", "summary", "audience", "program", "organizer"],
         handles_personal_data=True, uses_llm=False,   # 질문 23: 페이지 내용은 사실과 고정 문항뿐(결정 15)
@@ -397,8 +397,8 @@ MODULES: list[ModuleManifest] = [
     # 읽지 않고, 이름 공개를 켜지 않으면 발표자 이름도 싣지 않는다(8장). AI는 소개글 초안만(E4, 사람이 확인)
     ModuleManifest(
         id="event_page", name="행사 소개 페이지", stage=5,
-        description="포스터 QR로 여는 행사 안내 페이지(Apps Script 웹 앱 + HTML 내보내기)를 만든다. "
-                    "사실은 행사 입력에서 끼우고 소개글만 AI 초안을 사람이 확인한다.",
+        description="포스터 QR로 여는 행사 안내 페이지를 구글에 올리거나 파일로 내보낸다. "
+                    "날짜·장소 같은 사실은 행사 정보에서 그대로 넣고, 소개글만 AI 초안을 사람이 확인한다.",
         requires=["title", "starts_at", "venue.name"],
         uses=["ends_at", "kind", "purpose", "summary", "venue", "audience", "program", "organizer"],
         reads_artifacts=["recruit_page", "poster", "notice", "plan"],
@@ -448,7 +448,7 @@ MODULES: list[ModuleManifest] = [
     # screen="accounting"(영수증 화면). AI는 영수증 인식(이미지 입력 — 모든 공급자, 2026-11-20 D3·D5)뿐이다
     ModuleManifest(
         id="receipts", name="영수증 인식", stage=6,
-        description="영수증·거래명세서·세금계산서 사진이나 PDF에서 증빙 값을 읽고(AI) 코드가 검사한다. "
+        description="영수증·거래명세서·세금계산서 사진이나 PDF에서 AI가 금액·날짜를 읽고 앱이 맞는지 검사한다. "
                     "사람이 원본 옆에서 확인한다.",
         requires=[], uses=["budget", "starts_at", "ends_at"],
         handles_personal_data=True, uses_llm=True,
@@ -463,7 +463,7 @@ MODULES: list[ModuleManifest] = [
     ModuleManifest(
         id="report", name="결과보고", stage=7,
         description="행사 결과보고서(상세·1장 요약)와 결과보고 내부결재 기안 본문을 쓴다. "
-                    "표·사실 줄은 코드가 앞 단계 산출물(출석·만족도·집행·회고)에서 끼운다.",
+                    "표와 숫자는 앱이 출석·만족도·집행·회고 기록에서 그대로 넣는다.",
         requires=["title", "starts_at", "venue.name"],
         uses=["purpose", "summary", "program", "budget", "audience"],
         # 모두 메타만 읽는다(2-1). receipts는 확정 수·합계(집행 표는 예산표 합계와 확정 영수증 합).
@@ -505,13 +505,14 @@ MODULES: list[ModuleManifest] = [
     ),
     ModuleManifest(
         id="feature_request", name="기능추가 요청", stage=7,
-        description="필요한 기능·불편한 점을 관리자 요청함으로 보내고 처리 상태를 본다. GitHub 계정은 필요 없다.",
-        uses_llm=False, scope="app",   # 단계 공개의 예외(질문 6-1 (a)) — registry.stage_exempt
+        description="필요한 기능·불편한 점을 관리자 요청함으로 보내고 처리 상태를 본다. 따로 가입할 필요는 없다.",
+        # 1.8 [AI로 정리]가 AI를 쓴다(원문만 보내기는 AI 없이도 됨) — 설정의 문서별 AI에서 따로 고를 수 있게
+        uses_llm=True, scope="app",   # 단계 공개의 예외(질문 6-1 (a)) — registry.stage_exempt
     ),
     ModuleManifest(
         id="feature_inbox", name="요청함(관리자)", stage=7,
         description="동료가 보낸 기능 요청을 가져와 AI로 분석하고 상태·답을 정한다. "
-                    "채택한 요청은 이슈 초안으로 넘기고 GitHub에는 사람이 올린다.",
+                    "채택한 요청은 개발 할 일 초안으로 만들고, 등록은 사람이 한다.",
         # 관리 열쇠(frinbox:default)가 있는 PC에서만 쓴다(S15)
         uses_llm=True, handles_personal_data=True,
         scope="app",
@@ -541,6 +542,39 @@ def all_modules() -> list[ModuleManifest]:
 def enabled_modules() -> list[ModuleManifest]:
     """지금 열린 모듈(IMPLEMENTED_STAGE 이하 + 공개 플래그)."""
     return [m for m in MODULES if is_enabled(m)]
+
+
+# ---- 행사 종류별 기본 문서 구성(docs/decisions.md 41, 2026-11-22 대표 피드백) ---------------
+# 새 행사에서 종류를 고르면 '만들 문서 고르기'를 이 표대로 미리 체크한다(사용자가 직접 바꾼 체크는 덮지 않는다).
+# 종류를 고르지 않았거나 표에 없는 종류면 BASE_DEFAULT_MODULES. 열리지 않은(공개 전) 모듈은 화면이 거른다.
+# 표는 여기 하나뿐이다 — 프런트는 GET /api/modules/kind-defaults로 받아 쓴다(못 받으면 BASE만, eventFormLogic.ts).
+BASE_DEFAULT_MODULES: tuple[str, ...] = ("schedule", "plan", "budget_table")
+KIND_DEFAULT_MODULES: dict[str, tuple[str, ...]] = {
+    "세미나": ("schedule", "plan", "budget_table", "venue", "scenario", "press",
+              "roster", "nameplate", "signin_paper", "notice", "poster", "banner", "slides",
+              "recruit_page", "event_page", "survey", "receipts", "report", "retro"),
+    # 특강: 연사 한 명의 강연 — 명패(연사)·모집·소개 페이지·만족도, 강사료 영수증
+    "특강": ("schedule", "plan", "budget_table", "venue", "scenario",
+            "roster", "nameplate", "signin_paper", "notice", "poster", "slides",
+            "recruit_page", "event_page", "survey", "receipts", "report", "retro"),
+    "공유회": ("schedule", "plan", "budget_table", "venue", "scenario",
+              "roster", "signin_paper", "notice", "poster", "slides",
+              "event_page", "survey", "report", "retro"),
+    "경진대회": ("schedule", "plan", "budget_table", "venue", "coop_letter", "scenario", "press",
+                "roster", "nameplate", "signin_paper", "notice", "poster", "banner", "signage", "slides",
+                "recruit_page", "event_page", "survey", "receipts", "report", "retro"),
+    "설명회": ("schedule", "plan", "budget_table", "venue", "scenario",
+              "roster", "signin_paper", "notice", "poster", "slides",
+              "recruit_page", "event_page", "survey", "report", "retro"),
+    "워크숍": ("schedule", "plan", "budget_table", "venue", "scenario",
+              "roster", "nameplate", "signin_paper", "seating", "notice", "slides",
+              "survey", "receipts", "report", "retro"),
+}
+
+
+def kind_default_modules(kind: str | None) -> tuple[str, ...]:
+    """행사 종류의 기본 문서 구성. 모르는 종류·'기타'·None이면 기본(계획서·예산표·일정표)."""
+    return KIND_DEFAULT_MODULES.get(kind or "", BASE_DEFAULT_MODULES)
 
 
 # ---- 3단계: 명단을 쓰는 모듈(docs/stage3-design.md 1-2·7-2) ----------------------------

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
   api,
   ApiError,
   CLI_PROVIDER_KINDS,
   errorMessage,
+  fontsApi,
   isAttendeePageModule,
   isPromoModule,
   isAccountingModule,
@@ -18,6 +19,7 @@ import {
   type BundleView,
   type ExporterCheck,
   type ExporterSettings,
+  type HolidayList,
   type ModuleView,
   type PromoSettings,
   type PromoVendorFont,
@@ -29,6 +31,7 @@ import {
   type ToolStatus,
 } from '../api'
 import { exportSummary, kindRadioLabel, overrideCount } from '../aiSettingsLogic'
+import { commitOn, dirtyGroups, groupProblem, normalizeSettings, SAVE_GROUPS, SAVED_FLASH_MS, takeGroup, withGroup, type SaveGroup } from '../settingsSaveLogic'
 import { Badge, ErrorBox, InfoBox, newId } from '../components'
 import { FolderField } from '../components/FolderField'
 import { LeaveGuardDialog, useLeaveGuard } from '../hooks/useLeaveGuard'
@@ -41,10 +44,11 @@ import {
   ProviderFields,
   ProviderKeyField,
 } from '../ProviderEditor'
+import FontsSettingsCard from './FontsSettingsCard'
 import McpConnectorCard from './McpConnectorCard'
 import WebappSettingsCard from './stage5/WebappSettingsCard'
 import ReceiptSettingsCard from './stage6/ReceiptSettingsCard'
-import { InboxAdminSettingsCard, RequestConnectionCard } from './stage7/FeatureRequestSettingsCard'
+import { RequestConnectionCard } from './stage7/FeatureRequestSettingsCard'
 
 // 'AI' 칸의 종류 라디오로 고를 때 새로 만드는 구독 CLI 공급자(처음 실행 화면과 같은 id·이름)
 const CLI_IDS: Record<string, { id: string; name: string }> = {
@@ -72,11 +76,18 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   const [draft, setDraft] = useState<Settings | null>(null)
   const [modules, setModules] = useState<ModuleView[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  const [, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [newHoliday, setNewHoliday] = useState('')
   const [bundles, setBundles] = useState<BundleView[] | null>(null)
-  const [newFontDir, setNewFontDir] = useState('')
+  const [holidayList, setHolidayList] = useState<HolidayList | null>(null)
+  // 바꾸면 바로 저장(칸 묶음 단위) — 저장한 묶음 옆에 '저장됨'을 잠깐, 저장 못 한 까닭은 그 칸 옆에
+  const [flash, setFlash] = useState<Partial<Record<SaveGroup, number>>>({})
+  const [groupError, setGroupError] = useState<Partial<Record<SaveGroup, string>>>({})
+  const [pending, setPending] = useState<SaveGroup[]>([])
+  const [editing, setEditing] = useState<SaveGroup | null>(null)
+  const viewRef = useRef<SettingsView | null>(null)
+  const chain = useRef<Promise<void>>(Promise.resolve())
   const [check, setCheck] = useState<ExporterCheck | null>(null)
   const [checkError, setCheckError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -145,7 +156,90 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
       .getSetupDefaults()
       .then(setDefaults)
       .catch(() => undefined)
+    fontsApi
+      .holidays()
+      .then(setHolidayList)
+      .catch(() => setHolidayList(null))
   }, [load, runCheck])
+
+  viewRef.current = view
+
+  // ---- 바꾸면 바로 저장 ----
+  // 한 묶음만 '저장된 설정' 위에 얹어 지금 PUT으로 보낸다(다른 칸의 고치는 중인 값은 함께 가지 않는다).
+  // 차례대로 하나씩 보낸다(앞 저장의 응답 위에 다음 묶음을 얹는다).
+  const commitGroup = useCallback(
+    (group: SaveGroup, snapshot: Settings) => {
+      chain.current = chain.current.then(async () => {
+        const base = viewRef.current
+        if (!base) return
+        const norm = (x: Settings) => normalizeSettings(x, (p) => normalizeProvider(p as unknown as ProviderConfig) as unknown as Record<string, unknown>)
+        if (!dirtyGroups(base.settings, snapshot, (p) => normalizeProvider(p as unknown as ProviderConfig) as unknown as Record<string, unknown>).includes(group)) return
+        const problem = groupProblem(snapshot, group)
+        if (problem) {
+          setGroupError((g) => ({ ...g, [group]: problem }))
+          return
+        }
+        setGroupError((g) => ({ ...g, [group]: undefined }))
+        const next = norm(withGroup(base.settings, snapshot, group))
+        try {
+          const v = await api.putSettings(next)
+          if (group === 'ai') {
+            // 지운 공급자의 키는 보안 저장소에서도 지운다
+            for (const p of base.settings.providers) {
+              if (!v.settings.providers.some((q) => q.id === p.id) && base.secrets_present[p.id])
+                await api.deleteSecret(providerSecretName(p.id)).catch(() => undefined)
+            }
+          }
+          viewRef.current = v
+          setView(v)
+          // 저장하는 동안 그 묶음을 또 고쳤으면 고친 값을 지킨다
+          setDraft((old) => {
+            if (!old) return v.settings
+            const keys = SAVE_GROUPS[group] as readonly string[]
+            const o = old as unknown as Record<string, unknown>
+            const sn = snapshot as unknown as Record<string, unknown>
+            const unchanged = keys.every((k) => JSON.stringify(o[k] ?? null) === JSON.stringify(sn[k] ?? null))
+            return unchanged ? takeGroup(old, v.settings, group) : old
+          })
+          onSaved(v)
+          setSaveFailed(false)
+          if (group === 'root') {
+            setRootError(null)
+            setRootMissing(false)
+            setError(null)
+          }
+          const at = Date.now()
+          setFlash((f) => ({ ...f, [group]: at }))
+          window.setTimeout(() => setFlash((f) => (f[group] === at ? { ...f, [group]: undefined } : f)), SAVED_FLASH_MS)
+          if (group === 'preview')
+            api
+              .getModules()
+              .then(setModules)
+              .catch(() => undefined)
+          if (group === 'exporter') void runCheck()
+        } catch (e) {
+          const msg = errorMessage(e)
+          const code = e instanceof ApiError ? e.code : undefined
+          if (group === 'root') {
+            // 없는 폴더는 확인이 필요하다 — [폴더 만들고 저장]을 보인다(저절로 만들지 않는다)
+            setRootError(msg)
+            setRootMissing(code === 'folder_missing')
+          } else {
+            setGroupError((g) => ({ ...g, [group]: msg }))
+          }
+        }
+      })
+    },
+    [onSaved, runCheck],
+  )
+
+  // 칸을 바꾼 바로 그 화면(바뀐 값이 draft에 들어간 뒤)에서 보낸다
+  useEffect(() => {
+    if (pending.length === 0 || !draft) return
+    const groups = pending
+    setPending([])
+    for (const g of groups) commitGroup(g, draft)
+  }, [pending, draft, commitGroup])
 
   useEffect(() => {
     if (!showError) return
@@ -163,10 +257,17 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
   }, [loaded, focusAi, location.key])
 
   // 저장하지 않은 고침이 있으면 창 닫기·다른 메뉴 이동을 붙잡는다(공용 훅)
-  const dirty = !!view && !!draft && JSON.stringify(draft) !== JSON.stringify(view.settings)
+  // 바로 저장하므로 대부분 비어 있다 — 남는 것은 저장 전 검사에 걸린 칸(주소 없는 AI 등)이나 고치는 중인 글자 칸
+  const dirtyList =
+    view && draft
+      ? dirtyGroups(view.settings, draft, (p) => normalizeProvider(p as unknown as ProviderConfig) as unknown as Record<string, unknown>)
+      : []
+  const dirty = dirtyList.length > 0
   // MCP 칸은 [설정 저장]과 따로 [이 범위로 적용]으로 적용된다 — 고르기만 하고 적용 안 한 것도 함께 묻는다
   const [mcpPending, setMcpPending] = useState(false)
   const guard = useLeaveGuard(dirty || mcpPending)
+  // 아래 저장 막대는 저장 안 된 것이 남았을 때만 — 지금 글자를 치고 있는 칸(벗어나면 저장됨)은 세지 않는다
+  const barDirty = dirtyList.some((g) => g !== editing)
 
   if (error && !draft) return <ErrorBox message={error} />
   if (!view || !draft) return <p className="muted">불러오는 중…</p>
@@ -176,6 +277,35 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     setSaved(false)
     setDraft({ ...draft, ...patch })
   }
+  const commitNow = (group: SaveGroup) => setPending((p) => [...p, group])
+  // 칸 묶음: 고르기 칸은 바꾸는 즉시, 글자 칸은 벗어날 때 그 묶음만 저장한다(비밀 칸·버튼은 빼고)
+  const zone = (group: SaveGroup) => ({
+    onChange: (e: FormEvent) => {
+      if (commitOn(e.target as HTMLInputElement, 'change')) commitNow(group)
+    },
+    onFocus: () => setEditing(group),
+    onBlur: (e: FocusEvent) => {
+      if (commitOn(e.target as HTMLInputElement, 'blur')) commitNow(group)
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEditing((g) => (g === group ? null : g))
+    },
+  })
+  // 폴더 선택 창으로 고른 값은 바로, '직접 입력' 칸에 치는 중이면 벗어날 때(zone의 onBlur) 저장한다
+  const commitUnlessTyping = (group: SaveGroup) =>
+    window.setTimeout(() => {
+      const a = document.activeElement
+      if (!(a instanceof HTMLInputElement && commitOn(a, 'blur'))) commitNow(group)
+    }, 0)
+  // 칸 옆 '저장됨'(1.5초) 또는 저장하지 못한 까닭
+  const mark = (group: SaveGroup): ReactNode =>
+    groupError[group] ? (
+      <span className="small error-text saved-mark" role="status">
+        저장 안 됨: {groupError[group]}
+      </span>
+    ) : flash[group] ? (
+      <span className="small saved-mark is-saved" role="status">
+        저장됨
+      </span>
+    ) : null
   const providerById = new Map(draft.providers.map((p) => [p.id, p]))
   const exporter: ExporterSettings = draft.exporter ?? { node_path: null, font_dirs: [] }
   const setExporter = (patch: Partial<ExporterSettings>) => set({ exporter: { ...exporter, ...patch } })
@@ -193,10 +323,9 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     setView((old) => (old ? { ...old, settings: { ...old.settings, attendee_pages: s } } : old))
     setDraft((old) => (old ? { ...old, attendee_pages: s } : old))
   }
-  // 7단계 기능 요청·요청함 칸(scope 'app') — 모듈이 열렸을 때만(API도 그때만 열린다). 전용 경로로 따로 저장하고
+  // 7단계 기능 요청 칸(scope 'app'; 요청함 관리자 설정은 요청함 화면 안으로 옮김) — 모듈이 열렸을 때만(API도 그때만 열린다). 전용 경로로 따로 저장하고
   // 응답을 view·draft 양쪽(과 App의 상단 메뉴)에 넣어 [설정 저장]이 옛 feature_requests로 덮지 않게 한다
   const requestsOpen = modules.some((m) => m.id === 'feature_request' && m.implemented)
-  const inboxOpen = modules.some((m) => m.id === 'feature_inbox' && m.implemented)
   const retroOpen = modules.some((m) => m.id === 'retro' && m.implemented)
   const onFeatureRequestsSaved = (fr: FeatureRequestSettings) => {
     const v = { ...view, settings: { ...view.settings, feature_requests: fr } }
@@ -346,7 +475,14 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         <div className="row-gap wrap">
           <ProviderCheckButton provider={p} useSaved={unchangedSaved(p)} />
           {draft.default_provider !== p.id && (
-            <button type="button" className="secondary" onClick={() => set({ default_provider: p.id })}>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                set({ default_provider: p.id })
+                commitNow('ai')
+              }}
+            >
               기본으로 쓰기
             </button>
           )}
@@ -355,7 +491,10 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             className="danger"
             onClick={() => {
               const msg = removeProviderConfirm(p.name || p.id, draft.providers.length, draft.default_provider === p.id)
-              if (window.confirm(msg)) removeProvider(p.id)
+              if (window.confirm(msg)) {
+                removeProvider(p.id)
+                commitNow('ai')
+              }
             }}
           >
             빼기
@@ -445,13 +584,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
     <div className="page">
       <div className="page-head">
         <h1>설정</h1>
-        <div className="row-gap">
-          {dirty && <span className="small warn-text">저장하지 않은 변경이 있습니다</span>}
-          {saved && !dirty && <Badge tone="ok">저장됨</Badge>}
-          <button type="button" onClick={() => void save()} disabled={busy || !dirty}>
-            {busy ? '저장 중…' : '설정 저장'}
-          </button>
-        </div>
+        <span className="small muted">바꾸면 바로 저장됩니다.</span>
       </div>
       {error && (
         <div ref={topErrorRef} tabIndex={-1} className="focus-target">
@@ -464,8 +597,11 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         what={dirty && mcpPending ? '바꾼 설정과 적용하지 않은 연결 범위 선택' : dirty ? '바꾼 설정' : '아직 적용하지 않은 연결 범위 선택'}
       />
 
-      <section className="card" aria-labelledby="s-root-h">
-        <h2 id="s-root-h">행사 폴더</h2>
+      <section className="card" aria-labelledby="s-root-h" {...zone('root')}>
+        <div className="card-head-mark">
+          <h2 id="s-root-h">행사 폴더</h2>
+          {mark('root')}
+        </div>
         <div ref={rootRef} tabIndex={-1} className="focus-target">
           <FolderField
             purpose="events_root"
@@ -476,6 +612,7 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
               set({ events_root: path })
               setRootError(null)
               setRootMissing(false)
+              commitUnlessTyping('root')
             }}
             error={rootError}
             disabled={busy}
@@ -492,8 +629,11 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         )}
       </section>
 
-      <section className="card">
-        <h2>내 정보 (프로필)</h2>
+      <section className="card" {...zone('profile')}>
+        <div className="card-head-mark">
+          <h2>내 정보 (프로필)</h2>
+          {mark('profile')}
+        </div>
         <p className="small muted">문서의 담당자 칸에 씁니다.</p>
         <div className="grid-2">
           {(
@@ -517,18 +657,22 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         </div>
       </section>
 
-      <section className="card focus-target" id="s-ai" ref={aiRef} tabIndex={-1} aria-labelledby="s-ai-h">
-        <h2 id="s-ai-h">AI</h2>
+      <section className="card focus-target" id="s-ai" ref={aiRef} tabIndex={-1} aria-labelledby="s-ai-h" {...zone('ai')}>
+        <div className="card-head-mark">
+          <h2 id="s-ai-h">AI</h2>
+          {mark('ai')}
+        </div>
         <p className="small muted">문서 초안을 쓰는 AI입니다. 기본은 이 PC에 설치한 클로드입니다. 하나가 안 돼도 다른 AI로 저절로 넘기지 않습니다.</p>
         {draft.providers.length === 0 && (
           <InfoBox>
             <p>등록된 AI가 없어 계획서·공문 초안 등 AI 기능을 쓸 수 없습니다.</p>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
                 // 공급자가 하나도 없으니 id가 겹치지 않는다 — 처음 설정과 같은 클로드(구독 CLI)를 전역 기본으로 되살린다
                 set({ providers: [{ ...blankProvider('claude', 'cli_claude'), name: '클로드' }], default_provider: 'claude' })
-              }
+                commitNow('ai')
+              }}
             >
               클로드 다시 추가
             </button>
@@ -612,9 +756,10 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         </details>
       </section>
 
-      <section className="card" aria-labelledby="s-export-h">
+      <section className="card" aria-labelledby="s-export-h" {...zone('exporter')}>
         <div className="page-head">
           <h2 id="s-export-h">문서 만들기 상태</h2>
+          {mark('exporter')}
           <button type="button" className="secondary" disabled={checking} onClick={() => void runCheck()}>
             {checking ? '점검하는 중…' : '다시 점검'}
           </button>
@@ -636,9 +781,10 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           고급 설정 — 필요할 때만 <span className="small muted adv-sub">문서 서식·글꼴·공휴일·클로드 데스크톱 연결 등</span>
         </summary>
 
-        <section className="card">
+        <section className="card" {...zone('bundle')}>
           <div className="page-head">
             <h2>문서 서식</h2>
+            {mark('bundle')}
             <Link to="/bundles" className="button secondary">
               양식 묶음 관리
             </Link>
@@ -661,68 +807,25 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
           )}
         </section>
 
-        <section className="card" aria-labelledby="s-fonts-h">
-          <h2 id="s-fonts-h">글꼴</h2>
-          <div className="row-gap wrap">
-            <label htmlFor="s-fontdir">
-              인쇄용 글꼴 폴더 추가
-              <input id="s-fontdir" value={newFontDir} spellCheck={false} placeholder="글꼴이 든 폴더 위치" onChange={(e) => setNewFontDir(e.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="secondary"
-              disabled={!newFontDir.trim() || exporter.font_dirs.includes(newFontDir.trim())}
-              onClick={() => {
-                setExporter({ font_dirs: [...exporter.font_dirs, newFontDir.trim()] })
-                setNewFontDir('')
-              }}
-            >
-              폴더 추가
-            </button>
-          </div>
-          <p className="small muted">명찰·좌석표 인쇄에 쓰는 글꼴을 찾아볼 폴더입니다. HWPX에서 만든 PDF 모양은 바뀌지 않습니다.</p>
-          {exporter.font_dirs.length > 0 && (
-            <ul className="plain-list">
-              {exporter.font_dirs.map((d) => (
-                <li key={d} className="row-gap" style={{ minWidth: 0 }}>
-                  <span className="small" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
-                    {d}
-                  </span>
-                  <button
-                    type="button"
-                    className="secondary small-btn"
-                    aria-label={`글꼴 폴더 ${d} 빼기`}
-                    onClick={() => setExporter({ font_dirs: exporter.font_dirs.filter((x) => x !== d) })}
-                  >
-                    빼기
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <label htmlFor="s-font">
-            학교 서체(윤고딕) 폴더 (선택)
-            <input
-              id="s-font"
-              value={draft.brand_font_dir ?? ''}
-              placeholder="비워 두면 앱에 들어 있는 대체 서체로 보입니다"
-              onChange={(e) => set({ brand_font_dir: e.target.value || null })}
-              spellCheck={false}
-            />
-          </label>
-          <p className="small muted">학교에서 받은 윤고딕 서체 파일이 든 폴더입니다. 저장한 뒤 화면을 새로 고치면 반영됩니다.</p>
-          <details className="small muted">
-            <summary>자세히</summary>
-            <p>
-              윤고딕(YDYGO135·155·165)은 상용 서체라 앱에 들어 있지 않습니다. 서체 파일이 있는 PC에서만 화면과 홍보물에 쓰이고, 없으면 Pretendard·맑은 고딕
-              같은 대체 서체로 보입니다.
-            </p>
-          </details>
-        </section>
+        <FontsSettingsCard
+          legacyBrand={!!view.settings.brand_font_dir}
+          legacyDirs={view.settings.exporter?.font_dirs.length ?? 0}
+          onStopLegacyBrand={() => {
+            set({ brand_font_dir: null })
+            commitNow('brand')
+          }}
+          onStopLegacyDirs={() => {
+            setExporter({ font_dirs: [] })
+            commitNow('exporter')
+          }}
+        />
 
         {previewCandidates.length > 0 && (
-          <section className="card" aria-labelledby="s-preview-head">
-            <h2 id="s-preview-head">미리 써 보기 모듈</h2>
+          <section className="card" aria-labelledby="s-preview-head" {...zone('preview')}>
+            <div className="card-head-mark">
+              <h2 id="s-preview-head">미리 써 보기 모듈</h2>
+              {mark('preview')}
+            </div>
             <p className="small muted">아직 공개 전인 모듈을 이 PC에서만 열어 봅니다. 써 본 뒤 기능 요청 탭으로 알려 주세요.</p>
             <p className="small warn-text">완성 전이라 화면·저장 형식이 바뀔 수 있습니다. 실제 행사에 쓸 때는 결과를 꼭 직접 확인하세요.</p>
             <details className="fold" open={previewOnCount > 0}>
@@ -754,8 +857,11 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
         )}
 
         {promoOpen && (
-          <section className="card" aria-labelledby="s-promo-h">
-            <h2 id="s-promo-h">홍보물</h2>
+          <section className="card" aria-labelledby="s-promo-h" {...zone('promo')}>
+            <div className="card-head-mark">
+              <h2 id="s-promo-h">홍보물</h2>
+              {mark('promo')}
+            </div>
             <label htmlFor="s-vendor-font">
               업체·배포 파일 글꼴
               <select
@@ -774,8 +880,8 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
             <details className="small muted">
               <summary>자세히</summary>
               <p>
-                기본은 학교 서체(윤고딕)이고, 윤고딕 파일은 위 <strong>글꼴 → 학교 서체 폴더</strong>에서만 찾습니다(상용 서체라 앱에 들어 있지 않습니다). 그
-                폴더에 윤고딕이 없으면 앱에 들어 있는 Pretendard로 대신 만들고, 검사 판에 &lsquo;글꼴 대체&rsquo;로 알립니다. 업체에 윤고딕 파일을 보내지
+                기본은 학교 서체(윤고딕)이고, 윤고딕 파일은 위 <strong>글꼴</strong> 칸에 넣은 파일에서만 찾습니다(상용 서체라 앱에 들어 있지 않습니다). 넣은
+                글꼴에 윤고딕이 없으면 앱에 들어 있는 Pretendard로 대신 만들고, 검사 판에 &lsquo;글꼴 대체&rsquo;로 알립니다. 업체에 윤고딕 파일을 보내지
                 않으려면 Pretendard를 고르세요.
               </p>
             </details>
@@ -794,24 +900,21 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
 
         {attendeeOpen && <WebappSettingsCard value={view.settings.attendee_pages} onSaved={onAttendeeSaved} />}
 
-        {receiptsOpen && <ReceiptSettingsCard value={draft.accounting} onChange={(a) => set({ accounting: a })} />}
-
-        {requestsOpen && <RequestConnectionCard value={view.settings.feature_requests} onSaved={onConnectionSaved} />}
-        {inboxOpen && (
-          <details className="fold card advanced-fold">
-            <summary>고급 — 요청함 관리자 설정 (관리자만)</summary>
-            <p className="small muted">기능 요청을 모아 보는 관리자만 씁니다. 다른 분은 열지 않아도 됩니다.</p>
-            <InboxAdminSettingsCard
-              key={view.settings.feature_requests?.inbox_admin_url ?? ''}
-              value={view.settings.feature_requests}
-              onSaved={onFeatureRequestsSaved}
-            />
-          </details>
+        {receiptsOpen && (
+          <div {...zone('accounting')}>
+            {mark('accounting')}
+            <ReceiptSettingsCard value={draft.accounting} onChange={(a) => set({ accounting: a })} />
+          </div>
         )}
 
+        {requestsOpen && <RequestConnectionCard value={view.settings.feature_requests} onSaved={onConnectionSaved} />}
+
         {retroOpen && (
-          <section className="card" aria-labelledby="s-retro-lib-h">
-            <h2 id="s-retro-lib-h">지난 회고 공유 폴더</h2>
+          <section className="card" aria-labelledby="s-retro-lib-h" {...zone('retro')}>
+            <div className="card-head-mark">
+              <h2 id="s-retro-lib-h">지난 회고 공유 폴더</h2>
+              {mark('retro')}
+            </div>
             <p className="small muted">다른 PC에서 내보낸 확정 회고를 둔 폴더입니다. 행사 화면 &lsquo;지난 회고&rsquo; 후보에 함께 뜹니다.</p>
             {retroPaths.map((path, i) => (
               <div key={i} className="retro-path-row">
@@ -819,13 +922,19 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                   purpose="retro_share"
                   label={`공유 폴더 ${i + 1}`}
                   value={path}
-                  onChange={(v) => set({ retro_library_paths: retroPaths.map((x, j) => (j === i ? v : x)) })}
+                  onChange={(v) => {
+                    set({ retro_library_paths: retroPaths.map((x, j) => (j === i ? v : x)) })
+                    commitUnlessTyping('retro')
+                  }}
                 />
                 <button
                   type="button"
                   className="secondary small-btn"
                   aria-label={`공유 폴더 ${i + 1} 빼기`}
-                  onClick={() => set({ retro_library_paths: retroPaths.filter((_, j) => j !== i) })}
+                  onClick={() => {
+                    set({ retro_library_paths: retroPaths.filter((_, j) => j !== i) })
+                    commitNow('retro')
+                  }}
                 >
                   빼기
                 </button>
@@ -839,16 +948,16 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
 
         <McpConnectorCard onPendingChange={setMcpPending} />
 
-        <section className="card">
-          <h2>공휴일 추가</h2>
-          <p className="small muted">개교기념일처럼 법정 공휴일 말고 더 쉬는 날을 넣으면 그날을 피해 일정을 잡습니다.</p>
-          <details className="small muted">
-            <summary>자세히</summary>
-            <p>
-              법정 공휴일은 앱에 들어 있습니다. 넣은 날이 겹치면 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 내장 목록에 없는 연도의
-              공휴일도 여기에 넣으세요.
-            </p>
-          </details>
+        <section className="card" aria-labelledby="s-hol-h" {...zone('holidays')}>
+          <div className="card-head-mark">
+            <h2 id="s-hol-h">학교 휴일</h2>
+            {mark('holidays')}
+          </div>
+          <p className="small muted">
+            법정 공휴일과 대체공휴일은 앱에 들어 있어 따로 넣지 않아도 됩니다
+            {holidayList && holidayList.covered_years.length > 0 ? `(${holidayList.covered_years.join('·')}년)` : ''}. 개교기념일처럼 학교만 쉬는 날이
+            있으면 여기에 넣으세요. 그날을 피해 일정을 잡습니다.
+          </p>
           <div className="row-gap wrap">
             <label htmlFor="s-hol">
               날짜
@@ -861,9 +970,10 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
               onClick={() => {
                 set({ holidays_extra: [...draft.holidays_extra, newHoliday].sort() })
                 setNewHoliday('')
+                commitNow('holidays')
               }}
             >
-              휴일 추가
+              학교 휴일 추가
             </button>
           </div>
           {draft.holidays_extra.length > 0 && (
@@ -875,7 +985,10 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
                     type="button"
                     className="secondary small-btn"
                     aria-label={`${formatDateKo(d)} 휴일 빼기`}
-                    onClick={() => set({ holidays_extra: draft.holidays_extra.filter((x) => x !== d) })}
+                    onClick={() => {
+                      set({ holidays_extra: draft.holidays_extra.filter((x) => x !== d) })
+                      commitNow('holidays')
+                    }}
                   >
                     빼기
                   </button>
@@ -883,44 +996,59 @@ export default function SettingsPage({ onSaved }: { onSaved: (v: SettingsView) =
               ))}
             </ul>
           )}
+          {holidayList && holidayList.items.length > 0 && (
+            <details className="small muted">
+              <summary>앱에 든 공휴일 보기</summary>
+              <p>해마다 앱을 새 판으로 바꾸면 다음 해 공휴일이 더해집니다. 넣은 날이 겹치면 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다.</p>
+              <ul className="plain-list holiday-list">
+                {holidayList.items.map((h) => (
+                  <li key={h.date}>
+                    {formatDateKo(h.date)} {h.name}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       </details>
 
-      <div className="actions sticky-actions">
-        {saveFailed && error ? (
-          <span className="small error-text near-action" role="status">
-            저장하지 못했습니다: {error}
-            {rootMissing && (
-              <>
-                {' '}
-                <button type="button" className="secondary small-btn" disabled={busy} onClick={() => void save({ createRoot: true })}>
-                  폴더 만들고 저장
-                </button>
-              </>
-            )}
-          </span>
-        ) : dirty && mcpPending ? (
-          // 둘 다 남았으면 한 줄로 — 휴대폰 폭에서 막대가 세 줄로 불어나 아래 칸을 덮지 않게
-          <span className="small warn-text" role="status">
-            저장하지 않은 변경과 MCP 칸에서 적용하지 않은 범위가 있습니다
-          </span>
-        ) : dirty ? (
-          <span className="small warn-text">저장하지 않은 변경이 있습니다</span>
-        ) : mcpPending ? (
-          // MCP 범위만 골라 두었으면 '변경 없음'은 숨긴다(둘이 함께 나오면 헷갈린다)
-          <span className="small warn-text" role="status">
-            MCP 칸의 [이 범위로 적용]을 아직 누르지 않았습니다
-          </span>
-        ) : (
-          <span className="small muted">변경 없음</span>
-        )}
-        {saveFailed && error && mcpPending && (
-          <span className="small warn-text">· MCP 칸의 [이 범위로 적용]도 아직 누르지 않았습니다</span>
-        )}
-        <button type="button" onClick={() => void save()} disabled={busy || !dirty}>
-          {busy ? '저장 중…' : '설정 저장'}
-        </button>
-      </div>
+      {(barDirty || mcpPending || (saveFailed && !!error)) && (
+        <div className="actions sticky-actions">
+          {saveFailed && error ? (
+            <span className="small error-text near-action" role="status">
+              저장하지 못했습니다: {error}
+              {rootMissing && (
+                <>
+                  {' '}
+                  <button type="button" className="secondary small-btn" disabled={busy} onClick={() => void save({ createRoot: true })}>
+                    폴더 만들고 저장
+                  </button>
+                </>
+              )}
+            </span>
+          ) : dirty && mcpPending ? (
+            // 둘 다 남았으면 한 줄로 — 휴대폰 폭에서 막대가 세 줄로 불어나 아래 칸을 덮지 않게
+            <span className="small warn-text" role="status">
+              저장하지 않은 변경과 MCP 칸에서 적용하지 않은 범위가 있습니다
+            </span>
+          ) : dirty ? (
+            <span className="small warn-text">저장하지 않은 변경이 있습니다</span>
+          ) : mcpPending ? (
+            // MCP 범위만 골라 두었으면 '변경 없음'은 숨긴다(둘이 함께 나오면 헷갈린다)
+            <span className="small warn-text" role="status">
+              MCP 칸의 [이 범위로 적용]을 아직 누르지 않았습니다
+            </span>
+          ) : (
+            <span className="small muted">변경 없음</span>
+          )}
+          {saveFailed && error && mcpPending && (
+            <span className="small warn-text">· MCP 칸의 [이 범위로 적용]도 아직 누르지 않았습니다</span>
+          )}
+          <button type="button" onClick={() => void save()} disabled={busy || !dirty}>
+            {busy ? '저장 중…' : '설정 저장'}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

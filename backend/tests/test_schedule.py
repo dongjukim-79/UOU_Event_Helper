@@ -33,8 +33,11 @@ def test_holidays_contains_listed_dates():
     for d in [date(2026, 3, 2), date(2026, 6, 3), date(2026, 10, 5), date(2027, 2, 9),
               date(2027, 10, 11), date(2027, 12, 27)]:
         assert d in H
-    assert len([d for d in H if d.year == 2026]) == 20
-    assert len([d for d in H if d.year == 2027]) == 20
+    # 노동절·제헌절(2026-04-28 관공서 공휴일 규정 개정)과 2027년 대체공휴일까지 — 내장 파일 kr_holidays.json
+    for d in [date(2026, 5, 1), date(2026, 7, 17), date(2027, 5, 3), date(2027, 7, 19)]:
+        assert d in H
+    assert len([d for d in H if d.year == 2026]) == 22
+    assert len([d for d in H if d.year == 2027]) == 24
 
 
 def test_holidays_extra():
@@ -207,3 +210,19 @@ def test_default_tasks_does_not_mutate_registry():
     from app.modules import registry
     venue = registry.get("venue")
     assert venue.schedule[0].title == "장소 확보 신청 (일찍 예약 권장)"
+
+
+def test_before_created_is_not_overdue_nor_focus():
+    """늦게 만든 행사: 만들기 전에 지난 업무는 overdue가 아니고 '오늘 할 일·기한 지남'(focus)에도 없다 —
+    화면은 이것을 '만들기 전 지난 업무'로 따로 세어 범례·오늘 할 일 문구와 맞춘다(2차 묶음 검수)."""
+    now = datetime(2026, 11, 20, 9, tzinfo=KST)
+    ev = Event(id="e_late", title="가상 행사", kind="공유회",
+               starts_at=datetime(2026, 12, 4, 14, tzinfo=KST), created_at=now, updated_at=now)
+    view = plan(ev, ScheduleFile(), date(2026, 11, 24), H)
+    past = [t for t in view.tasks if t.before_created]
+    assert past, "만든 날 전에 기한이 지난 기본 업무가 있어야 한다"
+    assert not any(t.overdue for t in past)
+    assert not set(view.focus) & {t.key for t in past}
+    # 만든 뒤에 지난 업무는 기한 지남으로 센다
+    late_after = [t for t in view.tasks if not t.before_created and t.due < view.today and t.status == "예정"]
+    assert all(t.overdue for t in late_after)

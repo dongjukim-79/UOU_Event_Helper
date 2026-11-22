@@ -5,6 +5,9 @@
 // - 보낸 글·관리자 답·검사 조각은 글자로만 그린다(S18). 상황 정보는 경로 '틀'만(행사 id 없음, S17).
 // - 상태·답은 탭을 열 때와 [상태 새로 받기] 때만 받는다(자동 주기 확인 없음).
 // - 시간 초과 뒤 다시 보내기는 같은 sid로 보낸다(요청함이 중복을 막는다). 글을 고치면 새 sid.
+// - 1.8: 한 칸에 편하게 쓰고(종류·관련 기능은 접힌 칸에서 선택) [AI로 정리]를 누르면 기본 AI가 요청서를 만든다(작업 —
+//   진행·AI 작업 화면은 Stage7JobLine). 사람이 고친 요청서와 원문이 함께 간다(봉투 판 2). 보내기 전 검사는 서버가
+//   합친 최종 글에 돌린다. AI가 정해지지 않았으면 [AI로 정리] 없이 원문만 보낸다.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {
@@ -13,40 +16,53 @@ import {
   FR_KIND_LABELS,
   FR_KINDS,
   FR_TEXT_MAX,
+  INBOX_SCREEN_PATH,
   newRequestSid,
   precheckOf,
   type FRCheckView,
   type FRDraftIn,
   type FRKind,
+  type FROrganized,
   type FRSubmitResult,
   type RequestsView,
   type SentRequest,
 } from '../../api'
 import { Badge } from '../../components'
 import { useLoad } from '../stage3/common'
-import { formatAt, HitList, PlainText, Stage7Error } from './common'
-import { canSend, draftFromState, moduleFromRoute, sentNewestFirst, statusTone } from './frScreenLogic'
+import { formatAt, HitList, PlainText, Stage7Error, Stage7JobLine, useStage7Job } from './common'
+import {
+  canSend,
+  draftFromState,
+  isOrganizedEmpty,
+  moduleFromRoute,
+  ORGANIZED_FIELDS,
+  organizedForSend,
+  screenLabel,
+  sentNewestFirst,
+  statusTone,
+} from './frScreenLogic'
 import { previousRouteTemplate } from './requestDraft'
 import './stage7fr.css'
 
 /** 화면의 쓰기 칸. 미리보기는 이 값이 바뀌면 낡은 것이 된다. */
 interface Draft {
-  kind: FRKind
+  kind: FRKind | null // 고르지 않아도 된다
   moduleHint: string
   text: string
   includeContext: boolean
 }
 
-const EMPTY_DRAFT: Draft = { kind: 'feature', moduleHint: '', text: '', includeContext: true }
+const EMPTY_DRAFT: Draft = { kind: null, moduleHint: '', text: '', includeContext: true }
 
-function draftKey(d: Draft): string {
-  return JSON.stringify([d.kind, d.moduleHint, d.text, d.includeContext])
+function draftKey(d: Draft, organized: FROrganized | null): string {
+  return JSON.stringify([d.kind, d.moduleHint, d.text, d.includeContext, organizedForSend(organized)])
 }
 
 export default function RequestsPage() {
   const location = useLocation()
   const view = useLoad<RequestsView>(() => api.getRequests(false), [])
   const v = view.data
+  const nameOfModule = (id: string): string | null => v?.modules.find((m) => m.id === id)?.name ?? null
   const refreshedOnce = useRef(false)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState<unknown>(null)
@@ -65,10 +81,16 @@ export default function RequestsPage() {
   const [fileDone, setFileDone] = useState<string | null>(null)
   // 다시 보내기 중복 막기 — 같은 글이면 같은 값
   const sid = useRef<{ key: string; sid: string } | null>(null)
+  // [AI로 정리] — 사람이 고친 요청서(화면 상태에만)
+  const [organized, setOrganized] = useState<FROrganized | null>(null)
+  const [orgError, setOrgError] = useState<unknown>(null)
+  const orgJob = useStage7Job((j) => {
+    if (j.state === 'done') void takeOrganized(j.id)
+  })
 
   const moduleIds = useMemo(() => new Set((v?.modules ?? []).map((m) => m.id)), [v])
   const contextModule = moduleFromRoute(route, moduleIds)
-  const key = draftKey(draft)
+  const key = draftKey(draft, organized)
   const fresh = check !== null && checkedKey === key
   const connected = !!v?.connection.connected
 
@@ -96,6 +118,7 @@ export default function RequestsPage() {
     kind_user: draft.kind,
     module_hint: draft.moduleHint || null,
     text: draft.text,
+    organized: organizedForSend(organized),
     include_context: draft.includeContext,
     route: draft.includeContext ? route : null,
     module: draft.includeContext ? (draft.moduleHint || contextModule) : null,
@@ -105,6 +128,33 @@ export default function RequestsPage() {
 
   const update = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }))
+    setSent(null)
+    setFileDone(null)
+    setError(null)
+  }
+
+  const organize = async () => {
+    setOrgError(null)
+    try {
+      orgJob.start(await api.organizeRequest({ text: draft.text, kind_user: draft.kind, module_hint: draft.moduleHint || null }))
+    } catch (e) {
+      setOrgError(e)
+    }
+  }
+
+  const takeOrganized = async (jobId: string) => {
+    try {
+      const r = await api.getOrganizedRequest(jobId)
+      setOrganized(r.organized)
+      setSent(null)
+      setFileDone(null)
+    } catch (e) {
+      setOrgError(e)
+    }
+  }
+
+  const editOrganized = (o: FROrganized | null) => {
+    setOrganized(o)
     setSent(null)
     setFileDone(null)
     setError(null)
@@ -147,6 +197,7 @@ export default function RequestsPage() {
       setSent(r)
       sid.current = null
       setDraft((d) => ({ ...d, text: '' }))
+      setOrganized(null)
       setCheck(null)
       setCheckedKey(null)
       setConfirmWarn(false)
@@ -211,44 +262,73 @@ export default function RequestsPage() {
           <section className="card" aria-labelledby="fr-write-h">
             <h2 id="fr-write-h">요청 쓰기</h2>
             {fromRetro && <p className="small muted">회고에서 넘긴 글을 본문에 넣었습니다. 행사 이름·사람 이름이 없는지 보고 고친 뒤 보내세요.</p>}
-            <fieldset className="s7fr-kinds">
-              <legend className="small">종류</legend>
-              {FR_KINDS.map((k) => (
-                <label key={k} className="check s7fr-radio">
-                  <input type="radio" name="fr-kind" value={k} checked={draft.kind === k} onChange={() => update({ kind: k })} /> {FR_KIND_LABELS[k]}
-                </label>
-              ))}
-            </fieldset>
-            <label className="s7-field">
-              <span className="small">관련 기능(선택)</span>
-              <select value={draft.moduleHint} onChange={(e) => update({ moduleHint: e.target.value })}>
-                <option value="">모름·여러 곳</option>
-                {v.modules.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="s7-field s7fr-text">
               <span className="small">
-                본문 <span className={draft.text.length > FR_TEXT_MAX ? 'error-text' : 'muted'}>({draft.text.length.toLocaleString()}/{FR_TEXT_MAX.toLocaleString()}자)</span>
+                무엇이 불편하거나 필요한가요? 편하게 적어 주세요{' '}
+                <span className={draft.text.length > FR_TEXT_MAX ? 'error-text' : 'muted'}>({draft.text.length.toLocaleString()}/{FR_TEXT_MAX.toLocaleString()}자)</span>
               </span>
               <textarea
                 rows={7}
                 value={draft.text}
                 onChange={(e) => update({ text: e.target.value })}
-                placeholder="예: 명단 화면에서 소속 열을 맨 앞으로 옮기고 싶습니다. '○○ 설명회'처럼 현상만 적어 주세요."
+                placeholder="예: 명단 화면에서 소속 열이 맨 뒤에 있어 찾기 어려워요. '○○ 설명회'처럼 현상만 적어 주세요."
               />
             </label>
+            <details className="s7fr-more">
+              <summary className="small">
+                종류·관련 기능 고르기 (선택 — 비워 두면 {v.ai_available ? 'AI가 짐작합니다' : '기능 추가로 보냅니다'})
+              </summary>
+              <fieldset className="s7fr-kinds">
+                <legend className="small">종류</legend>
+                <label className="check s7fr-radio">
+                  <input type="radio" name="fr-kind" value="" checked={draft.kind === null} onChange={() => update({ kind: null })} /> 고르지 않음
+                </label>
+                {FR_KINDS.map((k) => (
+                  <label key={k} className="check s7fr-radio">
+                    <input type="radio" name="fr-kind" value={k} checked={draft.kind === k} onChange={() => update({ kind: k })} /> {FR_KIND_LABELS[k]}
+                  </label>
+                ))}
+              </fieldset>
+              <label className="s7-field">
+                <span className="small">관련 기능</span>
+                <select value={draft.moduleHint} onChange={(e) => update({ moduleHint: e.target.value })}>
+                  <option value="">모름·여러 곳</option>
+                  {v.modules.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </details>
             <label className="check s7fr-check">
-              <input type="checkbox" checked={draft.includeContext} onChange={(e) => update({ includeContext: e.target.checked })} /> 상황 정보 함께 보내기(앱 판·OS·화면 경로 틀 — 행사 이름·id는 들어가지 않음)
+              <input type="checkbox" checked={draft.includeContext} onChange={(e) => update({ includeContext: e.target.checked })} /> 쓰던 화면 정보 함께 보내기(앱 버전·컴퓨터 종류·어느 화면이었는지 — 행사 이름 같은 행사 내용은 들어가지 않음)
             </label>
             <div className="row-gap wrap">
-              <button type="button" disabled={busy !== null || !draft.text.trim()} onClick={() => void preview()}>
-                {busy === 'check' ? '검사하는 중…' : '미리보기'}
+              {v.ai_available && (
+                <button type="button" disabled={busy !== null || orgJob.active || !draft.text.trim()} onClick={() => void organize()}>
+                  {orgJob.active ? 'AI가 정리하는 중…' : organized ? 'AI로 다시 정리' : 'AI로 정리'}
+                </button>
+              )}
+              <button
+                type="button"
+                className={v.ai_available ? 'secondary' : undefined}
+                disabled={busy !== null || orgJob.active || !draft.text.trim()}
+                onClick={() => void preview()}
+              >
+                {busy === 'check' ? '검사하는 중…' : v.ai_available && !organized ? '정리 없이 미리보기' : '미리보기'}
               </button>
             </div>
+            {v.ai_available ? (
+              <p className="small muted">[AI로 정리]를 누르면 관리자가 읽기 쉬운 요청서로 바꿔 보여 줍니다. 고친 뒤 보내면 처음 쓴 글도 함께 갑니다.</p>
+            ) : (
+              <p className="small muted">
+                AI가 정해지지 않아 쓴 글 그대로 보냅니다. <Link to="/settings">설정</Link>에서 AI를 고르면 [AI로 정리]가 생깁니다.
+              </p>
+            )}
+            <Stage7JobLine state={orgJob} cancelLabel="그만두기" />
+            {orgError ? <Stage7Error error={orgError} what="AI로 정리" /> : null}
+            {organized && <OrganizedEditor value={organized} onChange={editOrganized} onRemove={() => editOrganized(null)} />}
 
             {check && (
               <div className={`s7fr-preview${fresh ? '' : ' s7fr-stale'}`} aria-live="polite">
@@ -266,20 +346,23 @@ export default function RequestsPage() {
                 </div>
                 <HitList hits={check.hits} />
                 {check.blocked && <p className="small error-text">표시한 곳을 지우거나 고친 뒤 [미리보기]를 다시 누르세요.</p>}
+                {!isOrganizedEmpty(organized) && (
+                  <p className="small muted">요청서(정리본)와 처음 쓴 글(원문)을 함께 보냅니다. 둘을 합쳐 {FR_TEXT_MAX.toLocaleString()}자까지 보낼 수 있습니다.</p>
+                )}
                 <div className="s7fr-sendtext">
                   <PlainText text={check.text} />
                 </div>
                 {check.context && (
                   <dl className="s7fr-context small">
-                    <dt>앱 판</dt>
+                    <dt>앱 버전</dt>
                     <dd>{check.context.app_version || '—'}</dd>
-                    <dt>OS</dt>
+                    <dt>컴퓨터 종류</dt>
                     <dd>{check.context.os || '—'}</dd>
-                    <dt>화면</dt>
-                    <dd>{check.context.route || '—'}</dd>
-                    <dt>모듈</dt>
-                    <dd>{check.context.module ?? '—'}</dd>
-                    <dt>최근 오류 코드</dt>
+                    <dt>쓰던 화면</dt>
+                    <dd>{screenLabel(check.context.route, nameOfModule)}</dd>
+                    <dt>관련 기능</dt>
+                    <dd>{check.context.module ? nameOfModule(check.context.module) ?? '모름' : '—'}</dd>
+                    <dt>최근 오류 번호</dt>
                     <dd>{check.context.last_error_code ?? '—'}</dd>
                   </dl>
                 )}
@@ -339,8 +422,55 @@ export default function RequestsPage() {
               </ul>
             )}
           </section>
+          <p className="small muted">
+            요청을 받아 보는 관리자라면 <Link to={INBOX_SCREEN_PATH}>요청함</Link>에서 요청함을 만들고 받은 요청을 봅니다.
+          </p>
         </>
       )}
+    </div>
+  )
+}
+
+/** [AI로 정리]가 만든 요청서 — 칸마다 바로 고친다. 종류 추정은 고르기. */
+function OrganizedEditor({
+  value,
+  onChange,
+  onRemove,
+}: {
+  value: FROrganized
+  onChange: (o: FROrganized) => void
+  onRemove: () => void
+}) {
+  return (
+    <div className="s7fr-organized" role="region" aria-label="AI가 정리한 요청서">
+      <div className="page-head">
+        <h3>AI가 정리한 요청서</h3>
+        <button type="button" className="secondary small-btn" onClick={onRemove}>
+          정리본 빼기
+        </button>
+      </div>
+      <p className="small muted">AI가 쓴 글이라 틀릴 수 있습니다. 고칠 곳은 바로 고치세요. 비운 칸은 보내지 않습니다.</p>
+      {ORGANIZED_FIELDS.map((f) => (
+        <label key={f.key} className="s7-field">
+          <span className="small">{f.label}</span>
+          {f.multiline ? (
+            <textarea rows={f.key === 'steps' ? 3 : 2} value={value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })} />
+          ) : (
+            <input type="text" value={value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.value })} />
+          )}
+        </label>
+      ))}
+      <label className="s7-field">
+        <span className="small">종류 추정</span>
+        <select value={value.kind_guess ?? ''} onChange={(e) => onChange({ ...value, kind_guess: (e.target.value || null) as FRKind | null })}>
+          <option value="">모름</option>
+          {FR_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {FR_KIND_LABELS[k]}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   )
 }

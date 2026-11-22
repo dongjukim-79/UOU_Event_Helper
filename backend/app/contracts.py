@@ -853,6 +853,18 @@ class DocView(BaseModel):
     # 읽을 때마다 계산한다(app.docs.stale.venue_deadline_notice). 해당 없으면 None
     venue_deadline_notice: Finding | None = None
     changes: Changes = Field(default_factory=Changes)   # 바뀜 항목(app.changes.changes, part별) — 띠가 그대로 그린다
+    # 화면 편집기(rhwp)에서 고친 편집본(HWPX, 결정 42). 있으면 findings는 편집본을 MD로 다시 읽어 검사한 결과다.
+    # main part에만 있다. 모양은 app.docs.hwpx_edit.EditedView
+    edited: EditedDoc | None = None
+
+
+class EditedDoc(BaseModel):
+    """DocView.edited — 편집본 상태(app.docs.hwpx_edit.EditedView와 같은 모양)."""
+    sha256: str
+    from_md_sha256: str | None = None
+    saved_at: datetime
+    draft_changed: bool = False       # 편집을 시작한 뒤 AI 초안(document.md)이 바뀜
+    markdown: str = ""                # 편집본을 MD로 다시 읽은 글
 
 
 class DocSave(BaseModel):

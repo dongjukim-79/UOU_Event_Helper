@@ -1,47 +1,45 @@
-"""대한민국 공휴일(대체공휴일·선거일 포함) 내장 목록.
+"""대한민국 공휴일(대체공휴일·선거일 포함) 내장 목록 — 사람이 넣지 않는다(피드백 T13, 2026-11-22).
 
-출처: 「관공서의 공휴일에 관한 규정」과 한국천문연구원 월력요항 기준으로 정리, 2026-11-15 작성.
-정부 발표(임시공휴일 지정·대체공휴일 변경)로 확인 필요 — 바뀌면 이 목록을 고치거나
-사용자가 설정의 holidays_extra에 더한다.
+자료는 `data/kr_holidays.json` 한 파일이다. 매년 우주항공청 월력요항(관보 게재)이 나오면 다음 해를 더해
+앱 업데이트로 배포한다(웹에서 받아 오지 않는다 — 앱은 외부에 접속하지 않는다).
+정부가 임시공휴일을 정하면 이 파일을 고친다. 개교기념일처럼 학교만 쉬는 날은 사용자가
+설정 > 고급 > '학교 휴일'에 더한다(Settings.holidays_extra — 저장 칸 이름은 옛 그대로).
+
+내장 파일이 덮는 해(COVERED_YEARS)에는 일정표가 '공휴일 목록 없음' 경고를 띄우지 않는다(planner.uncovered_years).
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from datetime import date
+from pathlib import Path
 
-_D = date
+DATA_FILE = Path(__file__).resolve().parent / "data" / "kr_holidays.json"
 
-KR_HOLIDAYS: frozenset[date] = frozenset({
-    # ---- 2026 ----
-    _D(2026, 1, 1),                                   # 신정
-    _D(2026, 2, 16), _D(2026, 2, 17), _D(2026, 2, 18),  # 설날 연휴
-    _D(2026, 3, 1), _D(2026, 3, 2),                   # 삼일절, 대체공휴일
-    _D(2026, 5, 5),                                   # 어린이날
-    _D(2026, 5, 24), _D(2026, 5, 25),                 # 부처님오신날, 대체공휴일
-    _D(2026, 6, 3),                                   # 전국동시지방선거
-    _D(2026, 6, 6),                                   # 현충일
-    _D(2026, 8, 15), _D(2026, 8, 17),                 # 광복절, 대체공휴일
-    _D(2026, 9, 24), _D(2026, 9, 25), _D(2026, 9, 26),  # 추석 연휴
-    _D(2026, 10, 3), _D(2026, 10, 5),                 # 개천절, 대체공휴일
-    _D(2026, 10, 9),                                  # 한글날
-    _D(2026, 12, 25),                                 # 성탄절
-    # ---- 2027 ----
-    _D(2027, 1, 1),                                   # 신정
-    _D(2027, 2, 6), _D(2027, 2, 7), _D(2027, 2, 8), _D(2027, 2, 9),  # 설날 연휴, 대체공휴일
-    _D(2027, 3, 1),                                   # 삼일절
-    _D(2027, 5, 5),                                   # 어린이날
-    _D(2027, 5, 13),                                  # 부처님오신날
-    _D(2027, 6, 6),                                   # 현충일
-    _D(2027, 8, 15), _D(2027, 8, 16),                 # 광복절, 대체공휴일
-    _D(2027, 9, 14), _D(2027, 9, 15), _D(2027, 9, 16),  # 추석 연휴
-    _D(2027, 10, 3), _D(2027, 10, 4),                 # 개천절, 대체공휴일
-    _D(2027, 10, 9), _D(2027, 10, 11),                # 한글날, 대체공휴일
-    _D(2027, 12, 25), _D(2027, 12, 27),               # 성탄절, 대체공휴일
-})
 
-COVERED_YEARS = (2026, 2027)
+def _load(path: Path = DATA_FILE) -> tuple[dict[date, str], tuple[int, ...]]:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    names: dict[date, str] = {}
+    years: list[int] = []
+    for y, rows in raw["years"].items():
+        year = int(y)
+        years.append(year)
+        for d, name in rows:
+            day = date.fromisoformat(d)
+            if day.year != year:
+                raise ValueError(f"공휴일 파일의 {y}년 목록에 다른 해 날짜가 있습니다: {d}")
+            names[day] = name
+    return names, tuple(sorted(years))
+
+
+HOLIDAY_NAMES, COVERED_YEARS = _load()
+KR_HOLIDAYS: frozenset[date] = frozenset(HOLIDAY_NAMES)
+
+
+def holiday_name(d: date) -> str | None:
+    return HOLIDAY_NAMES.get(d)
 
 
 def holidays(extra: Iterable[date] = ()) -> set[date]:
-    """내장 공휴일 + 사용자가 더한 휴일."""
+    """내장 공휴일 + 사용자가 더한 학교 휴일."""
     return set(KR_HOLIDAYS) | set(extra)

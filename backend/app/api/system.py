@@ -332,6 +332,19 @@ def ai_status(request: Request) -> AiStatus:
     return AiStatus(state="ready", detail="마지막 연결 시험이 성공했습니다.", last_check_at=at, **base)
 
 
+class KindDefaultsView(BaseModel):
+    """행사 종류별 기본 문서 구성(registry.KIND_DEFAULT_MODULES 하나에서 내려 보낸다)."""
+    base: list[str]
+    kinds: dict[str, list[str]]
+
+
+@router.get("/modules/kind-defaults", response_model=KindDefaultsView)
+def kind_defaults() -> KindDefaultsView:
+    from app.modules.registry import BASE_DEFAULT_MODULES, KIND_DEFAULT_MODULES
+    return KindDefaultsView(base=list(BASE_DEFAULT_MODULES),
+                            kinds={k: list(v) for k, v in KIND_DEFAULT_MODULES.items()})
+
+
 @router.get("/modules", response_model=list[ModuleView])
 def list_modules(request: Request) -> list[ModuleView]:
     s = load_settings(request)

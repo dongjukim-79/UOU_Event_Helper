@@ -4,6 +4,10 @@ AI 서술 보고서는 쓰지 않는다(한 번에 서술은 요청끼리 섞이
 상태·답 → 채택한 요청의 이슈 초안. 묶음 표·코드 점수·단계 공개 표는 묶기를 돌렸을 때의 선택 표시다.
 
 코드 점수(묶음): 종류(버그 3·기능 2) + 요청자 수(최대 3) + 난이도(S +1·L −1, 묶음 안 다수) — 5 이상 P1·4 P2·그 아래 P3.
+
+판별 추천(1.8): AI 1건 결과의 verdict(고칠 만함·검토 필요·보류·범위 밖)에 코드가 '중복 추정'을 더한다 — 원문이 같은
+앞선 요청이 있거나, 묶기에서 '같은 변경'으로 묶인 두 번째 뒤 요청. 추천일 뿐 상태는 관리자가 고른다.
+받은 글이 봉투 판 2(정리본 + 원문, organize.split)이면 has_organized로 알린다.
 """
 from __future__ import annotations
 
@@ -13,6 +17,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.contracts import FR_CLOSED_STATUSES, FRInboxRecord, JobView
+from app.feedback import organize as og
 from app.feedback.inbox import AnalysisEntry, GroupsFile, InboxStore, ItemExtra
 
 SUMMARY_FAILED = "요약 실패 — 원문 확인"
@@ -20,6 +25,7 @@ ANALYSIS_FAILED = "분석 실패"
 CLUSTER_HINT_AT = 10
 CLUSTER_HINT = "미처리 요청이 10건 이상입니다. [묶기]를 써 보세요(선택 기능 — 합치기는 직접 확인합니다)."
 OPEN_STATUSES = ("접수", "검토 중")
+VERDICTS = ("fix", "review", "hold", "out_of_scope", "duplicate")
 
 
 def code_score(kinds: list[str], labels: list[str], difficulties: list[str]) -> int:
@@ -68,6 +74,10 @@ class ItemRow(BaseModel):
     needs_clarification: bool = False
     clarification_question: str = ""
     scope_note: str = ""
+    verdict: str | None = None     # 판별 추천 fix · review · hold · out_of_scope · duplicate(코드) — 관리자가 확정
+    verdict_reason: str = ""
+    verdict_by: str = ""           # 'ai' · 'code'(중복 추정)
+    has_organized: bool = False    # 보낸 사람 PC에서 AI로 정리한 요청서가 함께 왔다(원문도 함께)
     status: str
     reply: str
     reply_pushed: bool
@@ -143,11 +153,47 @@ def _row(r: FRInboxRecord, e: AnalysisEntry | None, ex: ItemExtra | None) -> Ite
         difficulty=a.difficulty if a else None, injection=bool(a and a.contains_instructions_to_ai),
         personal_info=bool(a and a.contains_personal_info), needs_clarification=bool(a and a.needs_clarification),
         clarification_question=a.clarification_question if a else "", scope_note=a.scope_note if a else "",
+        verdict=e.verdict if e and e.verdict in VERDICTS else None,
+        verdict_reason=e.verdict_reason if e and e.verdict in VERDICTS else "",
+        verdict_by="ai" if e and e.verdict in VERDICTS else "", has_organized=og.split(r.text)[0] is not None,
         status=r.status, reply=r.reply, reply_pushed=r.reply_pushed,
         issue_no=ex.issue_no if ex else None, blocks_release=bool(ex and ex.blocks_release), text=r.text,
         text_expired=(not r.text and r.final_at is not None),
         app_version=ctx.app_version if ctx else None, route=ctx.route if ctx else None,
         last_error_code=ctx.last_error_code if ctx else None)
+
+
+KIND_TEXT = {"feature": "기능 추가", "bug": "고장·오류", "question": "질문", "out_of_scope": "범위 밖", "unclear": "불분명"}
+
+
+def _kind_name(k: str | None) -> str:
+    return KIND_TEXT.get(k or "", k or "—")
+
+
+def _norm(text: str) -> str:
+    return " ".join(og.split(text)[1].split())
+
+
+def duplicate_hints(recs: list[FRInboxRecord], gf: GroupsFile) -> dict[str, str]:
+    """{fr_id: 이유} — 코드가 짓는 '중복 추정'. 요청끼리 AI에게 섞어 보이지 않는다."""
+    out: dict[str, str] = {}
+    first: dict[str, FRInboxRecord] = {}
+    for r in sorted(recs, key=lambda x: (x.at, x.fr_id)):
+        key = _norm(r.text)
+        if not key:
+            continue
+        if key in first:
+            out[r.fr_id] = f"원문이 같은 요청이 먼저 왔습니다(번호 {first[key].fr_id[:8]})"
+        else:
+            first[key] = r
+    by_id = {r.fr_id: r for r in recs}
+    for g in gf.groups:
+        if g.relation != "duplicate":
+            continue
+        members = sorted((by_id[i] for i in g.member_ids if i in by_id), key=lambda x: (x.at, x.fr_id))
+        for r in members[1:]:
+            out.setdefault(r.fr_id, f"묶기에서 같은 변경으로 묶였습니다(먼저 온 요청 번호 {members[0].fr_id[:8]})")
+    return out
 
 
 def group_rows(gf: GroupsFile, recs: dict[str, FRInboxRecord], entries: dict[str, AnalysisEntry]) -> list[GroupRow]:
@@ -180,6 +226,9 @@ def build(store: InboxStore, *, ai_available: bool, module_stage: dict[str, int]
     gf = store.groups()
     entries = an.entries
     items = sorted((_row(r, entries.get(r.fr_id), extras.get(r.fr_id)) for r in recs), key=lambda x: (x.at, x.fr_id))
+    dups = duplicate_hints(recs, gf)
+    items = [it.model_copy(update={"verdict": "duplicate", "verdict_reason": dups[it.fr_id], "verdict_by": "code"})
+             if it.fr_id in dups else it for it in items]
     by_id = {r.fr_id: r for r in recs}
     open_n = sum(1 for r in recs if r.status in OPEN_STATUSES)
     head = ReportHead(
@@ -198,7 +247,8 @@ def build(store: InboxStore, *, ai_available: bool, module_stage: dict[str, int]
             e = entries.get(it.fr_id)
             warns.append(WarnRow(fr_id=it.fr_id, kind="분석 실패", detail=(e.error if e else "")[:200]))
         if it.kind_mismatch:
-            warns.append(WarnRow(fr_id=it.fr_id, kind="종류 불일치", detail=f"사람 {it.kind_user} · AI {it.ai_kind}"))
+            warns.append(WarnRow(fr_id=it.fr_id, kind="종류 불일치",
+                                 detail=f"고른 종류 {_kind_name(it.kind_user)} · AI {_kind_name(it.ai_kind)}"))
         if it.kind_user == "question" or it.ai_kind == "question":
             questions.append(it.fr_id)
         if it.ai_kind == "out_of_scope":

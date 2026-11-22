@@ -18,7 +18,7 @@ import pytest
 from pydantic import BaseModel
 
 from app import contracts as c
-from app.feedback import admin_api, colleague, inbox, issue, precheck, textcheck
+from app.feedback import admin_api, colleague, inbox, issue, organize, precheck, textcheck
 from app.feedback import api as fr_api
 from app.feedback import report as fr_report
 from app.main import create_app
@@ -87,6 +87,8 @@ MODELS: list[tuple[type[BaseModel], str]] = [
     (fr_api.RequestsView, "RequestsView"), (fr_api.ConnectionBody, "FRConnectionBody"), (precheck.DraftIn, "FRDraftIn"),
     (textcheck.Hit, "FRHit"), (precheck.CheckView, "FRCheckView"), (colleague.SubmitResult, "FRSubmitResult"),
     (colleague.FileExport, "FRFileExport"),
+    (organize.Organized, "FROrganized"), (organize.OrganizeResult, "FROrganizeResult"),
+    (fr_api.OrganizeBody, "FROrganizeRequest"),
     # 요청함(관리자)
     (admin_api.AdminCheck, "InboxAdminCheck"), (admin_api.ScriptView, "InboxScriptView"),
     (admin_api.NewKeyBody, "InboxNewKeyRequest"), (admin_api.NewKeyView, "InboxNewKeyView"),
@@ -415,9 +417,11 @@ def test_common_parts_for_screen_branches():
 
 def test_settings_page_has_stage7_cards():
     src = (FRONT / "pages" / "SettingsPage.tsx").read_text(encoding="utf-8")
-    assert "import { InboxAdminSettingsCard, RequestConnectionCard } from './stage7/FeatureRequestSettingsCard'" in src
-    assert "{requestsOpen && <RequestConnectionCard" in src and "{inboxOpen && (" in src
-    assert "m.id === 'feature_request' && m.implemented" in src and "m.id === 'feature_inbox' && m.implemented" in src
+    assert "import { RequestConnectionCard } from './stage7/FeatureRequestSettingsCard'" in src
+    assert "{requestsOpen && <RequestConnectionCard" in src
+    # 요청함 관리자 설정(주소·이슈 저장소)은 요청함 화면 안으로 옮겼다 — 설정 화면에는 없다
+    assert "InboxAdminSettingsCard" not in src and "{inboxOpen && (" not in src
+    assert "m.id === 'feature_request' && m.implemented" in src
     # 전용 경로로 저장한 값을 draft에도 넣어 [설정 저장]이 옛 값으로 덮지 않게 한다
     assert "setDraft((old) => (old ? { ...old, feature_requests: fr } : old))" in src
     assert "retro_library_paths" in src and "preview_modules" in src

@@ -13,6 +13,7 @@ import {
 } from '../../api'
 import { Badge, ErrorBox } from '../../components'
 import { confirmSpots, exportFileName } from './docText'
+import { isExportStale } from './hwpEditorLogic'
 import { EXPORT_FORMAT_LABELS, EXPORT_ROLE_LABELS, latestExports, shortStamp } from './util'
 
 export interface ExportPanelProps {
@@ -56,8 +57,8 @@ export default function ExportPanel({ eventId, module, doc, jobActive, onExport,
     }
   }, [eventId, module, approvalTxt, doc.sha256])
 
-  const isStale = (r: ExportRecord) =>
-    r.role === 'approval_body' ? approvalSha !== null && r.from_sha256 !== approvalSha : r.from_sha256 !== doc.sha256
+  // 본문은 편집본(있으면)과, 붙임은 늘 AI 초안과, 기안 본문은 그 part와 견준다(서버 stale.py와 같은 규칙)
+  const isStale = (r: ExportRecord) => isExportStale(r, doc, approvalSha)
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key)
@@ -120,6 +121,7 @@ export default function ExportPanel({ eventId, module, doc, jobActive, onExport,
           {doneMsg}
         </p>
       )}
+      {doc.edited && <p className="small muted">화면에서 고쳐 저장한 문서(편집본)를 그대로 HWPX·PDF로 만듭니다.</p>}
       <p className="hint">
         HWPX의 정본은 한글에서 열어 확인하세요. PDF는 확인용입니다. 내려받은 파일은 브라우저의 다운로드 폴더에 들어갑니다. 만든 파일은 이
         행사의 폴더 안에도 보관되므로, 나중에 이 화면에서 다시 내려받을 수 있습니다.

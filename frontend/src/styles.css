@@ -1580,6 +1580,11 @@ details.fold[open] > summary {
   color: var(--color-on-dark);
   border-radius: var(--rounded-xs); /* 기한 지남은 네모 — 색 말고 모양으로도 가른다 */
 }
+.tl-past {
+  border-color: var(--color-status-caution-line);
+  color: var(--color-ink-muted-40);
+  border-style: dotted;
+}
 .tl-skip {
   border-style: dashed;
   color: var(--color-ink-muted-40);
@@ -2122,4 +2127,284 @@ label > .import-tag {
 }
 .ai-elapsed {
   white-space: nowrap;
+}
+
+/* ---- drop ---- */
+/* 파일 받는 칸 공용 부품(components/DropZone.tsx). '.import-drop'처럼 쓰는 화면 class가 더 붙으면 그쪽 모양이 같이 걸린다 */
+.drop-zone {
+  border: 2px dashed var(--color-hairline);
+  border-radius: var(--rounded-md);
+  padding: var(--space-md);
+  background: var(--color-canvas-warm);
+  text-align: center;
+}
+.drop-zone .row-gap {
+  justify-content: center;
+}
+.drop-zone.is-over {
+  border-color: var(--color-primary);
+  border-style: solid;
+}
+.drop-zone.is-disabled {
+  opacity: 0.6;
+}
+.drop-zone:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.drop-zone > .hint {
+  margin: 0 0 var(--space-xs);
+}
+.drop-zone-label {
+  margin: 0 0 var(--space-xs);
+}
+.drop-zone-notice {
+  margin: var(--space-xs) 0 0;
+  color: var(--color-ink-muted-60);
+}
+
+/* ---- event-steps ---- */
+/* 행사 화면 단계 카드(STEP 1~5, pages/event/stepsLogic.ts) — 주차 런처의 STEP 카드처럼 번호·상태 한 줄·큰 버튼 하나 */
+.step-flow {
+  list-style: none;
+  margin: 0 0 var(--space-lg);
+  padding: 0;
+  display: grid;
+  gap: var(--space-md);
+}
+.step-card {
+  border-left: 4px solid var(--color-hairline);
+  margin: 0;
+}
+.step-card.is-now {
+  border-left-color: var(--color-primary);
+}
+.step-card.is-done {
+  background: var(--color-surface-pearl);
+}
+.step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+.step-num {
+  flex: none;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-radius: var(--rounded-sm);
+  padding: 4px 8px;
+  margin-top: 2px;
+}
+.step-card.is-done .step-num {
+  background: var(--color-secondary-gray);
+}
+.step-text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.step-title {
+  margin: 0;
+}
+.step-blurb,
+.step-status {
+  margin: var(--space-xxs) 0 0;
+}
+.step-status {
+  font-weight: 600;
+}
+.step-go {
+  flex: none;
+  min-height: 48px;
+  padding-inline: var(--space-lg);
+  font-size: 16px;
+  align-self: center;
+}
+.step-card .gen-all-inline {
+  margin-top: var(--space-md);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--color-divider-soft);
+}
+.gen-all-inline h3 {
+  margin: 0 0 var(--space-xxs);
+  font-size: 15px;
+}
+.step-body {
+  margin-top: var(--space-sm);
+}
+.step-body > summary,
+.other-modules > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.step-modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+.step-modules .module-card {
+  margin-bottom: 0;
+}
+/* 오늘 할 일: 한 줄에 배지 하나 + 할 일 + 버튼 */
+.focus-rows {
+  list-style: none;
+  padding-left: 0;
+}
+.focus-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  padding: var(--space-xxs) 0;
+  border-bottom: 1px solid var(--color-divider-soft);
+}
+.focus-row:last-child {
+  border-bottom: 0;
+}
+.focus-what {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.focus-row > .error-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* 새 행사 '만들 문서 고르기'의 미리 고름 안내 */
+.preset-note {
+  margin: var(--space-xs) 0;
+}
+/* 새 행사 '만들 문서 고르기'의 행사 종류 단추(종류를 누르면 그 종류 기본 문서로 미리 체크) */
+.kind-chips {
+  align-items: center;
+  margin: var(--space-xs) 0 var(--space-sm);
+}
+@media (max-width: 640px) {
+  .step-go {
+    width: 100%;
+  }
+}
+
+/* ---- bundles ---- */
+/* 양식 묶음 화면: 왼쪽 설정, 오른쪽 미리보기(pages/bundles/BundlePreview.tsx). 좁은 화면은 미리보기가 아래로 */
+.bundles-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: var(--space-lg);
+  align-items: start;
+}
+.bundles-main {
+  min-width: 0;
+}
+.bundles-side {
+  position: sticky;
+  top: var(--space-md);
+  max-height: calc(100vh - 2 * var(--space-md));
+  overflow: auto;
+}
+.bundle-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.bundle-preview-head h2 {
+  margin: 0;
+}
+.bundle-preview-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: var(--space-sm) 0;
+}
+.bundle-preview-tab {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  border: 1px solid var(--color-hairline);
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+.bundle-preview-tab.is-on {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.bundle-preview-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0;
+  transition: opacity 0.15s;
+}
+.bundle-preview-pages.is-drawing {
+  opacity: 0.55;
+}
+.bundle-preview-page {
+  margin: 0;
+}
+.bundle-preview-page img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--color-hairline);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.bundle-preview-page figcaption {
+  text-align: center;
+  margin-top: 0.15rem;
+}
+.bundle-preview-warn {
+  margin: 0 0 var(--space-xs);
+  padding-left: 1.1rem;
+}
+@media (max-width: 1100px) {
+  .bundles-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bundles-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* ---- settings ---- */
+/* 설정 '바꾸면 바로 저장': 카드 제목 옆 '저장됨'(1.5초)·저장 못 한 까닭 */
+.card-head-mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.card-head-mark > h2 {
+  margin-bottom: 0;
+}
+.saved-mark.is-saved {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.saved-mark {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* 설정 > 글꼴 목록 */
+.font-list .font-row {
+  justify-content: space-between;
+  min-width: 0;
+}
+.font-list .font-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.legacy-line {
+  align-items: center;
+}
+.holiday-list {
+  columns: 2 14em;
 }

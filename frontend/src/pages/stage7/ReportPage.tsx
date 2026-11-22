@@ -257,7 +257,7 @@ function FactsTab({
           </li>
         ))}
       </ul>
-      <h2>수(코드가 계산 — 표에 들어감)</h2>
+      <h2>숫자(앱이 계산해 표에 넣음)</h2>
       <table className="report-table">
         <tbody>
           <Row k="정원" v={ppl(a.capacity)} />

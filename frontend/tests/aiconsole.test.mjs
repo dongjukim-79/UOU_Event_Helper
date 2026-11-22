@@ -73,3 +73,20 @@ test('공용 부품: 문구·자리(진행 화면들에 붙었는가)', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
   assert.ok(css.includes('/* ---- ai-console ---- */'))
 })
+
+
+test('작업 줄: 배지가 상태를 말하면 글은 같은 말을 되풀이하지 않는다(실패: 까닭만)', async () => {
+  const A = await import('../src/api.ts')
+  const job = (over) => ({ id: 'j1', module_id: 'plan', state: 'failed', step: '', error: null, ...over })
+  assert.equal(A.jobBadgeText(job({ state: 'failed', error: 'AI 연결이 끊겼습니다 — 자세히: raw' })), 'AI 연결이 끊겼습니다')
+  assert.ok(!A.jobBadgeText(job({ state: 'failed', error: '시간이 지났습니다' })).startsWith('실패'))
+  assert.equal(A.jobBadgeText(job({ state: 'failed', error: null })), '')
+  assert.equal(A.jobBadgeText(job({ state: 'done' })), '')
+  assert.equal(A.jobBadgeText(job({ state: 'cancelled' })), '')
+  assert.equal(A.jobBadgeText(job({ state: 'drafting', step: '초안 쓰는 중' })), '초안 쓰는 중')
+  // 배지를 다는 작업 줄 세 곳이 이 글을 쓴다
+  for (const f of ['pages/stage3/common.tsx', 'pages/EventPage.tsx', 'pages/BundlesPage.tsx']) {
+    const s = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
+    assert.ok(s.includes('jobBadgeText('), f)
+  }
+})

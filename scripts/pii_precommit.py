@@ -86,6 +86,10 @@ _SOURCE_ALLOW: list[tuple[re.Pattern[str], str, re.Pattern[str], str]] = [
     # 가림 시험이 학교 대표 국번(259) 꼴의 표기 변형을 다룬다. 가입자번호 0001은 자리표시 값.
     (re.compile(r"(?:^|/)backend/tests/test_pipeline\.py$"), PHONE, re.compile(r"259[-. ]?0001$"),
      "가림 시험의 표기 변형 표본(가입자번호 0001)"),
+    # 한글 편집기 빌드본(rhwp-studio, MIT, scripts/build_rhwp_studio.sh가 만듦)은 외부 공개 산출물이다.
+    # 압축된 JS·WASM 속 숫자 상수(019…)와 글꼴 라이선스 원문의 제작자 메일이 걸린다 — 우리 데이터가 아니다.
+    (re.compile(r"(?:^|/)vendor/rhwp-studio/"), PHONE, re.compile(r".*"), "외부 편집기 빌드본의 숫자 상수"),
+    (re.compile(r"(?:^|/)vendor/rhwp-studio/"), EMAIL, re.compile(r".*"), "외부 편집기 빌드본·글꼴 라이선스 원문"),
 ]
 
 _TEXT_SKIP_EXT = {

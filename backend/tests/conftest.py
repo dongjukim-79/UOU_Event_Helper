@@ -17,6 +17,8 @@ def _reset() -> None:
     changes_doc.BLOCK_HASHERS.clear()
     changes_promo.SETTINGS = None
     changes_pages.PAGE_SETTINGS = None
+    from app.printing import userfonts
+    userfonts.set_config_dir(None)     # 설정 > 글꼴 폴더(create_app이 거는 전역)
     registry.set_preview_modules(())   # 7단계 '미리 써 보기 모듈'(프로세스 전역)이 다음 시험으로 새지 않게
 
 

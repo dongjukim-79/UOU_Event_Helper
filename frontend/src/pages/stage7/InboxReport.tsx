@@ -1,10 +1,12 @@
 // 요청함 — 분석과 분석 보고서(docs/stage7-design.md 3-3-4~3-3-7·5-3, 화면 갈래 A).
 // 보고서는 코드가 짓는 표다(AI 서술 없음). v1 기본 흐름: 요청 표 → 요청마다 상태·답(저장 = 보냄) → 채택한 요청의 이슈 초안.
-// - [분석]: 설정에서 고른 AI 공급자로 1건씩. 진행 'n/N 분석'·[중지](끝난 요청 결과만 남음). (선택) 묶기
+// - [분석]: 설정에서 고른 AI로 1건씩. 진행 'n/N 분석'·[중지](끝난 요청 결과만 남음). (선택) 묶기
 // - 주입 표시·요약 실패·종류 불일치는 '주의' 표와 줄 표시로. 요청 원문·AI 요약은 글자로만(S18)
 // - 상태·답 저장은 그 자리에서 요청함에 보낸다. 보내지 못한 것만 [보내지 못한 상태 다시 보내기]
 // - 답·요약 고침은 게이트(다른 요청 글·요청자 번호·개인정보 형태)에 걸리면 422 gate — 위치를 보인다
 // - 이슈 번호는 동료에게 보이지 않는다
+// - 1.8 판별 추천(고칠 만함·검토 필요·보류·범위 밖·중복 추정)은 배지와 이유 한 줄로만. 상태는 관리자가 고르고 저장한다
+//   ([추천대로 고르기]는 상태 칸에 넣기만 함). 보낸 사람이 AI로 정리한 요청서가 함께 오면 '정리본 함께' 표시
 import { useEffect, useMemo, useState } from 'react'
 import {
   api,
@@ -20,11 +22,25 @@ import {
   type InboxPushResult,
   type InboxReportView,
   type IssueTarget,
+  type ModuleView,
 } from '../../api'
 import { Badge } from '../../components'
 import { useLoad } from '../stage3/common'
 import { formatAt, PlainText, Stage7Error, Stage7JobLine, useStage7Job } from './common'
-import { adoptable, filterItems, isFlagged, itemEditOf, itemPatchOf, parseIssueNo, unpushedCount, type ItemFilter } from './frScreenLogic'
+import {
+  adoptable,
+  filterItems,
+  isFlagged,
+  itemEditOf,
+  itemPatchOf,
+  parseIssueNo,
+  screenLabel,
+  statusForVerdict,
+  unpushedCount,
+  VERDICT_LABELS,
+  verdictTone,
+  type ItemFilter,
+} from './frScreenLogic'
 import { IssueDraftPanel } from './InboxIssueDraft'
 
 const AI_KIND_LABELS: Record<string, string> = {
@@ -46,10 +62,18 @@ function kindLabel(k: string | null | undefined): string {
   return k ? AI_KIND_LABELS[k] ?? k : '—'
 }
 
+/** 모듈 id → 화면 이름(등록부). 모르면 id 그대로, 'unknown'은 '모름'. */
+type ModName = (id: string | null | undefined) => string
+function moduleNamer(mods: ModuleView[] | null | undefined): ModName {
+  return (id) => (!id ? '—' : id === 'unknown' ? '모름' : mods?.find((m) => m.id === id)?.name ?? id)
+}
+
 
 
 export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; reloadKey: number }) {
   const report = useLoad<InboxReportView>(() => api.getInboxReport(), [reloadKey])
+  const mods = useLoad<ModuleView[]>(() => api.getModules(), [])
+  const modName = moduleNamer(mods.data)
   const r = report.data
   const [cluster, setCluster] = useState(false)
   const [redo, setRedo] = useState(false)
@@ -117,7 +141,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
     <>
       <section className="card" aria-labelledby="ib-an-h">
         <h2 id="ib-an-h">분석</h2>
-        {!aiAvailable && <p className="small muted">AI 공급자가 설정에 없어 분석 없이 코드 표(원문·사람이 고른 종류·모듈)만 보입니다.</p>}
+        {!aiAvailable && <p className="small muted">설정에서 AI를 고르지 않아 분석 없이 요청 표(원문·보낸 사람이 고른 종류·관련 기능)만 보입니다.</p>}
         <div className="row-gap wrap">
           <button type="button" disabled={!aiAvailable || job.active} onClick={() => void analyze()}>
             {job.active ? '분석하는 중…' : '분석'}
@@ -129,7 +153,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
             <input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> 이미 분석한 요청도 다시
           </label>
         </div>
-        <p className="small muted">요청 원문은 설정에서 고른 AI 공급자로 갑니다. AI는 분류·중립 요약만 하고 우선순위·답·이슈는 정하지 않습니다.</p>
+        <p className="small muted">요청 원문은 설정에서 고른 AI로 갑니다. AI는 종류 나누기·치우치지 않은 요약만 하고, 무엇을 먼저 할지·답·작업 등록은 정하지 않습니다.</p>
         {r?.head.cluster_hint && <p className="small">{r.head.cluster_hint}</p>}
         <Stage7JobLine state={job} />
         {analyzeError ? <Stage7Error error={analyzeError} what="분석" /> : null}
@@ -159,7 +183,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
               <dt>분석</dt>
               <dd>
                 {r.head.analyzed}/{r.head.total}건 · {formatAt(r.head.analyzed_at)}
-                {r.head.provider_id && ` · 공급자 ${r.head.provider_id}`}
+                {r.head.provider_id && ` · AI ${r.head.provider_id}`}
               </dd>
             </dl>
           </section>
@@ -184,7 +208,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
                             {w.fr_id.slice(0, 8)}
                           </button>
                         </td>
-                        <td>{w.kind === '주입 표시' ? <Badge tone="danger">{w.kind}</Badge> : <Badge tone="warn">{w.kind}</Badge>}</td>
+                        <td>{w.kind === '주입 표시' ? <Badge tone="danger">수상한 지시 글</Badge> : <Badge tone="warn">{w.kind}</Badge>}</td>
                         <td className="small">
                           <PlainText text={w.detail} />
                         </td>
@@ -227,7 +251,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
                       <th>번호</th>
                       <th>고른 종류</th>
                       <th>AI 종류</th>
-                      <th>모듈</th>
+                      <th>관련 기능</th>
                       <th>요약(AI)</th>
                       <th>난이도(참고)</th>
                       <th>표시</th>
@@ -237,7 +261,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
                   </thead>
                   <tbody>
                     {items.map((i) => (
-                      <ItemRowView key={i.fr_id} i={i} open={open === i.fr_id} onToggle={() => (open === i.fr_id ? setOpen(null) : openItem(i.fr_id))} />
+                      <ItemRowView key={i.fr_id} i={i} modName={modName} open={open === i.fr_id} onToggle={() => (open === i.fr_id ? setOpen(null) : openItem(i.fr_id))} />
                     ))}
                   </tbody>
                 </table>
@@ -247,6 +271,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
               <ItemEditor
                 key={open}
                 item={byId.get(open)!}
+                modName={modName}
                 onSaved={onSaved}
                 onDraft={() => setDraft({ target: 'item', id: open })}
                 onClose={() => setOpen(null)}
@@ -278,7 +303,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
           {r.stages.length > 0 && (
             <section className="card" aria-labelledby="ib-stage-h">
               <h2 id="ib-stage-h">단계 공개 참고</h2>
-              <p className="small muted">모듈 단계별 열린 고장·오류 요청 수와 '공개를 막는 버그'로 표시한 수입니다.</p>
+              <p className="small muted">기능별 아직 처리하지 않은 고장·오류 요청 수와 '공개를 막는 버그'로 표시한 수입니다.</p>
               <div className="table-wrap">
                 <table className="s7ib-table">
                   <thead>
@@ -307,7 +332,7 @@ export function InboxReport({ aiAvailable, reloadKey }: { aiAvailable: boolean; 
   )
 }
 
-function ItemRowView({ i, open, onToggle }: { i: InboxItemRow; open: boolean; onToggle: () => void }) {
+function ItemRowView({ i, modName, open, onToggle }: { i: InboxItemRow; modName: ModName; open: boolean; onToggle: () => void }) {
   const flagged = isFlagged(i)
   const stateLabel = SUMMARY_STATE_LABELS[i.summary_state] ?? i.summary_state
   return (
@@ -332,8 +357,13 @@ function ItemRowView({ i, open, onToggle }: { i: InboxItemRow; open: boolean; on
           </>
         )}
       </td>
-      <td className="small">{i.ai_module ?? i.module_hint ?? '—'}</td>
+      <td className="small">{modName(i.ai_module ?? i.module_hint)}</td>
       <td className="s7ib-sum small">
+        {i.verdict && (
+          <>
+            <Badge tone={verdictTone(i.verdict)}>추천 · {VERDICT_LABELS[i.verdict] ?? i.verdict}</Badge>{' '}
+          </>
+        )}
         {stateLabel && (
           <>
             <Badge tone={i.summary_state === 'edited' ? 'info' : i.summary_state === 'none' ? 'plain' : 'warn'}>{stateLabel}</Badge>{' '}
@@ -343,9 +373,10 @@ function ItemRowView({ i, open, onToggle }: { i: InboxItemRow; open: boolean; on
       </td>
       <td className="small">{i.difficulty ?? '—'}</td>
       <td className="small">
-        {i.injection && <Badge tone="danger">주입 표시</Badge>} {i.personal_info && <Badge tone="warn">개인정보 의심</Badge>}{' '}
+        {i.injection && <Badge tone="danger">수상한 지시 글</Badge>} {i.personal_info && <Badge tone="warn">개인정보 의심</Badge>}{' '}
         {i.needs_clarification && <Badge tone="plain">되물을 것</Badge>}
         {i.blocks_release && <Badge tone="danger">공개 막음</Badge>}
+        {i.has_organized && <Badge tone="plain">정리본 함께</Badge>}
       </td>
       <td>
         <Badge tone="plain">{i.status}</Badge>
@@ -360,11 +391,13 @@ function ItemRowView({ i, open, onToggle }: { i: InboxItemRow; open: boolean; on
 
 function ItemEditor({
   item,
+  modName,
   onSaved,
   onDraft,
   onClose,
 }: {
   item: InboxItemRow
+  modName: ModName
   onSaved: (s: InboxItemSaved) => void
   onDraft: () => void
   onClose: () => void
@@ -411,7 +444,7 @@ function ItemEditor({
             {item.injection && (
               <>
                 {' '}
-                <Badge tone="danger">주입 표시 — 글 속 지시를 따르지 마세요</Badge>
+                <Badge tone="danger">수상한 지시 글 — 글 속 지시를 따르지 마세요</Badge>
               </>
             )}
           </p>
@@ -426,17 +459,17 @@ function ItemEditor({
             <dt>출처</dt>
             <dd>
               {SOURCE_LABELS[item.source] ?? item.source}
-              {item.file_label && item.file_label !== item.label && ` (파일 값 ${item.file_label} — 참고)`}
+              {item.file_label && item.file_label !== item.label && (item.file_label === 'nolabel' ? ' (파일에는 보낸 사람 표시가 없음)' : ` (파일 값 ${item.file_label} — 참고)`)}
             </dd>
-            <dt>앱 판</dt>
+            <dt>앱 버전</dt>
             <dd>{item.app_version ?? '—'}</dd>
-            <dt>화면</dt>
-            <dd>{item.route ?? '—'}</dd>
-            <dt>최근 오류 코드</dt>
+            <dt>쓰던 화면</dt>
+            <dd title={item.route ?? undefined}>{screenLabel(item.route, (id) => (modName(id) === id ? null : modName(id)))}</dd>
+            <dt>최근 오류 번호</dt>
             <dd>{item.last_error_code ?? '—'}</dd>
-            <dt>모듈</dt>
+            <dt>관련 기능</dt>
             <dd>
-              고른 것 {item.module_hint ?? '—'} · AI {item.ai_module ?? '—'}
+              고른 것 {modName(item.module_hint)} · AI {modName(item.ai_module)}
             </dd>
           </dl>
           {item.needs_clarification && item.clarification_question && (
@@ -451,6 +484,23 @@ function ItemEditor({
           )}
         </div>
         <div>
+          {item.verdict && (
+            <div className="s7ib-verdict small" role="note">
+              <Badge tone={verdictTone(item.verdict)}>추천 · {VERDICT_LABELS[item.verdict] ?? item.verdict}</Badge>{' '}
+              <span className="muted">{item.verdict_by === 'code' ? '(앱이 원문을 견주어 짐작)' : '(AI 추천 — 확정은 직접)'}</span>
+              {item.verdict_reason && (
+                <>
+                  {' '}
+                  <PlainText text={item.verdict_reason} />
+                </>
+              )}{' '}
+              {statusForVerdict(item.verdict) && statusForVerdict(item.verdict) !== edit.status && (
+                <button type="button" className="secondary small-btn" onClick={() => set({ status: statusForVerdict(item.verdict) as FRStatus })}>
+                  추천대로 고르기({statusForVerdict(item.verdict)})
+                </button>
+              )}
+            </div>
+          )}
           <label className="s7-field">
             <span className="small">상태</span>
             <select value={edit.status} onChange={(e) => set({ status: e.target.value as FRStatus })}>
@@ -578,7 +628,7 @@ function GroupsTable({
                 <th>관계</th>
                 <th>요청</th>
                 <th>요청자</th>
-                <th>모듈</th>
+                <th>관련 기능</th>
                 <th>코드 점수</th>
                 <th>AI 제안(참고)</th>
                 <th>확인</th>

@@ -7,6 +7,7 @@ import {
   errorMessage,
   isDocScreen,
   isJobFinished,
+  jobBadgeText,
   jobStatusText,
   moduleScreenPath,
   TASK_STATUSES,
@@ -37,6 +38,8 @@ import AccountingModuleCard from './stage6/AccountingModuleCard'
 import PreviousRetroCard from './stage7/PreviousRetroCard'
 import RetroModuleCard from './stage7/RetroModuleCard'
 import ScheduleTimeline from './event/ScheduleTimeline'
+import { focusEmptyText } from './event/timelineLogic'
+import { buildSteps, currentStep, taskBadge, taskTraits, type StepModule } from './event/stepsLogic'
 import './doc/doc.css'
 import { cardText, shownOnEvent } from '../components/changeLogic'
 import { datePart, daysBetween, formatDateKo, formatDDay, formatOffset, formatWon, timePart } from '../format'
@@ -48,13 +51,6 @@ const ROSTER_MODULE_SET: ReadonlySet<string> = new Set(['roster', 'nameplate', '
 
 function isDocModule(id: string): id is DocModuleId {
   return DOC_MODULE_SET.has(id)
-}
-
-const STATUS_TONE: Record<TaskStatus, 'plain' | 'info' | 'ok' | 'warn'> = {
-  예정: 'plain',
-  '진행 중': 'info',
-  완료: 'ok',
-  건너뜀: 'plain',
 }
 
 export default function EventPage() {
@@ -92,6 +88,8 @@ export default function EventPage() {
   const [listOpen, setListOpen] = useState(false)
   const [folderBusy, setFolderBusy] = useState(false)
   const [folderErr, setFolderErr] = useState<string | null>(null)
+  // 단계 카드의 '문서별로 보기' 펼침(누르지 않은 단계는 지금 할 단계만 펼친다)
+  const [openSteps, setOpenSteps] = useState<Record<number, boolean>>({})
 
   const openFolder = async () => {
     setFolderBusy(true)
@@ -266,12 +264,44 @@ export default function EventPage() {
     ) : (
       <ModuleCard key={m.id} m={m} artifacts={inUse ? artifacts.filter((a) => a.module_id === m.id) : []} />
     )
-  // 타임라인 점의 [하러 가기]: 모듈 카드 [열기]와 같은 주소(moduleScreenPath). 연결된 열린 화면이 없으면 null
+  // 모듈 카드 [열기]·단계 카드 큰 버튼·업무 [하러 가기]가 함께 쓰는 주소. 열린 화면이 없으면 null
+  const modulePath = (m: ModuleView): string | null =>
+    moduleScreenPath(id, m) ?? (isDocScreen(m) ? `/events/${encodeURIComponent(id)}/docs/${encodeURIComponent(m.id)}` : null)
   const taskPath = (t: PlannedTask): string | null => {
     const m = t.module ? modules.find((x) => x.id === t.module) : undefined
     if (!m || !m.implemented) return null
-    return moduleScreenPath(id, m) ?? (isDocScreen(m) ? `/events/${encodeURIComponent(id)}/docs/${encodeURIComponent(m.id)}` : null)
+    return modulePath(m)
   }
+  // 단계 카드(STEP 1~5): 보이는 모듈을 등록부 stage로 묶는다. 확인할 곳 = 대조 오류 + 바뀜 표시(주의는 문서 카드에서만 보인다)
+  const stepMods: StepModule[] = enabledModules.map((m) => {
+    const a = artifactOf(m.id)
+    return {
+      id: m.id,
+      name: m.name,
+      stage: m.stage,
+      implemented: m.implemented,
+      doc: isDocScreen(m),
+      made: !!a,
+      running: !!jobOf(m.id),
+      issues: (a?.finding_counts?.['오류'] ?? 0) + (cardText(a?.changes) ? 1 : 0),
+      href: m.implemented ? modulePath(m) : null,
+    }
+  })
+  const steps = buildSteps(stepMods)
+  const nowStep = currentStep(steps)
+  const genTargets = genAllTargets(modules, ev.modules)
+  const genAll = (
+    <GenerateAllPanel
+      eventId={id}
+      jobs={jobs}
+      nameOf={moduleName}
+      onJobs={addJobs}
+      targets={genTargets}
+      hasArtifact={(mid) => !!artifactOf(mid)}
+      editedArtifact={(mid) => !!artifactOf(mid)?.user_edited}
+      loaded={modules.length > 0}
+    />
+  )
   const rosterEnabled = modules.some((m) => m.implemented && ROSTER_MODULE_SET.has(m.id))
   // 7단계 '지난 회고' 카드(행사 화면 위쪽) — 회고 모듈이 열렸을 때만(stage7-design 6-3)
   const retroEnabled = modules.some((m) => m.id === 'retro' && m.implemented)
@@ -330,120 +360,143 @@ export default function EventPage() {
       </ConfirmDialog>
       <LeaveGuardDialog guard={guard} saveLabel="메모 저장" what="적고 있던 업무 메모 내용" />
 
-      <div className="event-layout">
-        <div className="event-main">
-          {retroEnabled && <PreviousRetroCard eventId={id} onScheduleChange={() => void loadSchedule()} />}
-          {/* 볼 항목이 있을 때만 왼쪽 띠를 그린다 — 빈 상태에서 띠가 장식으로 남지 않게 */}
-          <section className={`card${focusTasks.length > 0 ? ' focus' : ''}`} aria-labelledby="focus-h">
-            <h2 id="focus-h">오늘 할 일·기한 지남</h2>
-            {scheduleError && <ErrorBox message={scheduleError} />}
-            {schedule && focusTasks.length === 0 && <p className="muted">오늘 할 일과 기한이 지난 일이 없습니다.</p>}
-            {focusTasks.length > 0 && (
-              <ul className="focus-list">
-                {focusTasks.map((t) => (
-                  <li key={t.key}>
-                    {t.overdue ? <Badge tone="danger">기한 지남</Badge> : <Badge tone="today">오늘</Badge>} <strong>{t.title}</strong>{' '}
-                    <span className="small muted">
-                      {formatDateKo(t.due)} · {t.status}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+      {retroEnabled && <PreviousRetroCard eventId={id} onScheduleChange={() => void loadSchedule()} />}
+      {/* 볼 항목이 있을 때만 왼쪽 띠를 그린다 — 빈 상태에서 띠가 장식으로 남지 않게 */}
+      <section className={`card${focusTasks.length > 0 ? ' focus' : ''}`} aria-labelledby="focus-h">
+        <h2 id="focus-h">오늘 할 일·기한 지남</h2>
+        {scheduleError && <ErrorBox message={scheduleError} />}
+        {schedule && focusTasks.length === 0 && <p className="muted">{focusEmptyText(lateStartTasks(schedule.tasks).length)}</p>}
+        {focusTasks.length > 0 && (
+          <ul className="focus-list focus-rows">
+            {focusTasks.map((t) => (
+              <FocusRow key={t.key} task={t} path={taskPath(t)} onPatch={patch} onShowInList={showInList} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <PrivacyAlertCard eventId={id} enabled={rosterEnabled} />
 
-          <section className="card" aria-labelledby="sched-h">
-            <h2 id="sched-h">D-day 일정표</h2>
-            <p className="small muted">점을 누르면 그 업무를 보고 바로 하러 갈 수 있습니다.</p>
-            <details className="more-help small muted">
-              <summary>자세히</summary>
-              <p>
-                주말·공휴일에 떨어지는 날짜는 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 앞선 업무가 안 끝나도 알려 주기만 하고
-                막지 않습니다. 같은 날 업무가 여럿이면 점 하나에 '+숫자'로 묶어 보입니다.
-              </p>
-            </details>
-            {schedule && schedule.uncovered_years.length > 0 && (
-              <p className="small warn-text">
-                {schedule.uncovered_years.join('·')}년 공휴일은 앱에 들어 있지 않아 주말만 피했습니다. 설정의 '공휴일 추가'에서 그해 공휴일을 넣으세요.
-              </p>
-            )}
-            {!schedule && !scheduleError && <p className="muted">불러오는 중…</p>}
-            {schedule && <LateStartNotice tasks={schedule.tasks} onBulk={bulk} />}
-            {schedule && (
-              <ScheduleTimeline
-                tasks={schedule.tasks}
-                eventDate={datePart(ev.starts_at)}
-                today={schedule.today}
-                pathOf={taskPath}
-                onShowInList={showInList}
-                otherTitles={[...schedule.removed, ...(schedule.hidden ?? [])]}
-              />
-            )}
-            {schedule && (
-              <details className="task-table" open={listOpen} onToggle={(e) => setListOpen((e.currentTarget as HTMLDetailsElement).open)}>
-                <summary>전체 업무 표로 보기 ({schedule.tasks.length})</summary>
-                {schedule.tasks.some((t) => t.human_only) && (
-                  <p className="small muted task-legend">
-                    <Badge tone="plain">사람 처리</Badge> 앱이 할 일이 없는 업무입니다. 사람이 처리한 뒤 상태를 '완료'로 바꾸세요.
-                  </p>
-                )}
-              <ol className="task-list">
-                {schedule.tasks.map((t) => (
-                  <TaskRow
-                    key={t.key}
-                    task={t}
-                    eventDate={datePart(ev.starts_at)}
-                    titles={titles}
-                    onPatch={patch}
-                    onDirty={markMemo}
-                  />
-                ))}
-              </ol>
-              </details>
-            )}
-            {schedule && schedule.removed.length > 0 && <RemovedTasks removed={schedule.removed} onPatch={patch} />}
-            {schedule && (schedule.hidden?.length ?? 0) > 0 && (
-              <details className="removed-tasks">
-                <summary>고르지 않은 문서·기능의 업무 ({schedule.hidden?.length})</summary>
-                <p className="small muted">
-                  고르지 않은 문서·기능의 업무라 숨겼습니다. [기본정보 수정]의 '만들 문서 고르기'에서 고르면 다시 나오고, 적어 둔 메모·완료 표시는 그대로
-                  남습니다.
-                </p>
-                <ul>
-                  {schedule.hidden?.map((h) => (
-                    <li key={h.key} className="small">
-                      {h.title}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </section>
-        </div>
+      {modules.length === 0 && <p className="muted small">문서·기능 목록을 불러오지 못했습니다.</p>}
+      {/* 글 문서를 하나도 고르지 않았으면 단계 1이 없으니, 문서를 고르라는 안내만 따로 보인다 */}
+      {modules.length > 0 && !steps.some((s) => s.n === 1) && genAll}
+      {steps.length > 0 && (
+        <ol className="step-flow" aria-label="단계">
+          {steps.map((st) => {
+            const open = openSteps[st.n] ?? st.n === nowStep
+            const stepModules = st.moduleIds.map((mid) => enabledModules.find((m) => m.id === mid)).filter((m): m is ModuleView => !!m)
+            return (
+              <li key={st.n} className={`card step-card${st.n === nowStep ? ' is-now' : ''}${st.done ? ' is-done' : ''}`}>
+                <div className="step-head">
+                  <span className="step-num" aria-hidden="true">
+                    STEP {st.n}
+                  </span>
+                  <div className="step-text">
+                    <h2 className="step-title">
+                      <span className="sr-only">{st.n}단계 </span>
+                      {st.title}
+                    </h2>
+                    <p className="small muted step-blurb">{st.blurb}</p>
+                    <p className="small step-status">
+                      {st.done && <Badge tone="ok">다 됨</Badge>} {st.status}
+                    </p>
+                  </div>
+                  {st.action && st.action.href && (
+                    <Link className={`button step-go${st.done ? ' secondary' : ''}`} to={st.action.href}>
+                      {st.action.label}
+                    </Link>
+                  )}
+                </div>
+                {st.n === 1 && genTargets.length > 0 && genAll}
+                <details
+                  className="step-body"
+                  open={open}
+                  onToggle={(e) => {
+                    const v = (e.currentTarget as HTMLDetailsElement).open
+                    if (v !== open) setOpenSteps((o) => ({ ...o, [st.n]: v }))
+                  }}
+                >
+                  <summary>
+                    {st.n === 1 ? '문서별로 보기' : '기능별로 보기'} ({stepModules.length})
+                  </summary>
+                  <div className="step-modules">{stepModules.map((m) => card(m, true))}</div>
+                </details>
+              </li>
+            )
+          })}
+        </ol>
+      )}
 
-        <aside className="event-side" aria-label="모듈">
-          <GenerateAllPanel
-            eventId={id}
-            jobs={jobs}
-            nameOf={moduleName}
-            onJobs={addJobs}
-            targets={genAllTargets(modules, ev.modules)}
-            hasArtifact={(mid) => !!artifactOf(mid)}
-            editedArtifact={(mid) => !!artifactOf(mid)?.user_edited}
-            loaded={modules.length > 0}
+      <section className="card" aria-labelledby="sched-h">
+        <h2 id="sched-h">D-day 일정표</h2>
+        <p className="small muted">점을 누르면 그 업무를 보고 바로 하러 갈 수 있습니다. 오늘 할 일은 위 칸에 모았고, 여기서는 색으로만 표시합니다.</p>
+        <details className="more-help small muted">
+          <summary>자세히</summary>
+          <p>
+            주말·공휴일에 떨어지는 날짜는 행사 전 업무는 앞 평일로, 행사 뒤 업무는 다음 평일로 옮깁니다. 앞선 업무가 안 끝나도 알려 주기만 하고
+            막지 않습니다. 같은 날 업무가 여럿이면 점 하나에 '+숫자'로 묶어 보입니다.
+          </p>
+        </details>
+        {schedule && schedule.uncovered_years.length > 0 && (
+          <p className="small warn-text">
+            {schedule.uncovered_years.join('·')}년 공휴일은 아직 앱에 들어 있지 않아 주말만 피했습니다. 앱을 새 판으로 바꾸면 그해 공휴일이 더해집니다.
+          </p>
+        )}
+        {!schedule && !scheduleError && <p className="muted">불러오는 중…</p>}
+        {schedule && <LateStartNotice tasks={schedule.tasks} onBulk={bulk} />}
+        {schedule && (
+          <ScheduleTimeline
+            tasks={schedule.tasks}
+            eventDate={datePart(ev.starts_at)}
+            today={schedule.today}
+            pathOf={taskPath}
+            onShowInList={showInList}
+            otherTitles={[...schedule.removed, ...(schedule.hidden ?? [])]}
           />
-          <PrivacyAlertCard eventId={id} enabled={rosterEnabled} />
-          <h2>문서·기능</h2>
-          {modules.length === 0 && <p className="muted small">문서·기능 목록을 불러오지 못했습니다.</p>}
-          {enabledModules.map((m) => card(m, true))}
-          {otherModules.length > 0 && (
-            <details>
-              <summary>고르지 않은 문서·기능 ({otherModules.length})</summary>
-              {otherModules.map((m) => card(m, false))}
-            </details>
-          )}
-        </aside>
-      </div>
+        )}
+        {schedule && (
+          <details className="task-table" open={listOpen} onToggle={(e) => setListOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary>전체 업무 표로 보기 ({schedule.tasks.length})</summary>
+            <ol className="task-list">
+              {schedule.tasks.map((t) => (
+                <TaskRow
+                  key={t.key}
+                  task={t}
+                  eventDate={datePart(ev.starts_at)}
+                  titles={titles}
+                  path={taskPath(t)}
+                  onPatch={patch}
+                  onDirty={markMemo}
+                />
+              ))}
+            </ol>
+          </details>
+        )}
+        {schedule && schedule.removed.length > 0 && <RemovedTasks removed={schedule.removed} onPatch={patch} />}
+        {schedule && (schedule.hidden?.length ?? 0) > 0 && (
+          <details className="removed-tasks">
+            <summary>고르지 않은 문서·기능의 업무 ({schedule.hidden?.length})</summary>
+            <p className="small muted">
+              고르지 않은 문서·기능의 업무라 숨겼습니다. [기본정보 수정]의 '만들 문서 고르기'에서 고르면 다시 나오고, 적어 둔 메모·완료 표시는 그대로
+              남습니다.
+            </p>
+            <ul>
+              {schedule.hidden?.map((h) => (
+                <li key={h.key} className="small">
+                  {h.title}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+
+      {otherModules.length > 0 && (
+        <details className="card other-modules">
+          <summary>고르지 않은 문서·기능 ({otherModules.length})</summary>
+          <p className="small muted">쓰려면 [기본정보 수정]의 '만들 문서 고르기'에서 고르세요. 고르면 위 단계 카드에 들어갑니다.</p>
+          <div className="step-modules">{otherModules.map((m) => card(m, false))}</div>
+        </details>
+      )}
 
       <section className="card danger-zone" aria-labelledby="danger-h">
         <h2 id="danger-h">위험 구역</h2>
@@ -526,13 +579,14 @@ function GenerateAllPanel({
   const label = targets.length === 6 ? '6종 모두 만들기' : `고른 문서 ${targets.length}개 만들기`
 
   return (
-    <section className="card gen-all" aria-labelledby="gen-all-h">
-      <h2 id="gen-all-h">{label}</h2>
+    <section className="gen-all gen-all-inline" aria-labelledby="gen-all-h">
+      <h3 id="gen-all-h">문서 한꺼번에 만들기</h3>
       <p className="small muted">
         이 행사에서 고른 문서({targets.map(nameOf).join(', ')})를 AI로 한꺼번에 만듭니다.
         {targets.length > 1 && ' 예산표 → 계획서 → 계획서를 읽는 문서 순으로 줄을 세웁니다.'}
       </p>
-      <button type="button" disabled={busy || running || targets.length === 0} onClick={() => setConfirm(true)}>
+      {/* 단계 카드의 큰 버튼(하나씩 만들기)과 겹치지 않게 보조 버튼으로 둔다 */}
+      <button type="button" className="secondary" disabled={busy || running || targets.length === 0} onClick={() => setConfirm(true)}>
         {busy ? '보내는 중…' : running ? '만드는 중…' : label}
       </button>
       <ConfirmDialog
@@ -574,7 +628,7 @@ function GenerateAllPanel({
                 <Badge tone="info">진행</Badge>
               )}
               <span className={`small${j.state === 'failed' ? ' error-text' : ' muted'} gen-all-step`}>
-                {jobStatusText(j)}
+                {jobBadgeText(j)}
                 <AiElapsed job={j} />
               </span>
             </li>
@@ -694,6 +748,60 @@ function DocModuleCard({
   )
 }
 
+/** 오늘 할 일·기한 지남 한 줄: 배지 하나 + [하러 가기](연결 화면이 있을 때) + [완료로 표시] + 날짜·메모(전체 업무 표로). */
+function FocusRow({
+  task: t,
+  path,
+  onPatch,
+  onShowInList,
+}: {
+  task: PlannedTask
+  path: string | null
+  onPatch: (key: string, p: SchedulePatch) => Promise<void>
+  onShowInList: (key: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const badge = taskBadge(t)
+  const markDone = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await onPatch(t.key, { status: '완료' })
+    } catch (e) {
+      setErr(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <li className="focus-row">
+      <div className="focus-what">
+        <Badge tone={badge.tone}>{badge.text}</Badge> <strong>{t.title}</strong>{' '}
+        <span className="small muted">{formatDateKo(t.due)}</span>
+      </div>
+      <div className="focus-actions row-gap wrap">
+        {path && (
+          <Link className="button small-btn" to={path} aria-label={`${t.title} 하러 가기`}>
+            하러 가기
+          </Link>
+        )}
+        <button type="button" className="secondary small-btn" disabled={busy} onClick={() => void markDone()}>
+          {busy ? '바꾸는 중…' : '완료로 표시'}
+        </button>
+        <button type="button" className="secondary small-btn" onClick={() => onShowInList(t.key)} aria-label={`${t.title} 상태·날짜·메모 고치기`}>
+          표에서 고치기
+        </button>
+      </div>
+      {err && (
+        <p className="small error-text" role="alert">
+          {err}
+        </p>
+      )}
+    </li>
+  )
+}
+
 /** 만들기 전에 이미 기한이 지난 업무 묶음 — 늦게 만든 행사에서 하나씩 바꾸지 않고 한꺼번에 처리한다. */
 function LateStartNotice({ tasks, onBulk }: { tasks: PlannedTask[]; onBulk: (keys: string[], status: TaskStatus) => Promise<void> }) {
   const late = lateStartTasks(tasks)
@@ -716,12 +824,12 @@ function LateStartNotice({ tasks, onBulk }: { tasks: PlannedTask[]; onBulk: (key
   }
   return (
     <div className="notice late-start" role="status">
-      <strong>행사를 만들기 전에 이미 기한이 지난 업무 {late.length}건</strong>
+      <strong>만들기 전 지난 업무 {late.length}건 — 행사를 만들기 전에 이미 날짜가 지났습니다</strong>
       <p className="small">이미 한 일이면 한꺼번에 완료로, 하지 않을 일이면 건너뜀으로 표시하세요.</p>
       <details>
         <summary className="small">자세히·업무 보기</summary>
         <p className="small muted">
-          늦게 만든 행사라 기한이 지난 것으로 세지 않았습니다. 하나씩 바꾸려면 아래 '전체 업무 표로 보기'에서 상태를 고르세요.
+          늦게 만든 행사라 '기한 지남'으로 세지 않고 일정표에서 '만들기 전 지난 업무'로 따로 셉니다. 하나씩 바꾸려면 아래 '전체 업무 표로 보기'에서 상태를 고르세요.
         </p>
         <ul className="small">
           {late.map((t) => (
@@ -780,12 +888,14 @@ function TaskRow({
   task: t,
   eventDate,
   titles,
+  path,
   onPatch,
   onDirty,
 }: {
   task: PlannedTask
   eventDate: string
   titles: Map<string, string>
+  path: string | null
   onPatch: (key: string, p: SchedulePatch) => Promise<void>
   onDirty: (key: string, dirty: boolean) => void
 }) {
@@ -819,6 +929,8 @@ function TaskRow({
   }
 
   const done = t.status === '완료' || t.status === '건너뜀'
+  const badge = taskBadge(t)
+  const traits = taskTraits(t)
   const cls = ['task', t.overdue ? 'overdue' : '', t.is_today ? 'today' : '', done ? 'done' : ''].filter(Boolean).join(' ')
   // 메모 칸을 벗어나면 저절로 저장한다(버튼을 누르지 않고 다른 화면으로 가도 사라지지 않게)
   const saveMemoOnBlur = () => {
@@ -838,19 +950,10 @@ function TaskRow({
           <span className="due">{formatDateKo(t.due)}</span>
         </div>
         <div className="task-body">
+          {/* 배지는 상태+기한 하나만. 사람 처리·연결 문서·추가 업무·날짜 옮김은 [날짜·메모]를 펼치면 보인다 */}
           <div className="task-title">
-            <strong>{t.title}</strong> <Badge tone={STATUS_TONE[t.status]}>{t.status}</Badge>
-            {t.overdue && <Badge tone="danger">기한 지남</Badge>}
-            {t.before_created && !done && <Badge tone="plain">만들기 전에 지남</Badge>}
-            {t.is_today && <Badge tone="today">오늘</Badge>}
-            {t.human_only && <Badge tone="plain">사람 처리</Badge>}
-            {t.module_name && <Badge tone="info">{t.module_name}</Badge>}
-            {t.custom && <Badge tone="plain">추가 업무</Badge>}
+            <strong>{t.title}</strong> <Badge tone={badge.tone}>{badge.text}</Badge>
           </div>
-          {t.shifted && !t.manual && (
-            <p className="small muted">주말·공휴일이라 {formatDateKo(t.nominal)}에서 옮겨짐</p>
-          )}
-          {t.manual && <p className="small muted">날짜 직접 지정됨 (원래 {formatDateKo(t.nominal)})</p>}
           {blocked.length > 0 && !done && (
             <p className="small warn-text">선행 업무 미완료: {blocked.join(', ')}</p>
           )}
@@ -865,6 +968,11 @@ function TaskRow({
               <option key={s}>{s}</option>
             ))}
           </select>
+          {path && !done && (
+            <Link className="button small-btn" to={path} aria-label={`${t.title} 하러 가기`}>
+              하러 가기
+            </Link>
+          )}
           <button type="button" className="secondary small-btn toggle-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? '접기' : '날짜·메모'}
           </button>
@@ -872,6 +980,9 @@ function TaskRow({
       </div>
       {open && (
         <div className="task-edit">
+          {traits && <p className="small muted">{traits}</p>}
+          {t.shifted && !t.manual && <p className="small muted">주말·공휴일이라 {formatDateKo(t.nominal)}에서 옮겨짐</p>}
+          {t.manual && <p className="small muted">날짜 직접 지정됨 (원래 {formatDateKo(t.nominal)})</p>}
           <div className="row-gap wrap date-row">
             <label htmlFor={`d-${t.key}`}>
               날짜 직접 지정

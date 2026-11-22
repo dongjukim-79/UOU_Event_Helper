@@ -103,11 +103,25 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1   # 윈도우
 - 설정 형태의 예시는 [`examples/providers.example.json`](examples/providers.example.json)을 본다.
 - 설정 파일 위치: 맥 `~/Library/Application Support/UOU_Event_Helper/`, 윈도우 `%APPDATA%\UOU_Event_Helper\`.
 
+### 설정 화면에서 알아 둘 것
+
+- **바로 저장** — 고르는 칸(선택·체크)은 바꾸는 즉시, 글자 칸은 칸을 벗어날 때 저장되고 카드 제목 옆에 '저장됨'이 잠깐 뜬다. [설정 저장] 막대는 저장 안 된 것이 남았을 때만 보인다. API 키는 그 칸의 [저장]으로 따로 저장한다.
+- **글꼴** — 학교 서체(윤고딕 YDYGO135·155·165)나 부서 글꼴(.ttf·.otf·.ttc)을 '글꼴' 칸에 끌어다 놓거나 [파일 선택]·[폴더 선택]으로 넣는다. 앱이 설정 폴더 안 `fonts/`에 복사해 화면·인쇄·PDF에 쓴다(파일 하나 60MB, 모두 300개까지). 사용권을 가진 글꼴만 넣는다. 예전에 지정한 서체 폴더(`brand_font_dir`·`font_dirs`)는 그대로 계속 쓴다.
+- **공휴일** — 관공서 공휴일(대체공휴일 포함)은 앱에 들어 있다(`backend/app/schedule/data/kr_holidays.json`, 지금 2026·2027년). 새 해는 앱 업데이트로 더한다. 학교 자체 휴일만 고급 설정의 '학교 휴일'에 넣는다.
+
 예시 행사로 살펴보려면 [`examples/sample-event`](examples/sample-event) 폴더를 행사 루트에 복사한다([`examples/README.md`](examples/README.md)).
 
 ## 새 행사 — 자료에서 가져오기
 
 '새 행사' 화면 맨 위 **자료에서 가져오기** 칸에 이미 만든 계획서·예산안, 지난 행사 폴더, 예전 문서(HWP·HWPX·DOCX·XLSX·PPTX·PDF·그림·zip)를 끌어다 놓거나 [파일 선택]·[폴더 선택]으로 고른 뒤 [분석해서 채우기]를 누른다. 고른 AI가 행사 이름·날짜·장소·프로그램·예산 등을 읽어 확인 판에 출처와 함께 보여 주고, 체크한 값만 칸에 들어간다. 자료에 없거나 직접 정해야 하는 것(날짜 등)은 '정해야 할 것'으로 남는다. 지난 행사 폴더의 명단·영수증은 읽지 않으며, 원하면 가져온 문서를 새 행사의 참고 자료로 남겨 계획서 초안 작성에 쓴다. 자세한 동작은 [`docs/event-import-design.md`](docs/event-import-design.md).
+
+## 문서 고치기 — 화면에서 한글 문서 그대로
+
+문서 화면 위쪽 **문서 고치기** 칸에서 AI 초안을 한글 문서 모양 그대로 보면서 고친다(한글 편집기 rhwp, 이 PC 안에서만 돈다). 다 고치면 [저장](⌘S)을 누른다. 저장하면 행사 기본정보와 맞는지 다시 검사하고, [HWPX·PDF 만들기]는 고친 문서를 그대로 내보낸다. 공문의 전자결재 본문 복사도 고친 글에서 만든다. AI가 문서를 새로 만들면 알림이 뜨고 [새 초안으로 다시 시작](고친 문서는 행사 폴더에 보관)과 [지금 편집본 계속 쓰기] 중에 고른다. 예전처럼 원고(MD)를 직접 고치려면 아래 접힌 '고급'을 연다. 편집기는 `vendor/rhwp-studio/`에 들어 있고 다시 만들 때는 `bash scripts/build_rhwp_studio.sh`. 자세한 동작은 [`docs/hwpx-edit-design.md`](docs/hwpx-edit-design.md).
+
+## 기능 요청 — AI로 정리
+
+앱 상단의 기능 요청 탭에는 한 칸에 편하게 적는다. AI가 정해져 있으면 [AI로 정리]가 요청서(제목·불편한 점·바라는 것·재현 순서·관련 화면·종류 추정)를 만들어 주고, 칸마다 고칠 수 있다. 보낼 때는 정리본과 원문을 함께 보내며(합쳐 2,000자), 전화번호 등 개인정보 검사는 합친 글에 다시 돌린다. AI가 없으면 원문만 보낸다. 관리자는 요청함 화면에서 1건씩 AI 추천(고칠 만함·검토 필요·보류·범위 밖, 중복 추정은 앱이 판단)과 이유를 보고 상태는 직접 정한다. 요청함 주소·이슈 저장소 설정은 설정 화면이 아니라 요청함 화면 안(관리 열쇠가 있는 PC)에 있다.
 
 ## 선택: Claude 데스크톱·Claude Code 커넥터
 
@@ -208,7 +222,8 @@ backend/            Python(FastAPI) 백엔드
 frontend/           React + Vite + TypeScript 화면
 examples/           지어낸 예시 행사와 공급자 설정 예시
 docs/               설계 문서
-scripts/            설치·실행 스크립트 (맥 .sh / 윈도우 .ps1), 커밋 전 개인정보 형태 검사
+scripts/            설치·실행 스크립트 (맥 .sh / 윈도우 .ps1), 커밋 전 개인정보 형태 검사, 한글 편집기 빌드
+vendor/rhwp-studio/ 한글 편집기(rhwp-studio 0.9.1 빌드본, MIT) — 앱이 /rhwp/로 내준다
 .githooks/          커밋 전 훅(core.hooksPath로 연결)
 ```
 

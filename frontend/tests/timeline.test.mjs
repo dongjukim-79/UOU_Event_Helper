@@ -24,7 +24,7 @@ test('상태 → 점 모양: 완료·건너뜀이 기한 지남보다 앞서고,
   assert.equal(T.toneOf({ status: '진행 중', overdue: false }), 'doing')
   assert.equal(T.toneOf({ status: '예정', overdue: false }), 'todo')
   // 색만으로 가르지 않게 모양 글자가 모두 다르다
-  assert.equal(new Set(Object.values(T.TONE_MARK)).size, 5)
+  assert.equal(new Set(Object.values(T.TONE_MARK)).size, 6)
   assert.equal(T.worstTone(['done', 'todo', 'late']), 'late')
   assert.equal(T.worstTone(['done', 'skip']), 'done')
 })
@@ -153,7 +153,40 @@ test('상태별 개수', () => {
     { status: '예정', overdue: true },
     { status: '예정', overdue: false },
   ])
-  assert.deepEqual(c, { done: 1, doing: 0, todo: 1, late: 1, skip: 0 })
+  assert.deepEqual(c, { done: 1, doing: 0, todo: 1, late: 1, past: 0, skip: 0 })
+})
+
+test('만들기 전 지난 업무: 기한 지남과 따로 세고, 범례·오늘 할 일 문구가 서로 맞는다', () => {
+  // 서버가 만들기 전에 지난 업무는 overdue=false, before_created=true로 준다(planner.plan)
+  const tasks = [
+    { status: '예정', overdue: false, before_created: true },
+    { status: '진행 중', overdue: false, before_created: true },
+    { status: '완료', overdue: false, before_created: false },
+    { status: '예정', overdue: false },
+  ]
+  assert.equal(T.toneOf(tasks[0]), 'past')
+  assert.equal(T.toneOf({ status: '완료', overdue: false, before_created: true }), 'done') // 끝낸 일은 끝남
+  const c = T.toneCounts(tasks)
+  assert.equal(c.late, 0)
+  assert.equal(c.past, 2)
+  assert.equal(T.TONE_LABEL.past, '만들기 전 지난 업무')
+  // 범례: '기한 지남 0' 옆에 '만들기 전 지난 업무 2'가 함께 보인다
+  const legend = T.legendTones(c).map((t) => `${T.TONE_LABEL[t]} ${c[t]}`)
+  assert.ok(legend.includes('기한 지남 0') && legend.includes('만들기 전 지난 업무 2'), legend.join(' · '))
+  // 없으면 범례에서 뺀다(건너뜀처럼)
+  assert.ok(!T.legendTones(T.toneCounts([{ status: '예정', overdue: false }])).includes('past'))
+  // 오늘 할 일 칸: 만들기 전 지난 업무가 있으면 '없습니다'로만 끝내지 않고 그 수를 짚는다
+  assert.equal(T.focusEmptyText(0), '오늘 할 일과 기한이 지난 일이 없습니다.')
+  const msg = T.focusEmptyText(4)
+  assert.ok(msg.includes('4건') && msg.includes('만들기 전'), msg)
+  assert.equal(T.worstTone(['todo', 'past']), 'past')
+  assert.equal(T.worstTone(['past', 'late']), 'late')
+  // 화면이 이 계산을 쓴다
+  const page = readFileSync(new URL('../src/pages/EventPage.tsx', import.meta.url), 'utf8')
+  assert.ok(page.includes('focusEmptyText(lateStartTasks(schedule.tasks).length)'))
+  assert.ok(page.includes('만들기 전 지난 업무 {late.length}건'))
+  const tl = readFileSync(new URL('../src/pages/event/ScheduleTimeline.tsx', import.meta.url), 'utf8')
+  assert.ok(tl.includes('legendTones(counts)'))
 })
 
 // ---- 새 행사·기본정보 접이식 ----
@@ -222,7 +255,9 @@ test('행사 화면: 타임라인이 먼저, 목록은 접이식, 지우기는 �
   assert.ok(s.indexOf('<ScheduleTimeline') < s.indexOf('전체 업무 표로 보기'))
   assert.ok(s.includes('api.openFolder({ eventId: id })'))
   assert.ok(!s.includes('폴더: {detail.folder}'))
-  assert.ok(s.indexOf('위험 구역') > s.indexOf('</aside>'))
+  // 2026-11-22 단계 카드 흐름: 위험 구역은 단계 카드·일정표 뒤(맨 아래)
+  assert.ok(s.indexOf('위험 구역') > s.indexOf('전체 업무 표로 보기'))
+  assert.ok(s.indexOf('위험 구역') > s.indexOf('className="step-flow"'))
   assert.equal(s.match(/setTrashOpen\(true\)/g).length, 1)
   const list = src('EventListPage.tsx')
   assert.ok(!list.includes('event.json'))

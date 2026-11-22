@@ -152,6 +152,7 @@ def _bad_times(line: str) -> list[tuple[int, int]]:
 # Markdown 제목('# 붙임 1 …')은 붙임 문서의 머리라 붙임 목록으로 보지 않는다
 _ATTACH = re.compile(r"^[\s>*_-]*붙\s*임")
 _END = re.compile(r"끝\s*\.\s*$")
+_ATTACH_ITEM = re.compile(r"^[\s>*_-]*\d+\.\s")   # 붙임 목록의 번호 항목('2. 계획(안) 1부. 끝.')
 
 
 def _clean_tail(line: str) -> str:
@@ -167,11 +168,23 @@ def _end_mark_line(lines: list[str]) -> int | None:
     if attach:
         i = attach[-1]
         last = i
-        for j in range(i + 1, len(lines)):
+        j = i + 1
+        while j < len(lines):
             ln = lines[j]
-            if not ln.strip() or ln.lstrip().startswith(("#", "□", "|")):
+            if not ln.strip():
+                # 편집본을 다시 읽은 글은 문단마다 빈 줄이 들어간다('붙임 1. …' / 빈 줄 / '2. … 끝.').
+                # 빈 줄 다음 첫 글줄이 번호 붙임 항목이면 붙임 목록이 이어진 것으로 본다
+                k = j
+                while k < len(lines) and not lines[k].strip():
+                    k += 1
+                if k < len(lines) and _ATTACH_ITEM.match(lines[k]):
+                    j = k
+                    continue
+                break
+            if ln.lstrip().startswith(("#", "□", "|")):
                 break
             last = j
+            j += 1
         return last
     return nonempty[-1]
 
