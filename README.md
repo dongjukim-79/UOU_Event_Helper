@@ -4,6 +4,8 @@
 행사 기본정보를 한 번 입력하면 일정표·문서 등 각 모듈이 그 정보를 가져다 쓴다.
 각자 PC에 설치해 쓰며, 화면은 이 PC에서만 열리는 주소(`http://127.0.0.1:<포트>`)로 뜬다.
 
+> 함께 개발하는 분은 [`CONTRIBUTING.md`](CONTRIBUTING.md)(공동개발자 안내서)부터 읽는다.
+
 현재 모두에게 공개된 것:
 
 - **1단계** — 행사 폴더와 기본정보, D-day 일정표, AI 공급자 설정, 사실 대조
@@ -101,7 +103,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1   # 윈도우
 - 모든 공급자를 똑같이 다룬다. 학내/학외 구분, 공급자에 따른 입력 가림·차단은 없다(2026-11-20 대표 결정, `docs/decisions.md`). 영수증 인식(그림 입력 포함)·만족도 주관식 요약·기능 요청 분석도 모든 공급자에서 쓸 수 있다. 서명 그림과 결과보고 현장 사진은 어떤 공급자에도 보내지 않는다.
 - 키·토큰은 설정 파일에 저장되지 않고 **맥 키체인 / 윈도우 자격 증명 관리자**에 저장된다. 화면에는 "저장됨"만 보인다.
 - 설정 형태의 예시는 [`examples/providers.example.json`](examples/providers.example.json)을 본다.
-- 설정 파일 위치: 맥 `~/Library/Application Support/UOU_Event_Helper/`, 윈도우 `%APPDATA%\UOU_Event_Helper\`.
+- 설정 파일 위치: 맥 `~/Library/Application Support/UOU_Event_Helper/`, 윈도우 `%LOCALAPPDATA%\UOU_Event_Helper\`(`AppData\Local`, Roaming 아님).
 
 ### 설정 화면에서 알아 둘 것
 
