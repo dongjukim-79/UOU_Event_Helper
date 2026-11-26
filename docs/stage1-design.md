@@ -230,7 +230,7 @@ GenResult:   text, parsed (json_schema를 줬을 때), model, usage, elapsed
 
 ## 9. 설정
 
-설정 파일 위치는 `platformdirs`의 사용자 설정 폴더(맥 `~/Library/Application Support/UOU_Event_Helper/`, 윈도우 `%APPDATA%\UOU_Event_Helper\`).
+설정 파일 위치는 `platformdirs`의 사용자 설정 폴더(맥 `~/Library/Application Support/UOU_Event_Helper/`, 윈도우 `%LOCALAPPDATA%\UOU_Event_Helper\`).
 
 ```
 settings.json
