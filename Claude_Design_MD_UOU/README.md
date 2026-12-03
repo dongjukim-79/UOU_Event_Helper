@@ -5,6 +5,12 @@ AI(Claude 등)에게 「이 문서대로 만들어」라고 건네거나, 사람
 
 **이 저장소가 정본이에요.** 각 프로젝트의 사본은 여기서 받아 쓰고, 고칠 일이 있으면 이 저장소에서만 고쳐요.
 
+**▶ 미리보기 페이지: https://dongjukim-79.github.io/uou-design-md/**
+
+[![미리보기](assets/preview.png)](https://dongjukim-79.github.io/uou-design-md/)
+
+> 공개 페이지는 윤고딕 대신 Pretendard로 보여요. 실제 업무 문서는 윤고딕을 써요.
+
 ## 들어 있는 것
 
 | 위치 | 내용 |
@@ -16,6 +22,16 @@ AI(Claude 등)에게 「이 문서대로 만들어」라고 건네거나, 사람
 | `tools/` | 윤고딕을 HTML에 넣는 도구, Markdown을 UOU 모양 HTML로 바꾸는 도구 |
 | `UOU_CI_font/` | 윤고딕 글꼴 자리(파일은 없어요 — 아래 참고) |
 | `CHANGELOG.md` | 판별로 바뀐 내용 |
+| `index.html`, `assets/` | 미리보기 페이지(GitHub Pages)와 README 그림 |
+
+## 울리니 판 (파생판)
+
+정본에서 갈라져 나온 판이에요. 업무용 기본은 이 정본이고, 마스코트가 필요한 자료만 아래 판을 써요.
+
+| 판 | 성격 |
+|---|---|
+| [uou-design-ulrinee-classic](https://github.com/dongjukim-79/uou-design-ulrinee-classic) | 공식형 — 정본 문법 그대로, 울리니를 보조 캐릭터로 |
+| [uou-design-ulrinee-modern](https://github.com/dongjukim-79/uou-design-ulrinee-modern) | 모던형 — 같은 UOU Green, 여백 크고 그림자 없는 화면 + 울리니 |
 
 ## 받은 뒤 할 일
 
@@ -27,7 +43,7 @@ AI(Claude 등)에게 「이 문서대로 만들어」라고 건네거나, 사람
 - 학교 로고(UI)와 마스코트는 상표권으로 보호되는 학교 공식 자산이에요. **학교 업무용 비상업 도구·문서에만** 써요.
 - 다시 그리거나 색을 바꾸거나 늘이지 말고, 파일을 그대로 써요.
 - 학교 CIS 매뉴얼(PDF)은 아직 구하지 못했어요. 그래서 문서의 여백·최소 크기는 우리가 정한 기본값이에요.
-- 이 저장소는 **비공개**로 둬요. 학교 밖으로 공유할 때는 글꼴과 로고를 빼요.
+- 이 저장소는 **공개**예요(2026-12-04부터). 윤고딕 파일은 넣지 않아요. 로고를 학교 업무 밖에서 쓰지 않도록 안내해 주세요.
 
 ## 프로젝트에 넣는 법
 

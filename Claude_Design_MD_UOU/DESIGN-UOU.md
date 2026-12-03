@@ -1,6 +1,6 @@
 ---
 version: alpha
-revision: 2026-12-03
+revision: 2026-12-04
 name: University of Ulsan (울산대학교)
 description: A heritage-grounded academic design language anchored by **UOU Green** (screen `#006B3C`; print spot color DIC 643) — the deep forest green that has signaled the University of Ulsan since its CIS was formalized. **This document is a design grammar (colors, typography, spacing, and content-area component patterns) intended to be applied to NEW content pages and applications. It is NOT a recipe for cloning the official University of Ulsan website shell** — there is no global-nav, no signature-lockup, no language-toggle, no sitemap-link, and no footer component documented here. Builders should NOT auto-render any "ulsan.ac.kr-style" top bar, breadcrumb, or footer chrome unless the user explicitly asks for the official site shell. UOU Green dominates content surfaces; UOU Gray and UOU Yellow appear only as supporting accents (Yellow specifically reserved for emphasis moments such as event banners or "신규(NEW)" badges). Typography is anchored by the institutional **윤고딕 (YoonGothic / YDYGO)** typeface kept locally at `UOU_CI_font/` (not committed — commercial font), with Pretendard / Noto Sans KR / Malgun Gothic as graceful web fallbacks — confident, legible, and tuned for dense bilingual content (Korean + English).
 
@@ -332,6 +332,13 @@ components:
     textColor: "{colors.ink-muted-60}"
     typography: "{typography.heading-md}"
     padding: 12px 16px
+  chart-series-focus:
+    color: "{colors.primary}"
+  chart-series-rest:
+    color: "{colors.secondary-gray-light}"
+  chart-reference-line:
+    color: "{colors.ink-muted-60}"
+    strokeDasharray: "4 4"
 ---
 
 ## Overview
@@ -537,7 +544,7 @@ For research/academic surfaces (graduate-school pages, research-center sub-sites
 | Body Large | 17px | 400 | 1.65 | -0.34px | Long-form content body |
 | Body | 15px | 400 | 1.7 | -0.3px | Default UI body, list items |
 | Caption | 13px | 400 | 1.5 | -0.26px | Metadata, dates, source labels |
-| Fine Print | 12px | 400 | 1.5 | -0.24px | Footer links, legal text |
+| Fine Print | 12px | 400 | 1.5 | -0.24px | Source lines, legal text |
 
 ### Principles
 
@@ -564,13 +571,13 @@ For research/academic surfaces (graduate-school pages, research-center sub-sites
 
 **`button-outline`** — Secondary action. Transparent background, text `{colors.primary}`, 1px solid `{colors.primary}` border. Same radius/padding/typography as primary. Used for "더보기 (More)" links into the news/notice archives, alternative actions paired with a primary.
 
-**`button-outline-on-dark`** — On the deep-green feature band (`{colors.surface-section-dark}`). Transparent background, white text, white border. Same proportions as `{component.button-outline}`.
+**`button-outline-on-dark`** — On the deep-green feature band (`{colors.surface-section-dark}`). Transparent background, white text, white border. Same proportions as `{components.button-outline}`.
 
 **`button-ghost`** — Tertiary, inline action. No background, no border, text `{colors.ink-muted-80}` in `{typography.button-label}`. Used in tables, list rows, dense utility surfaces.
 
 **`button-icon-square`** — 44 × 44px square button for utility actions (search toggle, language toggle, accessibility menu). Background `{colors.canvas}`, 1px solid `{colors.hairline}`, rounded `{rounded.sm}`.
 
-**`text-link`** — Inline body links in `{colors.link-on-light}` (UOU Green). Underlined on hover, not at rest. On dark surfaces, switch to `{component.text-link-on-dark}` which uses `{colors.on-dark}` (white) — UOU Green disappears against `{colors.surface-section-dark}`.
+**`text-link`** — Inline body links in `{colors.link-on-light}` (UOU Green). Underlined on hover, not at rest. On dark surfaces, switch to `{components.text-link-on-dark}` which uses `{colors.on-dark}` (white) — UOU Green disappears against `{colors.surface-section-dark}`.
 
 ### Site Shell — INTENTIONALLY EXCLUDED
 
@@ -580,7 +587,7 @@ For research/academic surfaces (graduate-school pages, research-center sub-sites
 
 ### Hero & Section Bands
 
-**`hero-photographic`** — Full-bleed campus photography hero. Background image (campus aerial, research lab, students) with a 40% black overlay layer for text legibility. Text `{colors.on-dark}` in `{typography.hero-display}` (52px / 700). Optional sub-line in `{typography.lead}` (20px / 400). Optional `{component.button-primary}` CTA. Padding 120px × 64px (vertical × horizontal). The hero may include a subtle photo carousel with dot indicators bottom-center.
+**`hero-photographic`** — Full-bleed campus photography hero. Background image (campus aerial, research lab, students) with a 40% black overlay layer for text legibility. Text `{colors.on-dark}` in `{typography.hero-display}` (52px / 700). Optional sub-line in `{typography.lead}` (20px / 400). Optional `{components.button-primary}` CTA. Padding 120px × 64px (vertical × horizontal). The hero may include a subtle photo carousel with dot indicators bottom-center.
 
 **`hero-band`** — Non-photographic hero used on interior pages. Background `{colors.surface-section-dark}` (deep green), white text. Same proportions as photographic hero but no image overlay. Used on policy/about pages where photography isn't appropriate. **Note:** this is a CONTENT hero (a band that holds the page's title and intro). It does NOT include a global navigation row above it; if you need a header, build a minimal one specific to your page.
 
@@ -592,19 +599,19 @@ For research/academic surfaces (graduate-school pages, research-center sub-sites
 
 ### Cards & Containers
 
-**`notice-card`** — The primary content tile (notices, news, announcements, items in a list). Background `{colors.canvas}`, 1px solid `{colors.hairline}` border, rounded `{rounded.md}` (8px), padding 24px. Vertical stack: optional `{component.badge-category}` → title in `{typography.heading-md}` (clamped to 2 lines with ellipsis) → date + author in `{typography.caption}` with `{colors.ink-muted-60}`. No shadow at rest; on hover, transitions to `{component.notice-card-hover}` with `{shadows.card-hover}` and a 1px upward translate.
+**`notice-card`** — The primary content tile (notices, news, announcements, items in a list). Background `{colors.canvas}`, 1px solid `{colors.hairline}` border, rounded `{rounded.md}` (8px), padding 24px. Vertical stack: optional `{components.badge-category}` → title in `{typography.heading-md}` (clamped to 2 lines with ellipsis) → date + author in `{typography.caption}` with `{colors.ink-muted-60}`. No shadow at rest; on hover, transitions to `{components.notice-card-hover}` with `{shadows.card-hover}` and a 1px upward translate.
 
-**`notice-card-featured`** — The "main notice" tile, typically the first card in a notice grid. Background `{colors.primary}` (UOU Green), text `{colors.on-dark}`. Same dimensions as `{component.notice-card}`. Used to elevate the most important item in a list.
+**`notice-card-featured`** — The "main notice" tile, typically the first card in a notice grid. Background `{colors.primary}` (UOU Green), text `{colors.on-dark}`. Same dimensions as `{components.notice-card}`. Used to elevate the most important item in a list.
 
-**`news-tile`** — Image-led tile. 1px hairline border, rounded `{rounded.md}`. Top: 16:9 image crop. Below: padding 20px, category badge, title in `{typography.heading-md}`, date in `{typography.caption}`. Hover behavior identical to `{component.notice-card}`.
+**`news-tile`** — Image-led tile. 1px hairline border, rounded `{rounded.md}`. Top: 16:9 image crop. Below: padding 20px, category badge, title in `{typography.heading-md}`, date in `{typography.caption}`. Hover behavior identical to `{components.notice-card}`.
 
-**`quick-link-card`** — Dense link tile for navigating between related resources. Square or near-square card, 1px hairline border, rounded `{rounded.md}`, padding 24px. Centered icon (24px–32px) above a label in `{typography.body-strong}`. On hover, fills with `{colors.primary}` and text inverts to white (`{component.quick-link-card-active}`).
+**`quick-link-card`** — Dense link tile for navigating between related resources. Square or near-square card, 1px hairline border, rounded `{rounded.md}`, padding 24px. Centered icon (24px–32px) above a label in `{typography.body-strong}`. On hover, fills with `{colors.primary}` and text inverts to white (`{components.quick-link-card-active}`).
 
 ### Badges
 
 **`badge-new`** — Red "NEW" pill on recent items. Background `{colors.status-new}` (#E63946), white text in `{typography.badge-label}` (11px / 700), rounded `{rounded.xs}` (2px), padding 3px × 6px. Inline-positioned to the right of a title.
 
-**`badge-yellow`** — Yellow event/highlight badge. Background `{colors.accent-yellow}`, dark text. Same dimensions as `{component.badge-new}`. Used for "EVENT", "공지(Notice)" emphasis.
+**`badge-yellow`** — Yellow event/highlight badge. Background `{colors.accent-yellow}`, dark text. Same dimensions as `{components.badge-new}`. Used for "EVENT", "공지(Notice)" emphasis.
 
 **`badge-category`** — Outline category tag (학사, 입학, 채용, 행사, or any custom category). Transparent background, `{colors.primary}` text and 1px border. Used to categorize items in a grid.
 
@@ -630,13 +637,30 @@ App header menus (a minimal app header, not the site shell) use the `tab-active`
 
 At ≤ 640px, data tables do not scroll sideways inside their box (hidden columns give no cue). List tables stack each row as a card with a small `{typography.caption-strong}` label before each value; input tables (program, budget rows) fold each row into a vertical form, with the row's remove button labelled by row ("예산 2행(다과) 빼기").
 
+### Charts
+
+**One focus value in UOU Green; everything else gray.** A chart answers one question, so only the value that answers it gets the brand color.
+
+| Element | Token |
+|---|---|
+| The value the chart is about (our department, this year, the target item) | `{components.chart-series-focus}` (`{colors.primary}`) |
+| Comparison values | `{components.chart-series-rest}` (`{colors.secondary-gray-light}`) |
+| Average / benchmark / target line | `{components.chart-reference-line}` (dashed) |
+| Axes and grid | `{colors.hairline}` lines, labels in `{typography.caption}` / `{colors.ink-muted-60}` |
+
+- **Title states the conclusion**: 「취업률이 3년 연속 올랐다」, not 「연도별 취업률 추이」. The source goes under the chart in `{typography.caption}` (「출처: 대학알리미 2026」).
+- **Label values directly** on bars or line ends instead of a legend. Because comparison bars are light gray, the numbers carry the meaning — never color alone.
+- Bar or line charts first. No pie or donut charts beyond 3 slices, no 3D, no gradients, no shadows.
+- Yellow is not a series color. At most one small `{colors.accent-yellow}` marker for "target reached".
+- On the Green or Deep green theme (**Print Rules**), the focus series is `{colors.on-dark}` and comparisons are `{colors.primary-light}`.
+
 ## Do's and Don'ts
 
 ### Do
 - Use `{colors.primary}` (UOU Green #006B3C) as the dominant brand surface — symbol mark, primary CTA, link color, navigation active states, category tags, the deep-green feature band's lighter sibling.
 - Set hero headlines in `{typography.hero-display}` or `{typography.display-lg}` with negative letter-spacing (`-0.02em` to `-0.04em`) for the modern Hangul cadence.
 - Run body copy at 1.7 line-height — Korean text needs the leading; tightening makes Hangul stacks hard to scan.
-- Use `{component.section-band-dark}` once per page to anchor the rhythm — the page should have one deep-green moment, not several.
+- Use `{components.section-band-dark}` once per page to anchor the rhythm — the page should have one deep-green moment, not several.
 - Reserve `{colors.accent-yellow}` for "NEW" badges, focus rings, and rare event highlights only.
 - Use `{rounded.sm}` (4px) on buttons — the institutional formality requires a small, controlled radius.
 - Apply `{shadows.card-hover}` only on hover, not at rest — at-rest tiles use a 1px hairline border. Only tiles that can actually be clicked get the hover lift; a non-interactive card stays flat.
@@ -660,26 +684,24 @@ At ≤ 640px, data tables do not scroll sideways inside their box (hidden column
 
 | Name | Width | Key Changes |
 |---|---|---|
-| Small phone | ≤ 375px | Single-column tile stack; nav collapses to hamburger only; hero h1 drops to 32px |
+| Small phone | ≤ 375px | Single-column tile stack; app-header tabs fold into one menu button; hero h1 drops to 32px |
 | Phone | 376–640px | Single-column; news tiles maintain image-on-top layout; quick-link grid 2-col |
-| Tablet portrait | 641–834px | Notice grid becomes 2-col; quick-link grid 3-col; nav primary stays as hamburger |
-| Tablet landscape | 835–1024px | Global nav re-expands; notice grid 3-col; quick-link grid 4-col |
+| Tablet portrait | 641–834px | Notice grid becomes 2-col; quick-link grid 3-col |
+| Tablet landscape | 835–1024px | Notice grid 3-col; quick-link grid 4-col |
 | Small desktop | 1025–1280px | Full layout; notice/news grids 3-col; content max-width 1200px |
 | Desktop | 1281–1600px | Standard desktop; quick-link grid 5–6 col |
 | Wide desktop | ≥ 1601px | Content locks at 1400–1440px max; outer margins absorb extra width |
 
 ### Touch Targets
 - Minimum 44 × 44px for all interactive elements (button, icon button, search input, tab). This includes small in-row buttons in tables and task lists: keep the 44px height and shrink only the horizontal padding (e.g. `0 12px`); tighten dense lists by reducing row padding, not control height.
-- `{component.button-primary}` lands at ~44 × 100px+ depending on label.
-- Mobile hamburger and primary nav items: 48 × 48px on small phone for safety.
+- `{components.button-primary}` lands at ~44 × 100px+ depending on label.
+- App-header menu items and the folded menu button: 48 × 48px on small phones for safety.
 
 ### Collapsing Strategy
-- **Global nav utility row**: hidden below 834px; its functions (login, language, search) move into the hamburger drawer.
-- **Global nav primary row**: full menu on ≥ 1025px → hamburger + signature lockup on ≤ 1024px. The mega-menu becomes a vertical accordion in the drawer.
+- **App header** (the minimal header from **Placement rules for apps** — there is no site navigation in this grammar): signature + app title + tabs on wide screens; below 640px the tabs fold into one menu button and the signature may drop to the logomark.
 - **Hero**: full-bleed photo at all breakpoints; text overlay reflows; hero h1 ramps 52 → 40 → 32px.
 - **Notice/news grids**: 3-col → 2-col (834px) → 1-col (640px); image-led tiles maintain 16:9 crop across breakpoints.
 - **Quick-link grid**: 6-col → 4-col (1024px) → 3-col (834px) → 2-col (640px).
-- **Footer**: 4-column link layout → 2-column (834px) → accordion-collapsed (640px) with each section heading expandable.
 
 ### Image Behavior
 - Hero photography uses responsive `srcset` with breakpoint-matched crops; mobile may use a tighter portrait crop.
@@ -741,7 +763,7 @@ Pick the background/text pair from these three only. Free combinations of the to
 
 ## Iteration Guide
 
-1. Focus on ONE component at a time. Reference its YAML key directly (`{component.notice-card}`, `{component.section-band-dark}`, `{component.button-primary}`).
+1. Focus on ONE component at a time. Reference its YAML key directly (`{components.notice-card}`, `{components.section-band-dark}`, `{components.button-primary}`).
 2. Variants of an existing component (`-active`, `-on-dark`, `-featured`, `-on-scroll`) live as separate entries in `components:`.
 3. Use `{token.refs}` everywhere — never inline hex.
 4. Document default and active/pressed/hover states only; transient micro-states (focus-visible, disabled with reduced opacity) follow standard a11y patterns.
@@ -769,7 +791,6 @@ Python 3. Install once: `pip install fonttools brotli markdown`.
 - **윤고딕 (YoonGothic / YDYGO).** A commercial Yoon Design font. The license for UOU work was confirmed by the user (2026-11-17); the files stay on each PC in `UOU_CI_font/` and are not in this repository. The relation to "윤서체 우리고딕" named on the UI page is unconfirmed.
 - **Form validation states** (error tints, success ticks, disabled inputs) are not surfaced on the public homepage; only the neutral search input is documented here. Sub-sites (admissions application, course registration via UWINS portal) likely have their own validated form library.
 - **Sub-site systems** (의과대학, 산학협력단, 도서관, 입학처) inherit the colors and typography but each has its own information architecture and may layer additional components — those sub-systems are out of scope for this document.
-- **Mega-menu behavior** in the global nav (column structure, hover-to-expand timing, mobile-drawer animation) is documented structurally only; the exact transition timings (`200ms ease`, `cubic-bezier`) are platform-conventional and not formalized as tokens.
 - **Bilingual page variants** (English / Chinese / Vietnamese mirror sites) reuse the same color and typography tokens but may adjust line-height tokens for Latin-only text — not separately documented here.
 - **Photographic hero art direction** — the rotation of campus photography (aerials, lab shots, student portraits, athletics) is a content asset stream managed editorially, not a design token. The component spec describes the surface; the imagery is editorial.
 - **Animation/motion tokens** — page-load fades, scroll-reveal timings, and the hero-carousel auto-advance are platform-conventional Korean university web behaviors but aren't formalized as named motion tokens in this doc.
