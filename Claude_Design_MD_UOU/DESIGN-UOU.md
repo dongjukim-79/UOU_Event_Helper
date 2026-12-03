@@ -1,7 +1,8 @@
 ---
 version: alpha
+revision: 2026-12-03
 name: University of Ulsan (울산대학교)
-description: A heritage-grounded academic design language anchored by **UOU Green** (DIC 643) — the deep forest green that has signaled the University of Ulsan since its CIS was formalized. **This document is a design grammar (colors, typography, spacing, and content-area component patterns) intended to be applied to NEW content pages and applications. It is NOT a recipe for cloning the official University of Ulsan website shell** — there is no global-nav, no signature-lockup, no language-toggle, no sitemap-link, and no footer component documented here. Builders should NOT auto-render any "ulsan.ac.kr-style" top bar, breadcrumb, or footer chrome unless the user explicitly asks for the official site shell. UOU Green dominates content surfaces; UOU Gray and UOU Yellow appear only as supporting accents (Yellow specifically reserved for emphasis moments such as event banners or "신규(NEW)" badges). Typography is anchored by the institutional **윤고딕 (YoonGothic / YDYGO)** typeface kept locally at `UOU_CI_font/` (not committed — commercial font), with Pretendard / Noto Sans KR / Malgun Gothic as graceful web fallbacks — confident, legible, and tuned for dense bilingual content (Korean + English).
+description: A heritage-grounded academic design language anchored by **UOU Green** (screen `#006B3C`; print spot color DIC 643) — the deep forest green that has signaled the University of Ulsan since its CIS was formalized. **This document is a design grammar (colors, typography, spacing, and content-area component patterns) intended to be applied to NEW content pages and applications. It is NOT a recipe for cloning the official University of Ulsan website shell** — there is no global-nav, no signature-lockup, no language-toggle, no sitemap-link, and no footer component documented here. Builders should NOT auto-render any "ulsan.ac.kr-style" top bar, breadcrumb, or footer chrome unless the user explicitly asks for the official site shell. UOU Green dominates content surfaces; UOU Gray and UOU Yellow appear only as supporting accents (Yellow specifically reserved for emphasis moments such as event banners or "신규(NEW)" badges). Typography is anchored by the institutional **윤고딕 (YoonGothic / YDYGO)** typeface kept locally at `UOU_CI_font/` (not committed — commercial font), with Pretendard / Noto Sans KR / Malgun Gothic as graceful web fallbacks — confident, legible, and tuned for dense bilingual content (Korean + English).
 
 colors:
   primary: "#006B3C"
@@ -342,15 +343,17 @@ components:
 > **Do NOT auto-render any of the following unless the user explicitly asks for the official ulsan.ac.kr site shell:**
 > - Global top navigation bar (the row with 대학소개 / 대학·대학원 / 입학 / 학사 / 산학협력 / 연구 / 캠퍼스 라이프)
 > - Utility row (로그인 / ENG / 中文 / Sitemap / Family Sites)
-> - Institutional signature lockup (Girin symbol + "울산대학교 / UNIVERSITY OF ULSAN" wordmark)
+> - The website's header lockup bar (Girin signature + global navigation as one top bar)
 > - Breadcrumb trail (홈 > 대학소개 > …)
 > - Site footer with address/contact/copyright
+>
+> **Signatures themselves are not banned.** The rule is: *no signature as part of a recreated website shell; signatures on promotional and print material are expected.* A small app-header signature next to the app's own title is allowed (see **Placement rules for apps**), and posters, banners, signs and slides carry a signature as described in **Print Rules**.
 >
 > Those elements belong to the operational ulsan.ac.kr website and are intentionally NOT documented as components in this file. If a builder needs them for an official sub-site, they should be sourced from the university's CIS/web team — not generated from this design grammar.
 >
 > **What this system IS for:** a content page, a research-group landing page, a slide deck, an internal dashboard, a course-material site, or any artifact that should *feel* like UOU but live on its own.
 
-The University of Ulsan's design language is a **dense, institutionally-confident Korean academic presence**. When applied to a content page, it organizes information as a stack of horizontal bands: a brand-statement hero, content sections (notice/news tile grids, program intros), a deep-green feature band as a mid-page anchor, and quick-access utility zones. The dominant moment is **UOU Green** (`{colors.primary}` — DIC 643, the institutional spot color since the CIS was formalized) appearing in primary CTAs, link colors, the dark feature band that anchors mid-page rhythm, category tags, and active states.
+The University of Ulsan's design language is a **dense, institutionally-confident Korean academic presence**. When applied to a content page, it organizes information as a stack of horizontal bands: a brand-statement hero, content sections (notice/news tile grids, program intros), a deep-green feature band as a mid-page anchor, and quick-access utility zones. The dominant moment is **UOU Green** (`{colors.primary}` #006B3C — the screen green, deliberately deeper than the DIC 643 print color; see **Green: screen vs. print**) appearing in primary CTAs, link colors, the dark feature band that anchors mid-page rhythm, category tags, and active states.
 
 The information density is significantly higher than Western product sites — this is the rule across Korean academic surfaces, where pages must function simultaneously as marketing surface, news desk, and resource hub. The design grammar handles that load by leaning on three structural moves: (1) a generous photographic or color-block hero, (2) tightly-organized tile grids with subtle 1px hairline borders rather than heavy elevation, and (3) a deep-green feature band (`{colors.surface-section-dark}`) that visually centers the page rhythm.
 
@@ -362,11 +365,11 @@ The official UOU **Girin (기린)** symbol mark is a heritage asset governed by 
 
 A *Korean institutional academic system* with traceable design-conservative roots. The system reads as: **established, trustworthy, regionally rooted (Ulsan / industrial heritage), academically serious**. There is no playful chrome, no decorative gradients, no novelty animations. The brand moments are:
 
-1. **UOU Green dominant** (`{colors.primary}` #006B3C — a rendering of DIC 643 in sRGB, since the official spec is a spot color). It anchors primary CTA fills, link color on light surfaces, the dark feature band, category tags, tab-active states, and the rare "featured" emphasis tile.
+1. **UOU Green dominant** (`{colors.primary}` #006B3C — the screen UI green, set deeper than DIC 643's screen value #00A663 so that white text and small text pass WCAG AA; see **Green: screen vs. print**). It anchors primary CTA fills, link color on light surfaces, the dark feature band, category tags, tab-active states, and the rare "featured" emphasis tile.
 2. **Photographic hero** — full-bleed campus photography (Mugeo campus aerials, lab/research imagery, student life), typically darkened with an overlay so the white headline reads. This is where the brand's emotional moment lives.
 3. **Tile grids over cards** — news and notices are organized as a 3-or-4-column tile grid with a single 1px hairline border (`{colors.hairline}` #E5E5E5) and no shadow at rest. Hover lifts elevation gently (`{shadows.card-hover}`).
-4. **Yellow as exception** (`{colors.accent-yellow}` #F2A900 — DIC 207 rendered to sRGB). Used only on "신규(NEW)" badges, event announcements, focus rings, and rare emphasis moments. Never used as a general accent.
-5. **Gray as structure** (`{colors.secondary-gray}` #58595B — DIC 654 rendered to sRGB). Used for body-secondary text, hairlines, and supporting metadata. Never used decoratively.
+4. **Yellow as exception** (`{colors.accent-yellow}` #F2A900 — screen rendering of DIC 207). Used only on "신규(NEW)" badges, event announcements, focus rings, and rare emphasis moments. Never used as a general accent.
+5. **Gray as structure** (`{colors.secondary-gray}` #58595B — screen rendering of DIC 654). Used for body-secondary text, hairlines, and supporting metadata. Never used decoratively.
 
 **Color-block page rhythm:** White hero (or photographic dark hero) → White content tile section → Dark green feature band (CTA / vision statement / featured highlight) → Warm-cream supporting zone → White content section → (page ends, OR a closing dark band if context demands). The dark-green band in the middle is the page's spine — without it, the layout would read as flat utility. Pages should have **one** deep-green feature band, not several.
 
@@ -418,18 +421,22 @@ All **343** department signatures from 시그니처 응용형 1–5 are split in
 
 The `-white` files are derived from the originals by setting every fill to white. 학교 UI 페이지에 Negative 로고마크가 공식 형태로 실려 있다. 시그니처·로고타입의 흰색판은 같은 규칙으로 만든 파생본이다.
 
-### Logo color vs. UI color
+### Green: screen vs. print
 
-The vector originals define the spot colors exactly:
+UOU Green has **one print color and two screen values**, each with its own job.
 
-| Spot color | Defined in AI as | Screen rendering in the SVGs |
+| What | Value | Used for |
 |---|---|---|
-| UOU Green — DIC 643 | CMYK 100 / 0 / 86 / 0 | `{colors.logo-green}` #00A663 |
-| UOU Gray — DIC 654 | CMYK 75 / 69 / 67 / 5 | `{colors.logo-gray}` #5C5B5C |
+| Print spot color (official) | **DIC 643** · CMYK C100 + Y100 · 3M Bright Green | Anything printed: the signature, and the ink name on print orders |
+| DIC 643 on screen | `{colors.logo-green}` #00A663 | Inside the logo SVGs only |
+| Screen UI green | `{colors.primary}` #006B3C | UI fills, text, links, theme backgrounds — chosen **deeper than DIC 643** |
+
+The other two institutional colors, from the same UI page: **UOU Gray** DIC 654 · CMYK K80 · 3M Dark Grey (screen UI `#58595B`, logo `#5C5B5C`), and **UOU Yellow** DIC 207 · CMYK C20 + M40 + Y100 · 3M Yellow (screen `#F2A900`). Source: 학교 UI 페이지, checked 2026-11-16.
 
 - **Logos keep their own colors** (`logo-green`, `logo-gray`). Never recolor a logo to `{colors.primary}`.
-- **UI fills and text use `{colors.primary}` #006B3C**, a deeper green. On white, #00A663 has about 3:1 contrast and is too light for text or small controls; #006B3C passes WCAG AA. The live ulsan.ac.kr site also uses a deep green (≈ #055A23) for its UI chrome.
-- Print work should use the DIC spot colors or the CMYK values above, not the hex values.
+- **UI fills and text use `{colors.primary}` #006B3C.** On white, #00A663 has about 3:1 contrast and is too light for text or small controls; #006B3C passes WCAG AA (white text on it 6.63:1). The live ulsan.ac.kr site also uses a deep green (≈ #055A23) for its UI chrome.
+- **Print orders** name the official values above, not hex. Write the color line as: *"시그니처는 DIC 643, 바탕·글자 면 색은 시안 화면색 #006B3C의 색감 유지."* If a printer matches a #006B3C surface to DIC 643, the piece comes out lighter than the proof and white text drops from 6.63:1 to about 3.17:1.
+- The CMYK values stored inside the AI originals (Green 100/0/86/0, Gray 75/69/67/5) are **reference only**; the UI-page values above win.
 
 ### Placement rules for apps
 
@@ -441,11 +448,11 @@ The vector originals define the spot colors exactly:
 
 ### Source colors (institutional)
 
-The University of Ulsan publishes its color spec as **DIC numbers** (the Dainippon Ink standard widely used in Korea/Japan for spot-color printing), not as web hex. The values below are the recommended **sRGB renderings** for screen use — close approximations of the print spec, calibrated to match the symbol-mark lockup as it appears on the official UI page.
+The University of Ulsan publishes its color spec as **DIC numbers** (the Dainippon Ink standard widely used in Korea/Japan for spot-color printing), not as web hex. The values below are the **screen values** used by this system. Gray and Yellow are close renderings of their spot colors; Green is deliberately deeper than DIC 643 for contrast (see **Green: screen vs. print**).
 
-- **UOU Green** (`#006B3C`) — DIC 643 spot color. The primary brand surface. Used for the symbol mark, primary CTA fills, link color on light surfaces, navigation active states, and category tags.
-- **UOU Gray** (`#58595B`) — DIC 654 spot color. Secondary brand color. Used for body-secondary text, supporting metadata, hairlines, and quiet utility surfaces.
-- **UOU Yellow** (`#F2A900`) — DIC 207 spot color. Tertiary accent. **Reserved** for emphasis-only — "NEW" badges, event highlights, focus rings. Never a general-purpose accent.
+- **UOU Green** (`#006B3C`) — screen UI green; the print spot color is DIC 643 (see **Green: screen vs. print**). The primary brand surface. Used for primary CTA fills, link color on light surfaces, navigation active states, and category tags. The logos themselves keep `{colors.logo-green}`.
+- **UOU Gray** (`#58595B`) — screen rendering of DIC 654. Secondary brand color. Used for body-secondary text, supporting metadata, hairlines, and quiet utility surfaces.
+- **UOU Yellow** (`#F2A900`) — screen rendering of DIC 207. Tertiary accent. **Reserved** for emphasis-only — "NEW" badges, event highlights, focus rings. Never a general-purpose accent.
 
 ### Extended UI palette
 
@@ -542,7 +549,12 @@ For research/academic surfaces (graduate-school pages, research-center sub-sites
 
 ### Notes on font availability
 
-윤고딕 (YoonGothic / YDYGO) is a **commercial typeface from Yoon Design (윤디자인)** and is bundled with this repository for UOU work. **The web-embedding license is secured** — 윤고딕 may be self-hosted via `@font-face` on UOU surfaces. The fallback chain — **Pretendard** (open-source, Google Fonts `Pretendard Variable`) and **Noto Sans KR** (Google Fonts), both free for commercial use, with **Malgun Gothic** as the Windows system fallback — is a **safety net for load-failure and non-embeddable contexts** (slow/blocked font fetch, email, third-party embeds), not a licensing workaround: when 윤고딕 can't be served it keeps text on-brand-adjacent instead of dropping to a system serif.
+윤고딕 (YoonGothic / YDYGO) is a **commercial typeface from Yoon Design (윤디자인)**. The user has confirmed a license for UOU work (2026-11-17), so it may be self-hosted via `@font-face` on UOU surfaces and embedded in UOU documents.
+
+- **The font files are not in this repository.** Each PC keeps its own copy in `UOU_CI_font/` (see `UOU_CI_font/README.md`). Never commit them, and never send them outside UOU work.
+- For a single HTML file sent to other people, embed only the glyphs used (`tools/uou_fonts.py`, about 120KB) instead of linking the 3MB files.
+- **Fallback chain:** Pretendard (open source, OFL) → Noto Sans KR → Malgun Gothic. Use it when 윤고딕 is missing on a PC, fails to load, or cannot be embedded (email, third-party embeds). Apps that ship to other PCs should bundle Pretendard as the stand-in.
+- 학교 UI 페이지 names the school typeface **"윤서체 우리고딕"**, while the files here are 윤고딕 (YDYGO). How the two relate is **not confirmed**; in practice 윤고딕 has been used.
 
 ## Component Stylings
 
@@ -562,7 +574,7 @@ For research/academic surfaces (graduate-school pages, research-center sub-sites
 
 ### Site Shell — INTENTIONALLY EXCLUDED
 
-> The official ulsan.ac.kr global navigation, language toggle, sitemap link, signature lockup, breadcrumb, and footer are **deliberately not documented as components** in this design grammar. They belong to the operational university website and should not be auto-generated when applying this system to a content page, research-group landing page, slide deck, or internal tool.
+> The official ulsan.ac.kr global navigation, language toggle, sitemap link, header signature bar, breadcrumb, and footer are **deliberately not documented as components** in this design grammar. They belong to the operational university website and should not be auto-generated when applying this system to a content page, research-group landing page, slide deck, or internal tool.
 >
 > If you are building a UOU-branded artifact and need a header, build a **minimal page header that fits the artifact's actual purpose** — for example: a small wordmark + page-title + back-link, or a simple page-title bar in `{typography.section-title}`. Do not reproduce the full corporate top bar from the official homepage unless you are working on the official site itself.
 
@@ -631,7 +643,7 @@ At ≤ 640px, data tables do not scroll sideways inside their box (hidden column
 - Use 윤고딕 (YoonGothic) as the primary face, with Pretendard / Noto Sans KR as fallback — all handle Hangul + Latin at the same baseline.
 
 ### Don't
-- **Don't auto-render the official ulsan.ac.kr site shell.** Specifically: do NOT add a top utility row (로그인 / ENG / 中文 / Sitemap / Family Sites), do NOT add the 7-item primary nav (대학소개 / 대학·대학원 / 입학 / 학사 / 산학협력 / 연구 / 캠퍼스 라이프), do NOT include the institutional Girin signature lockup, do NOT add a breadcrumb trail, and do NOT append the corporate footer with university address and copyright. Those belong to the operational university website, not to artifacts that merely *use* this design grammar.
+- **Don't auto-render the official ulsan.ac.kr site shell.** Specifically: do NOT add a top utility row (로그인 / ENG / 中文 / Sitemap / Family Sites), do NOT add the 7-item primary nav (대학소개 / 대학·대학원 / 입학 / 학사 / 산학협력 / 연구 / 캠퍼스 라이프), do NOT rebuild the website's Girin-signature header bar, do NOT add a breadcrumb trail, and do NOT append the corporate footer with university address and copyright. Those belong to the operational university website, not to artifacts that merely *use* this design grammar. (This is about the web shell only: a small app-header signature is fine, and promotional/print pieces should carry a signature — see **Print Rules**.)
 - Don't redraw the Girin symbol mark from this document. If the official mark is genuinely required for a piece of work, use the SVG files in `UOU_CI/svg/` (or the AI originals in `UOU_CI/ai/` for print).
 - Don't introduce a second brand color (no blues, teals, or alternative greens). UOU Green is the single brand fill.
 - Don't use yellow as a general accent — it's reserved for badge/focus/event use. In apps, don't paint yellow side stripes on cards or rows; one "오늘"-type yellow badge per item is enough.
@@ -675,6 +687,58 @@ At ≤ 640px, data tables do not scroll sideways inside their box (hidden column
 - Lazy-loading default for below-fold imagery; hero loads eagerly.
 - Decorative graphics (icons in quick-link cards) use SVG so they scale crisply at all densities.
 
+## Print Rules
+
+The rest of this document is a screen grammar. This chapter adds what printed and displayed pieces need: posters, banners (현수막·X배너), signs (안내 표시판) and event slides. Values marked *(est.)* are working defaults that have not been checked against a CIS manual or a printer; treat them as settings, not rules. Taken from the 행사 도우미 (UOU_Event_Helper) stage-4 design, 2026-11-17.
+
+### Formats and units
+
+| Piece | Typical size | Safe margin | Smallest text *(est.)* |
+|---|---|---|---|
+| Poster | A4 210×297mm, A3 297×420mm | per format | A4 8pt, A3 10pt |
+| X배너 | 600×1800mm | 30mm; keep the four eyelet corners (about 60×60mm *(est.)*) empty | 36pt |
+| 현수막 | e.g. 5000×900mm | 70mm (covers the 1–7cm cutting error printers quote) | 120pt |
+| 안내 표시판 | A4 / A3 | per format | keyword A4 60pt, A3 85pt |
+| Slides / screens | 16:9 1920×1080, 9:16 | per format | 24px |
+
+- Size everything **relative to the piece**, not in absolute mm or pt: `u` = 1% of the short side. Type steps are `k × u` with k: hero 11, display 7, title 4.5, lead 3.2, body 2.4, caption 1.8, min 1.6 — and **the format's smallest text is the floor for every step**. This keeps a design intact when it is converted between formats (A4 ↔ A3 ↔ banner).
+- Body line height 1.7 (never below 1.65), large type −0.03em tracking, weights 400/600/700 only, corner radius about 0.5u (no pills) — the screen rules carry over.
+- **No gradients** in print either (same rule as screen).
+
+### Color themes
+
+Pick the background/text pair from these three only. Free combinations of the tokens fail contrast too often (e.g. #F2A900 on white 2.01:1, #004D2B on #58595B 1.43:1).
+
+| Theme | Background | Text | Accent | Contrast |
+|---|---|---|---|---|
+| Light | `canvas` or `canvas-warm` | `ink` or `primary` | `primary` | ink 17.4 / 16.2, primary 6.63 / 6.18 |
+| Green | `primary` | `on-dark` | `accent-yellow` (large type and decoration only) | white 6.63, yellow 3.30 |
+| Deep green | `primary-deep` | `on-dark` | `accent-yellow` (large type and decoration only) | white 10.02, yellow 4.98 |
+
+- Gray is never a background; yellow is never body text; `primary-light` is never a background for white text (4.25:1).
+- Text needs 4.5:1 (large type 3:1).
+- **Outdoor pieces** (posted outside campus): no red or black background — 울산광역시 옥외광고물 조례 제12조①3호. On-campus pieces are not bound by this.
+- Print orders name DIC/CMYK colors, not hex (see **Green: screen vs. print**).
+
+### Signatures on print
+
+- Every promotional piece carries **one** signature, and **one form per piece** (학교 UI 페이지: "같은 매체에서는 같은 형태"). Wide pieces (현수막, 16:9, poster footer) use a horizontal form; tall pieces (X배너 top, 9:16, vertical signs) use a vertical form.
+- Department pieces use the department signature from `UOU_CI/svg/applied/index.json`. Match the department name **exactly** after removing spaces and middle dots. Prefer 개편 후, then 개편 전; administrative offices exist only in 개편 전. If there is no match, use the school signature `uou-signature-uou-horizontal` / `-vertical` and flag it. Never auto-pick a partial match — a wrong department logo cannot be undone once printed.
+- Do not use the `*-address` variants (they carry the `(052) 000-0000` placeholder).
+- **Dark backgrounds:** only four files have official-style white versions (logomark-solid, logotype-ko, signature-uou-horizontal, signature-uou-vertical). Other signatures (기린형, 응용형) go on a **white box or strip** in their original colors. Do not make white versions by recoloring them yourself; the CIS manual's 1-color rules are unknown.
+- Logo height at least 5% of the short side *(est.)*. Scale by height or width only, never both.
+
+### QR codes
+
+- Smallest side: A4 30mm, A3 35mm, X배너 100mm, 현수막 300mm, screens 30% of the short side and each module ≥ 6px.
+- Keep a white quiet zone of at least 2 modules. A zero margin failed to scan in tests.
+- Use http(s) links only, and shorten links over about 100 characters.
+
+### Files for printers
+
+- Hand over vector PDF (logos and text stay vector). PNG is for preview, not for print.
+- Do **not** draw bleed, crop marks or eyelet holes in the file unless the printer asks; printers set these themselves. Print shops that need CMYK or outlined text convert at their end.
+
 ## Iteration Guide
 
 1. Focus on ONE component at a time. Reference its YAML key directly (`{component.notice-card}`, `{component.section-band-dark}`, `{component.button-primary}`).
@@ -686,12 +750,23 @@ At ≤ 640px, data tables do not scroll sideways inside their box (hidden column
 7. The page rhythm is **one deep-green band per page**. Two deep-green bands signal the spec is wrong.
 8. When in doubt about emphasis, alternate **surface** (white → warm-cream → deep-green) before adding chrome. The color block IS the divider.
 
+## Tools (`tools/`)
+
+Python 3. Install once: `pip install fonttools brotli markdown`.
+
+- **`tools/uou_fonts.py`** — writes `@font-face` CSS for 윤고딕 from `UOU_CI_font/`.
+  - `python3 tools/uou_fonts.py page.html > fonts.css` embeds only the glyphs used (woff2, base64, usually about 120KB). Use this for files you send to others.
+  - `python3 tools/uou_fonts.py --link <output folder> > fonts.css` links the local files instead, for viewing on the same PC.
+- **`tools/uou_md2html.py`** — turns a Markdown document into one UOU-styled HTML page with a cover and table of contents.
+  - `python3 tools/uou_md2html.py doc.md doc.html fonts.css "small heading" "tab title" [figs.py]`
+  - `figs.py` (optional) replaces ASCII box drawings with HTML diagrams; see the docstring.
+
 ## Known Gaps
 
-- **Spot-color → sRGB conversion.** UOU Green (DIC 643), UOU Gray (DIC 654), and UOU Yellow (DIC 207) are spot-color specifications, not web hex values. The hex values in this document (`#006B3C`, `#58595B`, `#F2A900`) are **screen-calibrated approximations** matched to how the symbol-mark lockup renders on the official UI page. For print-accurate work, always reference the DIC swatches directly; for web/screen work, the hex values here will read consistently.
+- **Spot color vs. screen hex.** UOU Green (DIC 643), UOU Gray (DIC 654), and UOU Yellow (DIC 207) are spot-color specifications. `#58595B` and `#F2A900` are screen renderings; `#006B3C` is a deliberately deeper screen green, not the DIC 643 rendering (`#00A663`). Print work names the DIC/CMYK values (**Green: screen vs. print**).
 - **Site shell is intentionally not part of this grammar.** The official ulsan.ac.kr global navigation, signature lockup, language toggle, breadcrumb, and footer are operational website features governed by the university's CIS PDF manual and web team. If you need them for an official sub-site, source them from the UOU UI page; do not generate them from this document.
-- **Symbol-mark construction** (Girin proportions, clear-space rules, minimum size, color variants in 1-color reverse) is governed by the official UOU CIS PDF manual. SVG assets live at `UOU_CI/svg/` for screen and print; the AI originals at `UOU_CI/ai/` remain the reference for production.
-- **윤고딕 (YoonGothic / YDYGO) license.** The brand typeface kept locally at `UOU_CI_font/` is a commercial Yoon Design font; its **web-embedding license is secured** for UOU use, so self-hosting via `@font-face` is permitted. The Pretendard/Noto Sans KR fallback chain remains in place as a load-failure / non-embeddable-context safety net, not for licensing reasons.
+- **Symbol-mark construction** (Girin proportions, clear-space rules, minimum size, color variants in 1-color reverse) is governed by the official UOU CIS PDF manual. SVG assets live at `UOU_CI/svg/` for screen and print; the AI originals (`UOU_CI/ai/`, kept locally, not in this repository) remain the reference for production. The CIS PDF manual is not linked from the UI page and has not been obtained, so clear-space, minimum-size and 1-color rules here are app defaults.
+- **윤고딕 (YoonGothic / YDYGO).** A commercial Yoon Design font. The license for UOU work was confirmed by the user (2026-11-17); the files stay on each PC in `UOU_CI_font/` and are not in this repository. The relation to "윤서체 우리고딕" named on the UI page is unconfirmed.
 - **Form validation states** (error tints, success ticks, disabled inputs) are not surfaced on the public homepage; only the neutral search input is documented here. Sub-sites (admissions application, course registration via UWINS portal) likely have their own validated form library.
 - **Sub-site systems** (의과대학, 산학협력단, 도서관, 입학처) inherit the colors and typography but each has its own information architecture and may layer additional components — those sub-systems are out of scope for this document.
 - **Mega-menu behavior** in the global nav (column structure, hover-to-expand timing, mobile-drawer animation) is documented structurally only; the exact transition timings (`200ms ease`, `cubic-bezier`) are platform-conventional and not formalized as tokens.

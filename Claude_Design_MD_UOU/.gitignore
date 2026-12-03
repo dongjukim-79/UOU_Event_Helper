@@ -1,0 +1,13 @@
+# 윤고딕(상용 글꼴) — 각자 PC에만 둔다. 자리 안내(README.md)만 올린다.
+/UOU_CI_font/*
+!/UOU_CI_font/README.md
+# 학교 AI 원본·전체 시트 SVG — 크고, 필요할 때 따로 받는다.
+/UOU_CI/ai/
+/UOU_CI/svg/sheets/
+# 맥·파이썬 찌꺼기
+.DS_Store
+._*
+__pycache__/
+*.pyc
+# 시험 출력
+/out/
