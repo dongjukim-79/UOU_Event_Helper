@@ -1,6 +1,6 @@
 # 행사도우미 (가칭, UOU_Event_Helper)
 
-![행사도우미 시연 — 기본 정보 입력 → D-day 일정표 → 계획서 AI 초안](docs/readme-demo.gif)
+![행사의 여왕 시연 — 기본 정보 입력 → D-day 일정표 → 계획서 AI 초안](docs/readme-demo.gif)
 
 **[▶ 소개 영상 보기(약 5분, 음성·자막)](https://dongjukim-79.github.io/UOU_Event_Helper/)** — 무엇을 해 주는지 소개하고, 지어낸 행사로 실제 화면을 시연합니다. 화면 속 행사·사람 이름·번호는 모두 예시입니다. 위 그림은 시연 1~3(공개된 1·2단계)을 빠르게 돌린 것입니다.
 
