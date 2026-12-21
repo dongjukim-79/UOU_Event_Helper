@@ -249,3 +249,16 @@ vendor/rhwp-studio/ 한글 편집기(rhwp-studio 0.9.1 빌드본, MIT) — 앱�
 ## 라이선스
 
 미정. 정해지기 전까지 무단 사용·배포를 허락하지 않는다.
+
+<!-- family:start -->
+## 함께 만든 도구
+
+같은 제작자(Kim DongJu · dongjukim@ulsan.ac.kr)가 만들어 공개한 도구입니다.
+
+- **[UWIN MCP](https://dongjukim-79.github.io/uwin-mcp-dist/intro.html)** — UWIN ERP 업무를 AI 앱에 말로 시키는 자동화 도구 — 품의·예산·출장 등 저장까지
+- **[울산대 규정 MCP](https://dongjukim-79.github.io/uou-rule-mcp/)** — 울산대학교 현행 규정 전체를 AI에서 조문 근거로 검색·인용하는 MCP 서버
+- **[가명화 MCP](https://github.com/dongjukim-79/pseudonymizer)** — 생성형 AI로 민감자료를 다룰 때 개인정보를 내 PC에서 가역 가명화하는 엔진 + MCP 서버
+- **[UOU 디자인 문법 (정본)](https://github.com/dongjukim-79/uou-design-md)** — 울산대 업무용 화면·문서·홍보물 디자인 규칙(DESIGN-UOU.md)과 학교 로고 SVG
+- **[UOU 디자인 문법 · 울리니 공식형](https://github.com/dongjukim-79/uou-design-ulrinee-classic)** — 정본 디자인 문법 + 공식 마스코트 울리니(공식형)
+- **[UOU 디자인 문법 · 울리니 모던형](https://github.com/dongjukim-79/uou-design-ulrinee-modern)** — 모던형 디자인 문법 + 공식 마스코트 울리니
+<!-- family:end -->

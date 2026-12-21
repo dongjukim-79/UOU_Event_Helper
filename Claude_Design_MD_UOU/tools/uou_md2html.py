@@ -75,7 +75,7 @@ if FIGS:
         body, n = re.subn(pat, lambda m: fig, body, flags=re.S); assert n == 1, ("그림 교체 실패", pat)
 else:
     body = re.sub(r'<pre><code>[^<]*?1차: 패턴 있는 것.*?</code></pre>', lambda m: FIG_MASK, body, flags=re.S)
-    body = re.sub(r'<pre><code> 사용자 PC.*?</code></pre>', lambda m: FIG_WHERE, body, flags=re.S)
+    body = re.sub(r'<pre><code> \S+ PC.*?</code></pre>', lambda m: FIG_WHERE, body, flags=re.S)
 # 표는 가로 스크롤 감싸기
 body = re.sub(r"<table>", '<div class="tw"><table>', body).replace("</table>", "</table></div>")
 page = f"""<!doctype html>
